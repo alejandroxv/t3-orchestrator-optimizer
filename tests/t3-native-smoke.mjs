@@ -1,3 +1,5 @@
+// Existing assertions check the Spanish interface texts; checks for English set it themselves.
+process.env.ABLITERATED_OPTIMIZER_LANG ??= "es";
 // tests/t3-native-smoke.mjs — detection of T3 updates for the native panel
 // (lib/t3-native.mjs): fingerprint, state, one notice per version and merging of translations.
 // Everything in temporary folders; it never shows dialog boxes nor compiles.

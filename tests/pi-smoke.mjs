@@ -1,4 +1,6 @@
 #!/usr/bin/env node
+// Existing assertions check the Spanish interface texts; checks for English set it themselves.
+process.env.ABLITERATED_OPTIMIZER_LANG ??= "es";
 // tests/pi-smoke.mjs — smoke test of the Pi extension, installing NOTHING.
 //
 // Contrato simulado: pi-coding-agent 1.10.0

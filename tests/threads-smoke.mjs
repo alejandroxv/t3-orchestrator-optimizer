@@ -1,4 +1,6 @@
 #!/usr/bin/env node
+// Existing assertions check the Spanish interface texts; checks for English set it themselves.
+process.env.ABLITERATED_OPTIMIZER_LANG ??= "es";
 // tests/hilos-smoke.mjs — smoke tests of lib/threads.mjs, WITHOUT touching the real databases.
 //
 // Creates two synthetic SQLite databases in a temporary folder with the minimal schema the UI uses

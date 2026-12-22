@@ -1,4 +1,6 @@
 #!/usr/bin/env node
+// Existing assertions check the Spanish interface texts; checks for English set it themselves.
+process.env.ABLITERATED_OPTIMIZER_LANG ??= "es";
 // tests/ui-smoke.mjs — smoke tests for the web interface and its API, installing NOTHING.
 //
 // Starts ui/server.mjs on a temporary folder (--dir) and exercises the API with native `fetch`:

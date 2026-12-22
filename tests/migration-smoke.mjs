@@ -1,4 +1,6 @@
 #!/usr/bin/env node
+// Existing assertions check the Spanish interface texts; checks for English set it themselves.
+process.env.ABLITERATED_OPTIMIZER_LANG ??= "es";
 // tests/migration-smoke.mjs — detection and replacement of earlier installs (v1/v2).
 //
 // Covers:

@@ -1,4 +1,6 @@
 #!/usr/bin/env node
+// Existing assertions check the Spanish interface texts; checks for English set it themselves.
+process.env.ABLITERATED_OPTIMIZER_LANG ??= "es";
 // tests/plugin-smoke.mjs — smoke test of the abliterated-optimizer plugin, WITHOUT installing anything.
 //
 // Simulated contract: opencode v2.5.1

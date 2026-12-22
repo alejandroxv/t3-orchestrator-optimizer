@@ -1,4 +1,6 @@
 #!/usr/bin/env node
+// Existing assertions check the Spanish interface texts; checks for English set it themselves.
+process.env.ABLITERATED_OPTIMIZER_LANG ??= "es";
 // tests/t3-smoke.mjs — integration of «Delegaciones» inside T3 Code, WITHOUT touching T3.
 //
 // Builds a fake server.asar in the same format as T3's (pickle header +

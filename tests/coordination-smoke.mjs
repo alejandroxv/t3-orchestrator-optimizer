@@ -1,4 +1,6 @@
 #!/usr/bin/env node
+// Existing assertions check the Spanish interface texts; checks for English set it themselves.
+process.env.ABLITERATED_OPTIMIZER_LANG ??= "es";
 // tests/coordinacion-smoke.mjs — smoke test of `coordination.mjs`, dependency-free.
 //
 // Each case uses its own temporary folder as the root and as the state folder

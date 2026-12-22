@@ -1,4 +1,6 @@
 #!/usr/bin/env node
+// Existing assertions check the Spanish interface texts; checks for English set it themselves.
+process.env.ABLITERATED_OPTIMIZER_LANG ??= "es";
 // tests/audit-watchdog-smoke.mjs — lightweight tests for two audit findings:
 //   1. Reverse watchdog (--vigilar-padre): a pid REUSED by another process does not keep
 //      the UI alive (the process identity is verified, not just that the pid exists).

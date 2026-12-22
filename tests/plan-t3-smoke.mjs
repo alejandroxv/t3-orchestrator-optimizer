@@ -1,4 +1,6 @@
 #!/usr/bin/env node
+// Existing assertions check the Spanish interface texts; checks for English set it themselves.
+process.env.ABLITERATED_OPTIMIZER_LANG ??= "es";
 // tests/plan-t3-smoke.mjs — T3 plans for any provider (outside OpenCode).
 //
 // Without touching T3 or the real configuration: temporary folder, synthetic T3 SQLite and
