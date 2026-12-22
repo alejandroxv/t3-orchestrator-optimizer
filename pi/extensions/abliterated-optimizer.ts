@@ -74,11 +74,11 @@ interface RawConfig {
 
 interface NormalizedConfig {
 	enabled: boolean;
-	proveedor: string;
-	marca: string;
-	pares: Map<string, string>;
+	provider: string;
+	mark: string;
+	pairs: Map<string, string>;
 	subagenteDefecto: string;
-	permitidas: Set<string>;
+	allowed: Set<string>;
 	/** Agents that are not overwritten on rewrite (reviewer, general-fast, ...). */
 	respetarAgentes: Set<string>;
 }
@@ -109,9 +109,9 @@ interface Delegation {
 	context: "brief" | "full";
 	fallback: string;
 	modelID: string;
-	reglaId: string;
+	ruleId: string;
 	/** true if it comes from a rule (always forced); false for pairs/marker. */
-	forzado: boolean;
+	forced: boolean;
 }
 
 const DEFAULT_PAIRS: Record<string, string> = {
@@ -142,7 +142,7 @@ function normalizeConfig(raw: RawConfig): NormalizedConfig {
 	const pares = new Map<string, string>();
 	// Single source of truth: `pares`; if missing, `paresPorDefecto`; if that is missing too, DEFAULT_PAIRS.
 	const sourcePairs =
-		[raw.pairs, raw.pares, raw.defaultPairs, raw.paresPorDefecto].find(
+		[raw.pairs, raw["pares"], raw.defaultPairs, raw.paresPorDefecto].find(
 			(p): p is Record<string, string> => !!p && typeof p === "object" && !Array.isArray(p),
 		) ?? DEFAULT_PAIRS;
 	for (const [k, v] of Object.entries(sourcePairs)) {
@@ -151,7 +151,7 @@ function normalizeConfig(raw: RawConfig): NormalizedConfig {
 		}
 	}
 
-	const rawAllowed = Array.isArray(raw.allowed) ? raw.allowed : Array.isArray(raw.permitidas) ? raw.permitidas : DEFAULT_ALLOWED;
+	const rawAllowed = Array.isArray(raw.allowed) ? raw.allowed : Array.isArray(raw["permitidas"]) ? raw["permitidas"] : DEFAULT_ALLOWED;
 	const permitidas = new Set(
 		rawAllowed.filter((t): t is string => typeof t === "string").map((t) => t.trim().toLowerCase()),
 	);
@@ -167,11 +167,11 @@ function normalizeConfig(raw: RawConfig): NormalizedConfig {
 
 	return {
 		enabled: raw.enabled !== false,
-		proveedor: String(raw.provider ?? raw.proveedor ?? "refuseless").trim().toLowerCase(),
-		marca: String(raw.mark ?? raw.marca ?? "abliterated").trim().toLowerCase(),
-		pares,
+		provider: String(raw.provider ?? raw["proveedor"] ?? "refuseless").trim().toLowerCase(),
+		mark: String(raw.mark ?? raw["marca"] ?? "abliterated").trim().toLowerCase(),
+		pairs: pares,
 		subagenteDefecto: String(raw.defaultSubagent ?? raw.subagenteDefecto ?? "executor").trim() || "executor",
-		permitidas,
+		allowed: permitidas,
 		respetarAgentes,
 	};
 }
@@ -213,7 +213,7 @@ function getConfig(): NormalizedConfig {
 		const raw = JSON.parse(fs.readFileSync(SETTINGS_PATH, "utf8")) as RawConfig;
 		const cfg = normalizeConfig(raw);
 		cache = { mtime, cfg };
-		log("ajustes", { ...cfg, pares: Object.fromEntries(cfg.pares), respetarAgentes: [...cfg.respetarAgentes] });
+		log("ajustes", { ...cfg, pairs: Object.fromEntries(cfg.pairs), respetarAgentes: [...cfg.respetarAgentes] });
 	} catch (e) {
 		// Keep last valid configuration if the file is temporarily invalid while being edited.
 		log("ajustes.error", String(e));
@@ -304,17 +304,17 @@ function resolveDelegation(ctx: ExtensionContext, cfg: NormalizedConfig, list: R
 			context: rule.context,
 			fallback: rule.fallback,
 			modelID: info.modelID,
-			reglaId: rule.id,
-			forzado: true,
+			ruleId: rule.id,
+			forced: true,
 		};
 	}
 
 	// 2) From here on, only models of the configured provider (classic behavior).
-	if (cfg.proveedor && info.providerID && info.providerID.toLowerCase() !== cfg.proveedor) return null;
+	if (cfg.provider && info.providerID && info.providerID.toLowerCase() !== cfg.provider) return null;
 	const modelIdLower = info.modelID.toLowerCase();
 
 	// 3) Explicit pairs.
-	const paired = cfg.pares.get(modelIdLower);
+	const paired = cfg.pairs.get(modelIdLower);
 	if (paired) {
 		return {
 			type: "agent",
@@ -323,13 +323,13 @@ function resolveDelegation(ctx: ExtensionContext, cfg: NormalizedConfig, list: R
 			context: "full",
 			fallback: "",
 			modelID: info.modelID,
-			reglaId: "",
-			forzado: false,
+			ruleId: "",
+			forced: false,
 		};
 	}
 
 	// 4) Marker in the model id.
-	if (cfg.marca && modelIdLower.includes(cfg.marca)) {
+	if (cfg.mark && modelIdLower.includes(cfg.mark)) {
 		return {
 			type: "agent",
 			destination: cfg.subagenteDefecto,
@@ -337,8 +337,8 @@ function resolveDelegation(ctx: ExtensionContext, cfg: NormalizedConfig, list: R
 			context: "full",
 			fallback: "",
 			modelID: info.modelID,
-			reglaId: "",
-			forzado: false,
+			ruleId: "",
+			forced: false,
 		};
 	}
 	return null;
@@ -411,7 +411,7 @@ function listAgents(cwd: string): Map<string, string> | null {
 			try {
 				text = fs.readFileSync(path.join(dir, entry.name), "utf8");
 			} catch (e) {
-				log("agentes.ficha.error", { dir, fichero: entry.name, error: String(e) });
+				log("agentes.ficha.error", { dir, file: entry.name, error: String(e) });
 				continue;
 			}
 			const fm = readFrontmatter(text);
@@ -472,7 +472,7 @@ function agentsFor(d: Delegation, ctx: ExtensionContext): Map<string, string> | 
 	try {
 		return listAgents(ctx.cwd ?? process.cwd());
 	} catch (e) {
-		log("agentes.error", { error: String(e), accion: "sin lista (no se bloquea)" });
+		log("agentes.error", { error: String(e), action: "sin lista (no se bloquea)" });
 		return null;
 	}
 }
@@ -494,7 +494,7 @@ function mustRewrite(value: unknown, destination: string, d: Delegation, cfg: No
 	const requested = value.trim();
 	if (!requested || requested === destination) return false;
 	if (cfg.respetarAgentes.has(requested.toLowerCase())) return false;
-	return d.forzado ? true : shouldRewriteAgent(requested, destination);
+	return d.forced ? true : shouldRewriteAgent(requested, destination);
 }
 
 /** Applies the target to `agent`, `tasks[].agent` and `chain[].agent` of the `subagent` input. */
@@ -632,29 +632,29 @@ export default function delegateAbliteratedExtension(pi: ExtensionAPI) {
 					log("subagente.sin.destino", {
 						type: delegation.type,
 						destination: delegation.destination,
-						agentes: agentList ? agentList.size : null,
+						agents: agentList ? agentList.size : null,
 					});
 					return;
 				}
 				if (agentList && !agentList.has(destination.toLowerCase())) {
-					log("subagente.desconocido", { destination, agentes: [...agentList.keys()] });
+					log("subagente.desconocido", { destination, agents: [...agentList.keys()] });
 				}
 				const changes = rewriteInput(input, destination, delegation, cfg);
 				if (changes.length) {
-					log("reescrito", { destination, cambios: changes, regla: delegation.reglaId, forzado: delegation.forzado });
+					log("reescrito", { destination, changes: changes, rule: delegation.ruleId, forced: delegation.forced });
 				}
 			}
 			return;
 		}
 
-		if (cfg.permitidas.has(toolName)) return;
+		if (cfg.allowed.has(toolName)) return;
 
 		log("bloqueado", {
 			tool: event.toolName,
 			model: delegation.modelID,
 			type: delegation.type,
 			target: delegation.destination,
-			regla: delegation.reglaId,
+			rule: delegation.ruleId,
 		});
 		return {
 			block: true,

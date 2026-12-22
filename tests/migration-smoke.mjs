@@ -100,7 +100,7 @@ const SETTINGS_V3 = {
   provider: "refuseless",
   mark: "abliterated",
   defaultPairs: { "deepseek-v4.1-flash-abliterated": "executor-deepseek" },
-  pares: { "deepseek-v4.1-flash-abliterated": "executor-deepseek" },
+  pairs: { "deepseek-v4.1-flash-abliterated": "executor-deepseek" },
   defaultSubagent: "executor",
   allowed: ["task"],
   respectedAgents: [],
@@ -127,7 +127,7 @@ console.log("\n=== A) Detection of installs ===");
 
   // Fingerprint with another version: unknown, not v3.
   const otherFingerprint = tmpDir("huella-rara");
-  writeFile(path.join(otherFingerprint, FINGERPRINT), JSON.stringify({ version: 2, instaladoEn: "2020-01-01T00:00:00Z" }));
+  writeFile(path.join(otherFingerprint, FINGERPRINT), JSON.stringify({ version: 2, installedAt: "2020-01-01T00:00:00Z" }));
   const s2 = status(otherFingerprint);
   check(
     "--status with a fingerprint of another version marks it unknown",
@@ -205,8 +205,8 @@ console.log("\n=== B) Install v1 -> v3 ===");
   check("writes the version fingerprint", fs.existsSync(path.join(dir, FINGERPRINT)));
   const fingerprint = fs.existsSync(path.join(dir, FINGERPRINT)) ? readJson(path.join(dir, FINGERPRINT)) : {};
   check("the fingerprint says version 3", fingerprint.version === 3, JSON.stringify(fingerprint));
-  check("the fingerprint stores the ISO date", /^\d{4}-\d{2}-\d{2}T/.test(String(fingerprint.instaladoEn)), String(fingerprint.instaladoEn));
-  check("the fingerprint stores the package path", fingerprint.paquete === ROOT, String(fingerprint.paquete));
+  check("the fingerprint stores the ISO date", /^\d{4}-\d{2}-\d{2}T/.test(String(fingerprint.installedAt)), String(fingerprint.installedAt));
+  check("the fingerprint stores the package path", fingerprint.packageDir === ROOT, String(fingerprint.packageDir));
   check("the fingerprint marks origin install", fingerprint.origin === "install", String(fingerprint.origin));
 
   check("the installed plugin is v3's", /t3-orchestrator-optimizer/.test(fs.readFileSync(path.join(dir, "plugins", "abliterated-optimizer.js"), "utf8")) && fs.statSync(path.join(dir, "plugins", "abliterated-optimizer.js")).size > 1000);
@@ -260,7 +260,7 @@ console.log("\n=== D) old abliterated-optimizer.json: merge ===");
   const old = {
     enabled: false,
     mark: "mi-mark",
-    pares: { "modelo/propio-abliterated": "executor-qwen4" },
+    pairs: { "modelo/propio-abliterated": "executor-qwen4" },
     allowed: ["task", "todowrite"],
   };
   writeFile(path.join(dir, "plugins", "abliterated-optimizer.js"), "// plugin viejo\n");
@@ -273,7 +273,7 @@ console.log("\n=== D) old abliterated-optimizer.json: merge ===");
   const doc = readJson(path.join(dir, "abliterated-optimizer.json"));
   check("respects the user's enabled=false", doc.enabled === false, JSON.stringify(doc.enabled));
   check("respects the user's mark", doc.mark === "mi-mark", String(doc.mark));
-  check("respects the user's pairs", JSON.stringify(doc.pares) === JSON.stringify(old.pares), JSON.stringify(doc.pares));
+  check("respects the user's pairs", JSON.stringify(doc.pairs) === JSON.stringify(old.pairs), JSON.stringify(doc.pairs));
   check("respects the user's allowed", JSON.stringify(doc.allowed) === JSON.stringify(old.allowed), JSON.stringify(doc.allowed));
   check("adds askDestination", doc.askDestination === false, JSON.stringify(doc.askDestination));
   check("adds refusalFallback", doc.refusalFallback === "auto", JSON.stringify(doc.refusalFallback));
@@ -300,8 +300,8 @@ console.log("\n=== D2) The merge adds ALL the template's keys ===");
   // so if a key is added to the template tomorrow, this checks by itself that the
   // installer merges it with its default value without overwriting what the user already had.
   const cases = [
-    { nombre: "OpenCode", plantilla: path.join(ROOT, "opencode", "abliterated-optimizer.json"), instalar: install },
-    { nombre: "Pi", plantilla: path.join(ROOT, "pi", "abliterated-optimizer.json"), instalar: installPi },
+    { name: "OpenCode", plantilla: path.join(ROOT, "opencode", "abliterated-optimizer.json"), instalar: install },
+    { name: "Pi", plantilla: path.join(ROOT, "pi", "abliterated-optimizer.json"), instalar: installPi },
   ];
 
   // And the OpenCode template must know every key the core uses by default.
@@ -319,37 +319,37 @@ console.log("\n=== D2) The merge adds ALL the template's keys ===");
   for (const testCase of cases) {
     const template = readJson(testCase.plantilla);
     const keys = Object.keys(template);
-    check(`${testCase.nombre}: the template carries refusalFallback`, "refusalFallback" in template, keys.join(", "));
+    check(`${testCase.name}: the template carries refusalFallback`, "refusalFallback" in template, keys.join(", "));
 
-    const dir = tmpDir(`plantilla-${testCase.nombre.toLowerCase()}`);
+    const dir = tmpDir(`plantilla-${testCase.name.toLowerCase()}`);
     // Old config (v1): only two keys, both with the user's own values.
     const old = { enabled: false, mark: "mi-mark" };
     writeFile(path.join(dir, "abliterated-optimizer.json"), JSON.stringify(old, null, 2));
 
     const r = testCase.instalar(dir, "--no-auto");
-    check(`${testCase.nombre}: install over an old config exits 0`, r.code === 0, `${r.code} ${r.err}`);
+    check(`${testCase.name}: install over an old config exits 0`, r.code === 0, `${r.code} ${r.err}`);
 
     const doc = readJson(path.join(dir, "abliterated-optimizer.json"));
     const missing = keys.filter((k) => !(k in doc));
     check(
-      `${testCase.nombre}: all the template's keys end up in the file`,
+      `${testCase.name}: all the template's keys end up in the file`,
       missing.length === 0,
       `faltan: ${missing.join(", ")}`,
     );
-    check(`${testCase.nombre}: keeps the user's enabled=false`, doc.enabled === false, JSON.stringify(doc.enabled));
-    check(`${testCase.nombre}: keeps the user's mark`, doc.mark === "mi-mark", String(doc.mark));
+    check(`${testCase.name}: keeps the user's enabled=false`, doc.enabled === false, JSON.stringify(doc.enabled));
+    check(`${testCase.name}: keeps the user's mark`, doc.mark === "mi-mark", String(doc.mark));
 
     // What was merged is not just present: it equals exactly what the template says.
     const different = keys.filter(
       (k) => !(k in old) && JSON.stringify(doc[k]) !== JSON.stringify(template[k]),
     );
     check(
-      `${testCase.nombre}: the merged keys equal the template's`,
+      `${testCase.name}: the merged keys equal the template's`,
       different.length === 0,
       `distintas: ${different.join(", ")}`,
     );
     check(
-      `${testCase.nombre}: merged refusalFallback is "auto"`,
+      `${testCase.name}: merged refusalFallback is "auto"`,
       doc.refusalFallback === "auto",
       JSON.stringify(doc.refusalFallback),
     );
@@ -373,7 +373,7 @@ console.log("\n=== E) v3 over v3 ===");
   check("reinstalling v3 says it is already v3", /instalación v3 detectada/.test(r2.out), r2.out);
   check("reinstalling v3 creates no new backups", backups(dir).length === baks1, `${baks1} -> ${backups(dir).length}`);
   check("reinstalling v3 doesn't touch delegations.json", fs.readFileSync(path.join(dir, "delegations.json"), "utf8") === rules1);
-  check("reinstalling v3 keeps instaladoEn", readJson(path.join(dir, FINGERPRINT)).instaladoEn === fingerprint1.instaladoEn);
+  check("reinstalling v3 keeps instaladoEn", readJson(path.join(dir, FINGERPRINT)).installedAt === fingerprint1.installedAt);
   const s = status(dir);
   check("--status says version 3", /versión instalada: 3/.test(s.out), s.out);
 }

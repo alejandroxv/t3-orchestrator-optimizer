@@ -134,7 +134,7 @@ console.log("\n=== C) lib/capabilities.mjs: prioritized merge ===");
     t3Dir: dirT3,
     dbPaths: [dbPath],
     apiModels: fakeApi,
-    ahora: new Date("2026-12-14T12:00:00.000Z"),
+    now: new Date("2026-12-14T12:00:00.000Z"),
   });
   check("version 1", doc.version === 1, JSON.stringify(doc.version));
   const glm = doc.models["refuseless/glm-5.3-abliterated"];
@@ -171,7 +171,7 @@ console.log("\n=== C1b) offline rebuild keeps the api layer (without duplicating
     t3Dir: dirT3,
     dbPaths: [dbPath],
     apiModels: fakeApi,
-    ahora: new Date("2026-12-14T12:00:00.000Z"),
+    now: new Date("2026-12-14T12:00:00.000Z"),
   });
   const g = cap.saveCapabilities(dir, doc);
   check("previous file saved to preserve", g.ok, JSON.stringify(g));
@@ -180,7 +180,7 @@ console.log("\n=== C1b) offline rebuild keeps the api layer (without duplicating
     dir,
     t3Dir: dirT3,
     dbPaths: [dbPath],
-    ahora: new Date("2026-12-14T13:00:00.000Z"),
+    now: new Date("2026-12-14T13:00:00.000Z"),
   });
   const glm = doc2.models["refuseless/glm-5.3-abliterated"];
   check("the api entry is kept with its original key", glm?.source === "api" && glm?.inferred === false, JSON.stringify(glm));
@@ -194,19 +194,19 @@ console.log("\n=== C2) atomic write, .bak-* and corrupt JSON ===");
 {
   const dir = tmpDir("cap-write");
   const r1 = cap.saveCapabilities(dir, { version: 1, updatedAt: "a", models: {} });
-  check("first write ok and without backup", r1.ok && r1.cambiado && !r1.backup, JSON.stringify(r1));
+  check("first write ok and without backup", r1.ok && r1.changed && !r1.backup, JSON.stringify(r1));
   const file = path.join(dir, "capabilities.json");
   check("file created", fs.existsSync(file));
 
   const r2 = cap.saveCapabilities(dir, { version: 1, updatedAt: "b", models: { x: { id: "x" } } });
-  check("second write with .bak-* backup", r2.ok && r2.cambiado && Boolean(r2.backup) && fs.existsSync(r2.backup), JSON.stringify(r2));
+  check("second write with .bak-* backup", r2.ok && r2.changed && Boolean(r2.backup) && fs.existsSync(r2.backup), JSON.stringify(r2));
   check("content updated", readJson(file).updatedAt === "b");
 
   const before = fs.readdirSync(dir).filter((f) => f.includes(".bak-")).length;
   const r3 = cap.saveCapabilities(dir, { version: 1, updatedAt: "c", models: { x: { id: "x" } } });
-  check("only actualizado changes: writes without a new backup", r3.ok && r3.cambiado && !r3.backup && fs.readdirSync(dir).filter((f) => f.includes(".bak-")).length === before, JSON.stringify(r3));
+  check("only actualizado changes: writes without a new backup", r3.ok && r3.changed && !r3.backup && fs.readdirSync(dir).filter((f) => f.includes(".bak-")).length === before, JSON.stringify(r3));
   const r3b = cap.saveCapabilities(dir, { version: 1, updatedAt: "c", models: { x: { id: "x" } } });
-  check("identical write neither changes nor duplicates a backup", r3b.ok && r3b.cambiado === false && fs.readdirSync(dir).filter((f) => f.includes(".bak-")).length === before, JSON.stringify(r3b));
+  check("identical write neither changes nor duplicates a backup", r3b.ok && r3b.changed === false && fs.readdirSync(dir).filter((f) => f.includes(".bak-")).length === before, JSON.stringify(r3b));
 
   // Corrupt: never overwritten.
   fs.writeFileSync(file, "{ esto no es json", "utf8");
@@ -249,7 +249,7 @@ console.log("\n=== D) fetchModels keeps metadata and refreshModels dumps refusel
     const doc = readJson(path.join(dirOC, "capabilities.json"));
     const e = doc.models["refuseless/glm-5.3-abliterated"];
     check("capabilities.json has the refuseless/* block from the API", e?.source === "api" && e?.pricing?.output_per_m === 2 && e?.reasoningDefault === "low", JSON.stringify(e));
-    check("refreshModels reports capabilities", res.results?.capacidades?.[dirOC]?.ok === true, JSON.stringify(res.results?.capacidades));
+    check("refreshModels reports capabilities", res.results?.capabilities?.[dirOC]?.ok === true, JSON.stringify(res.results?.capabilities));
   } finally {
     server.close();
   }
@@ -389,7 +389,7 @@ console.log("\n=== H) legacy name migration (ES -> EN) ===");
   const dirA = tmpDir("migrar-ajustes");
   fs.writeFileSync(
     path.join(dirA, "abliterated-optimizer.json"),
-    JSON.stringify({ enabled: true, proveedor: "refuseless", marca: "abliterated", preguntarDestino: true, planParalelo: false }),
+    JSON.stringify({ enabled: true, provider: "refuseless", mark: "abliterated", askDestination: true, parallelPlan: false }),
     "utf8",
   );
   const settings = core.loadSettings(dirA).settings;

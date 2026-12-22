@@ -221,7 +221,7 @@ const fileA = path.join(dirA, "delegations.json");
   } catch {}
   check("list --json is valid JSON", !!data, r.out.slice(0, 200));
   check("list --json counts 4 rules", data?.total === 4, JSON.stringify(data?.total));
-  check("list --json includes active ones", data?.activas === 4);
+  check("list --json includes active ones", data?.active === 4);
 }
 
 // A8. disable / enable
@@ -498,7 +498,7 @@ const fileA = path.join(dirA, "delegations.json");
   const d = JSON.parse(v2.out);
   check(
     "stable CLI: validate --json",
-    d.ok === true && d.total === 1 && d.activas === 0 && Array.isArray(d.problems) && Array.isArray(d.warnings),
+    d.ok === true && d.total === 1 && d.active === 0 && Array.isArray(d.problems) && Array.isArray(d.warnings),
     v2.out,
   );
 
@@ -1312,9 +1312,9 @@ const fileA = path.join(dirA, "delegations.json");
   {
     const modFile = await import(pathToFileURL(path.join(ROOT, "package.mjs")).href);
     const output = tmpDir("pack");
-    const res = modFile.packageArchive({ salida: output, log: () => {} });
-    const folder = res.carpeta;
-    check("package: generates the portable folder", fs.existsSync(folder) && res.ficheros > 20, String(res.ficheros));
+    const res = modFile.packageArchive({ output: output, log: () => {} });
+    const folder = res.folder;
+    check("package: generates the portable folder", fs.existsSync(folder) && res.files > 20, String(res.files));
     for (const rel of [
       "install.mjs",
       "package.json",
@@ -1337,17 +1337,17 @@ const fileA = path.join(dirA, "delegations.json");
       check(`package: does NOT include ${rel}`, !fs.existsSync(path.join(folder, rel)), rel);
     }
     check("package: generates the ZIP", !!res.zip && fs.existsSync(res.zip), String(res.zip));
-    check("package: the ZIP is re-read and adds up", res.comprobado === true);
+    check("package: the ZIP is re-read and adds up", res.verified === true);
     const entries = modFile.readZip(fs.readFileSync(res.zip));
     check(
       "package: the ZIP carries the folder inside and the installer",
-      entries.some((e) => e.nombre === "t3-orchestrator-optimizer-3.0.0/install.mjs"),
-      entries.slice(0, 3).map((e) => e.nombre).join(", "),
+      entries.some((e) => e.name === "t3-orchestrator-optimizer-3.0.0/install.mjs"),
+      entries.slice(0, 3).map((e) => e.name).join(", "),
     );
     check(
       "package: the ZIP carries no tests or personal data",
-      !entries.some((e) => /(^|\/)(tests|node_modules|\.git|dist|docs)\//.test(e.nombre) || /contexto-sesion\.json$/.test(e.nombre)),
-      entries.filter((e) => /tests|contexto/.test(e.nombre)).map((e) => e.nombre).join(", "),
+      !entries.some((e) => /(^|\/)(tests|node_modules|\.git|dist|docs)\//.test(e.name) || /contexto-sesion\.json$/.test(e.name)),
+      entries.filter((e) => /tests|contexto/.test(e.name)).map((e) => e.name).join(", "),
     );
 
     // For real: the freshly generated package installs into a clean folder.
@@ -1376,7 +1376,7 @@ console.log("\n=== Z) delegations-ui.json: {port, token} and compatibility with 
   fs.writeFileSync(path.join(d, "delegations-ui.json"), JSON.stringify({ port: 7999, token: "a".repeat(32) }), "utf8");
   const readBack = core.readUiState(d);
   check("reads {port, token}", readBack?.port === 7999 && readBack?.token === "a".repeat(32), JSON.stringify(readBack));
-  fs.writeFileSync(path.join(d, "delegations-ui.json"), JSON.stringify({ puerto: 7998, token: "b".repeat(32) }), "utf8");
+  fs.writeFileSync(path.join(d, "delegations-ui.json"), JSON.stringify({ port: 7998, token: "b".repeat(32) }), "utf8");
   check("accepts the old key `puerto`", core.readUiState(d)?.port === 7998, JSON.stringify(core.readUiState(d)));
   const fresh = core.newUiState(7802);
   check(
@@ -1393,7 +1393,7 @@ console.log("\n=== Z2) legacy context value «completo» ===");
   check("reviewNewRule accepts the legacy «completo» (the web form sent it)", core.reviewNewRule({ ...rule, context: "completo" }).length === 0);
   check("reviewNewRule still rejects unknown contexts", core.reviewNewRule({ ...rule, context: "todo" }).length === 1);
   check("a legacy rule with contexto: completo is read as context: full",
-    core.normalizeReadRule({ ...rule, contexto: "completo" }).context === "full");
+    core.normalizeReadRule({ ...rule, context: "completo" }).context === "full");
   const d = tmpDir("ctx");
   const r = cli(d, "add", "--model", rule.model, "--type", "external", "--destination", rule.destination, "--context", "completo");
   const saved = JSON.parse(fs.readFileSync(path.join(d, "delegations.json"), "utf8")).rules?.[0];

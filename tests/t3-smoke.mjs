@@ -92,7 +92,7 @@ console.log("\n== .asar reading ==");
 {
   const dir = tmpDir("lectura");
   const asar = asarV1(path.join(dir, "server.asar"));
-  const { cabecera: header } = t3.readAsarHeader(asar);
+  const { header: header } = t3.readAsarHeader(asar);
   const client = t3.asarNode(header, C);
   const rels = t3.filesUnder(client).map((f) => f.rel).sort();
   check("lists the files in the client folder", JSON.stringify(rels) ===
@@ -171,7 +171,7 @@ console.log("\n== synchronization ==");
   const opts = { dir: config, asar, destination, rutaAjustesT3: t3Settings };
 
   const r1 = await t3.sync(opts);
-  check("first synchronization ok and with changes", r1.ok && r1.cambios, JSON.stringify(r1));
+  check("first synchronization ok and with changes", r1.ok && r1.changes, JSON.stringify(r1));
   check("copies packaged files", readText(destination, "assets", "index-1.js") === "console.log('v1')");
   check("copies binaries byte for byte", fs.readFileSync(path.join(destination, "favicon.ico")).equals(binary));
   check("copies unpacked files", readText(destination, "assets", "grande.wasm") === "wasm-desempaquetado");
@@ -185,11 +185,11 @@ console.log("\n== synchronization ==");
 
   const mtimeIndex = fs.statSync(path.join(destination, "index.html")).mtimeMs;
   const r2 = await t3.sync(opts);
-  check("second time: up to date, without writing", r2.ok && !r2.cambios && r2.alDia, JSON.stringify(r2));
+  check("second time: up to date, without writing", r2.ok && !r2.changes && r2.alDia, JSON.stringify(r2));
   check("second time it does not rewrite index.html (T3 does not reload for nothing)", fs.statSync(path.join(destination, "index.html")).mtimeMs === mtimeIndex);
 
   const r3 = await t3.sync({ ...opts, forzar: true });
-  check("--force copies again", r3.ok && r3.cambios, JSON.stringify(r3));
+  check("--force copies again", r3.ok && r3.changes, JSON.stringify(r3));
 
   // T3 updates itself: files change and one disappears.
   createAsar(asar, {
@@ -201,16 +201,16 @@ console.log("\n== synchronization ==");
   const future = new Date(Date.now() + 5000);
   fs.utimesSync(asar, future, future);
   const r4 = await t3.sync(opts);
-  check("T3 updated -> it resynchronizes", r4.ok && r4.cambios, JSON.stringify(r4));
+  check("T3 updated -> it resynchronizes", r4.ok && r4.changes, JSON.stringify(r4));
   check("brings the new files", readText(destination, "assets", "index-2.js") === "console.log('v2')");
-  check("prunes those T3 no longer ships", !fs.existsSync(path.join(destination, "assets", "index-1.js")) && !fs.existsSync(path.join(destination, "assets", "viejo-1.css")), `borrados=${r4.borrados}`);
+  check("prunes those T3 no longer ships", !fs.existsSync(path.join(destination, "assets", "index-1.js")) && !fs.existsSync(path.join(destination, "assets", "viejo-1.css")), `borrados=${r4.removed}`);
   check("new index with the injection", /index-2/.test(readText(destination, "index.html")) && /delegations-t3\.js/.test(readText(destination, "index.html")));
   check("keeps the script and the fingerprint when pruning", fs.existsSync(path.join(destination, "delegations-t3.js")) && fs.existsSync(path.join(destination, t3.FINGERPRINT_NAME)));
 
   // The token changes (--reset-token): the script is rewritten.
   fs.writeFileSync(path.join(config, "delegations-ui.json"), JSON.stringify({ port: 7999, token: "c".repeat(32) }));
   const r5 = await t3.sync(opts);
-  check("token change -> script rewritten", r5.ok && r5.cambios && readText(destination, "delegations-t3.js").includes("c".repeat(32)), JSON.stringify(r5));
+  check("token change -> script rewritten", r5.ok && r5.changes && readText(destination, "delegations-t3.js").includes("c".repeat(32)), JSON.stringify(r5));
 
   // Frontend active en T3.
   fs.writeFileSync(t3Settings, JSON.stringify({ customFrontend: { directory: destination.toUpperCase() } }));
@@ -224,11 +224,11 @@ console.log("\n== synchronization ==");
   // Lock held by another synchronization in progress.
   fs.writeFileSync(path.join(destination, ".delegations-t3.lock"), "123");
   const r6 = await t3.sync({ ...opts, forzar: true });
-  check("respects a synchronization in progress", r6.ok && !r6.cambios && /en curso/.test(r6.motivo ?? ""), JSON.stringify(r6));
+  check("respects a synchronization in progress", r6.ok && !r6.changes && /en curso/.test(r6.reason ?? ""), JSON.stringify(r6));
   fs.rmSync(path.join(destination, ".delegations-t3.lock"));
 
   const r7 = await t3.sync({ ...opts, asar: path.join(root, "no-existe.asar") });
-  check("without T3 installed: ok=false with a reason, without launching", !r7.ok && /no encuentro T3/.test(r7.motivo), JSON.stringify(r7));
+  check("without T3 installed: ok=false with a reason, without launching", !r7.ok && /no encuentro T3/.test(r7.reason), JSON.stringify(r7));
   fs.rmSync(root, { recursive: true, force: true });
 }
 
@@ -366,7 +366,7 @@ console.log("\n=== native surface (t3/native) ===");
   check("panel: English fallback present", ["Delegation enabled", "Save settings", "Enable writing"].every((s) => panel.includes(s)));
   // Tabs: like the web version, sections in tabs (only the active one) instead of one long
   // scrolling column.
-  const TAB_IDS = ["reglas", "ajustes", "destinos", "plans", "web", "escritura"];
+  const TAB_IDS = ["rules", "settings", "destinations", "plans", "web", "writing"];
   check(
     "panel: the 6 tabs (Reglas/Ajustes/Destinos/Planes/Interfaz web/Habilitar escritura)",
     panel.includes("TABS") && TAB_IDS.every((id) => panel.includes(`"${id}"`)),
@@ -415,7 +415,7 @@ console.log("\n=== native surface (t3/native) ===");
     "panel: plans can be edited (add, edit and remove tasks) and go back to draft",
     ["openPlanDraft", "editDraftTask", "addDraftTask", "removeDraftTask", "saveEditedPlan", "composePlanMd", "planSlug"].every(
       (s) => panel.includes(s),
-    ) && /status: "draft",\s*confirmadoEn: null/.test(panel),
+    ) && /status: "draft",\s*confirmedAt: null/.test(panel),
   );
   check(
     "panel: each task has a destination selector with the catalog (auto, agente:, external:)",
@@ -446,14 +446,14 @@ console.log("\n=== native surface (t3/native) ===");
     /function sortPlans\(planes: Plan\[\]\): Plan\[\]/.test(panel) &&
       /if \(status === "draft"\) return 0;/.test(panel) &&
       /status === "finished" \|\| status === "cancelled" \? 2 : 1/.test(panel) &&
-      /text\(b\.creado\)\.localeCompare\(text\(a\.creado\)\)/.test(panel) &&
+      /text\(b\.createdAt\)\.localeCompare\(text\(a\.createdAt\)\)/.test(panel) &&
       /sortPlans\(readResults\.filter/.test(panel),
   );
   check(
     "panel: finished/cancelled plans are hidden by default with a filter to show them",
     /function isPlanClosed\(plan: Plan \| null \| undefined\): boolean/.test(panel) &&
-      /const closedPlans = status\.planes\.filter\(\(p\) => isPlanClosed\(p\)\);/.test(panel) &&
-      /const visiblePlans = showClosedPlans[\s\S]*?status\.planes\.filter\(\(p\) => !isPlanClosed\(p\)\);/.test(panel) &&
+      /const closedPlans = status\.plans\.filter\(\(p\) => isPlanClosed\(p\)\);/.test(panel) &&
+      /const visiblePlans = showClosedPlans[\s\S]*?status\.plans\.filter\(\(p\) => !isPlanClosed\(p\)\);/.test(panel) &&
       /visiblePlans\.map\(\(plan, index\)/.test(panel) &&
       /showClosedPlans/.test(panel) && /setShowClosedPlans/.test(panel) &&
       /closedPlans\.length > 0/.test(panel) && /noOpenPlans/.test(panel),
@@ -492,8 +492,8 @@ console.log("\n=== native surface (t3/native) ===");
   check(
     "panel: reopening also resets tasks in error and clears stamp/retries (like the core and the plugin)",
     panel.includes('taskStatus === "pending" || taskStatus === "running" || taskStatus === "error"') &&
-      panel.includes('action === "reabrir" ? ["enCursoDesde", "retries"] : []') &&
-      panel.includes("delete rest.enCursoDesde;") && panel.includes("delete rest.retries;"),
+      panel.includes('action === "reabrir" ? ["runningSince", "enCursoDesde", "retries"] : []') &&
+      panel.includes("delete rest.runningSince;") && panel.includes("delete rest.retries;"),
   );
   // Parallel path: the watchdog leaves `en_curso + childSession` per task. The panel reads it (.md, index
   // and plan.json) and renders it, so it is visible that work is in progress and nothing gets duplicated.
@@ -538,15 +538,15 @@ console.log("\n=== native surface (t3/native) ===");
       panel.includes("validateSessionDestination"),
   );
   check(
-    "panel: the planner selector (Planes tab) writes planDestino, NOT the conversation's destination",
+    "panel: the planner selector (Planes tab) writes planDestination, NOT the conversation's destination",
     panel.includes("saveSessionDestination(planSessionId") &&
-      panel.includes("sessions[sessionId] = { ...previous, planDestino: valor") &&
+      panel.includes("sessions[sessionId] = { ...previous, planDestination: valor") &&
       !panel.includes("sessions[sessionId] = { ...previous, destination: valor") &&
-      panel.includes("text(sessionCtx.planDestino)"),
+      panel.includes("text(sessionCtx.planDestination)"),
   );
   check(
     "panel: the task editor also changes Plan B and does not duplicate destination options",
-    panel.includes("planBAutomatic") && panel.includes('editDraftTask(i, "respaldo"') && panel.includes("byValue.has(current)"),
+    panel.includes("planBAutomatic") && panel.includes('editDraftTask(i, "fallback"') && panel.includes("byValue.has(current)"),
   );
   check(
     "panel: saves with a .bak- copy before overwriting (like the core)",
@@ -623,7 +623,7 @@ console.log("\n=== native surface (t3/native) ===");
     "panel: delegations-ui.json with `port` (and accepts the old key `puerto`)",
     panel.includes("{ port: portNumber, token }") &&
       panel.includes("{ port: puerto, token: newToken() }") &&
-      panel.includes("typeof ui?.puerto === \"number\"") &&
+      panel.includes("typeof ui?.[\"puerto\"] === \"number\"") &&
       panel.includes("savedPort(status.uiState)"),
   );
   check(
@@ -636,10 +636,10 @@ console.log("\n=== native surface (t3/native) ===");
   );
   check(
     "panel: «Panel de T3» tab reads the native panel's files and asks for the rebuild after confirming",
-    panel.includes('{ id: "t3", clave: "tabT3" }') &&
+    panel.includes('{ id: "t3", key: "tabT3" }') &&
       ["t3-native-state.json", "t3-native-work.json", "t3-native-request.json", "t3-native-rebuild.log", ".delegations-native.json"].every((f) => panel.includes(f)) &&
       panel.includes("confirmingRebuild ? (") &&
-      /status: "pending",\s*confirmado: true,/.test(panel) &&
+      /status: "pending",\s*confirmed: true,/.test(panel) &&
       panel.includes("tabT3:") &&
       (panel.match(/t3ConfirmText:/g) ?? []).length === 2,
   );
@@ -657,7 +657,7 @@ console.log("\n=== native surface (t3/native) ===");
   );
   check(
     "panel: legacy Spanish settings keys are migrated to the canonical ones when read",
-    panel.includes("rawSettings = migrateLegacySettingsKeys(parsed.valor as Record<string, unknown>);") &&
+    panel.includes("rawSettings = migrateLegacySettingsKeys(parsed.value as Record<string, unknown>);") &&
       /"planParalelo": "parallelPlan"/.test(panel) &&
       !/changeDraft\("(proveedor|marca|subagenteDefecto|respaldoRechazo|permitidas|respetarAgentes)"/.test(panel),
   );
@@ -666,7 +666,7 @@ console.log("\n=== native surface (t3/native) ===");
   // --- Parity with the web: gaps closed (rule CRUD, selects, catalog, capabilities, conversations)
   check(
     "panel: 9 tabs (adds Catálogo, Capacidades and Conversaciones like the web)",
-    ["catalogo", "capacidades", "conversaciones"].every((id) => TAB_IDS.includes(id) || panel.includes(`id: "${id}"`)) &&
+    ["catalog", "capabilities", "conversations"].every((id) => TAB_IDS.includes(id) || panel.includes(`id: "${id}"`)) &&
       panel.includes("tabCatalog") && panel.includes("tabCapabilities") && panel.includes("tabConversations"),
   );
   check(
@@ -676,13 +676,13 @@ console.log("\n=== native surface (t3/native) ===");
   );
   check(
     "panel: Settings uses Desplegable for refusalFallback with the web's options",
-    panel.includes('valor={effectiveFallback}') && panel.includes("fallbackOptions") &&
+    panel.includes('value={effectiveFallback}') && panel.includes("fallbackOptions") &&
       panel.includes("Automático: reintentar con el gemelo abliterado") && panel.includes("Preguntar antes de reintentar") &&
       panel.includes("No hacer nada"),
   );
   check(
     "panel: Settings uses Desplegable for defaultSubagent and pairs (model and agent) with the catalog",
-    panel.includes("valor={defaultReserve}") && panel.includes("agentOptions(defaultReserve)") &&
+    panel.includes("value={defaultReserve}") && panel.includes("agentOptions(defaultReserve)") &&
       panel.includes("pairModelOptions(row.model)") && panel.includes("agentOptions(row.agent)") &&
       panel.includes("chooseAgent") && panel.includes("Agentes que no se tocan"),
   );

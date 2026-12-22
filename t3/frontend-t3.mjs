@@ -80,7 +80,7 @@ export function readAsarHeader(asarPath) {
     const jsonLength = pickle.readUInt32LE(4);
     if (8 + jsonLength > headerSize) throw new Error("cabecera asar inconsistente");
     const header = JSON.parse(pickle.toString("utf8", 8, 8 + jsonLength));
-    return { cabecera: header, inicioDatos: 8 + headerSize };
+    return { header: header, dataStart: 8 + headerSize };
   } finally {
     fs.closeSync(fd);
   }
@@ -103,7 +103,7 @@ export function filesUnder(node, prefix = "") {
     if (entryName === "." || entryName === ".." || entryName.includes("/") || entryName.includes("\\")) continue;
     const rel = prefix ? `${prefix}/${entryName}` : entryName;
     if (child && child.files) outside.push(...filesUnder(child, rel));
-    else if (child && !child.link) outside.push({ rel, entrada: child });
+    else if (child && !child.link) outside.push({ rel, entry: child });
   }
   return outside;
 }
@@ -265,9 +265,9 @@ function writeWaitFingerprint(folder, asar) {
   }
   const fingerprint = {
     version: INTEGRATION_VERSION,
-    espera: true,
-    asar: { ruta: p, tamano: st.size, mtimeMs: Math.trunc(st.mtimeMs) },
-    motivo: `T3 Code no está instalado (${asar})`,
+    wait: true,
+    asar: { path: p, size: st.size, mtimeMs: Math.trunc(st.mtimeMs) },
+    reason: `T3 Code no está instalado (${asar})`,
   };
   const filePath = path.join(folder, FINGERPRINT_NAME);
   if (JSON.stringify(readJson(filePath)) === JSON.stringify(fingerprint)) return;
@@ -286,7 +286,7 @@ export async function sync({
   asar = defaultAsarPath(),
   destination,
   forzar: force = false,
-  soloEstado: statusOnly = false,
+  statusOnly: statusOnly = false,
   rutaAjustesT3: t3SettingsPath = t3DesktopSettingsPath(),
 } = {}) {
   const config = path.resolve(dir ?? (await loadCore()).defaultDir());
@@ -294,7 +294,7 @@ export async function sync({
   const base = { destination: folder, asar };
   if (!fs.existsSync(asar)) {
     if (!statusOnly) writeWaitFingerprint(folder, asar);
-    return { ok: false, ...base, motivo: `no encuentro T3 Code (${asar})`, espera: true };
+    return { ok: false, ...base, reason: `no encuentro T3 Code (${asar})`, wait: true };
   }
 
   const ui = await uiState(config);
@@ -302,7 +302,7 @@ export async function sync({
   const st = fs.statSync(asar);
   const newFingerprint = {
     version: INTEGRATION_VERSION,
-    asar: { ruta: asar, tamano: st.size, mtimeMs: Math.trunc(st.mtimeMs) },
+    asar: { path: asar, size: st.size, mtimeMs: Math.trunc(st.mtimeMs) },
     script: sha256(script),
   };
   const oldFingerprint = readJson(path.join(folder, FINGERPRINT_NAME));
@@ -311,12 +311,12 @@ export async function sync({
     fs.existsSync(path.join(folder, "index.html")) &&
     JSON.stringify(oldFingerprint) === JSON.stringify(newFingerprint);
   const active = activeFrontend(folder, t3SettingsPath);
-  if (upToDate || statusOnly) return { ok: true, ...base, cambios: false, alDia: upToDate, active, port: ui.port };
+  if (upToDate || statusOnly) return { ok: true, ...base, changes: false, alDia: upToDate, active, port: ui.port };
 
   const release = takeLock(folder);
-  if (!release) return { ok: true, ...base, cambios: false, motivo: "otra sincronización en curso", active };
+  if (!release) return { ok: true, ...base, changes: false, reason: "otra sincronización en curso", active };
   try {
-    const { cabecera: header, inicioDatos: dataStart } = readAsarHeader(asar);
+    const { header: header, dataStart: dataStart } = readAsarHeader(asar);
     const clientNode = asarNode(header, CLIENT_FOLDER);
     if (!clientNode?.files) throw new Error(`el server.asar de T3 no trae ${CLIENT_FOLDER}`);
     const files = filesUnder(clientNode);
@@ -329,7 +329,7 @@ export async function sync({
     let html;
     try {
       for (const f of files) {
-        const data = readAsarFile(fd, asar, dataStart, `${CLIENT_FOLDER}/${f.rel}`, f.entrada);
+        const data = readAsarFile(fd, asar, dataStart, `${CLIENT_FOLDER}/${f.rel}`, f.entry);
         if (f.rel === "index.html") {
           html = data.toString("utf8");
           continue;
@@ -360,9 +360,9 @@ export async function sync({
       written++;
     }
     writeAtomic(path.join(folder, FINGERPRINT_NAME), JSON.stringify(newFingerprint, null, 2) + "\n");
-    return { ok: true, ...base, cambios: true, escritos: written, borrados: deleted, active, port: ui.port };
+    return { ok: true, ...base, changes: true, escritos: written, removed: deleted, active, port: ui.port };
   } catch (e) {
-    return { ok: false, ...base, motivo: String(e?.message ?? e), active };
+    return { ok: false, ...base, reason: String(e?.message ?? e), active };
   } finally {
     release();
   }
@@ -397,7 +397,7 @@ async function main(argv) {
     else if (a === "--asar") opt.asar = argv[++i];
     else if (a === "--destino") opt.destination = argv[++i];
     else if (a === "--forzar") opt.forzar = true;
-    else if (a === "--estado") opt.soloEstado = true;
+    else if (a === "--estado") opt.statusOnly = true;
     else if (a === "--quiet") quiet = true;
     else if (a === "--json") asJson = true;
     else if (a === "-h" || a === "--help") {
@@ -414,13 +414,13 @@ async function main(argv) {
     return r.ok ? 0 : 1;
   }
   if (!r.ok) {
-    process.stderr.write(`[delegations-t3] error: ${r.motivo}\n`);
+    process.stderr.write(`[delegations-t3] error: ${r.reason}\n`);
     return 1;
   }
   if (quiet) return 0;
   const lines = [];
-  if (r.cambios) lines.push(`Frontend de T3 con Delegaciones preparado (${r.escritos} ficheros escritos, ${r.borrados} borrados).`);
-  else lines.push(r.motivo ? `Sin cambios: ${r.motivo}.` : "El frontend de T3 con Delegaciones ya estaba al día.");
+  if (r.changes) lines.push(`Frontend de T3 con Delegaciones preparado (${r.escritos} ficheros escritos, ${r.removed} borrados).`);
+  else lines.push(r.reason ? `Sin cambios: ${r.reason}.` : "El frontend de T3 con Delegaciones ya estaba al día.");
   lines.push(`  carpeta: ${r.destination}`);
   if (r.active === true) {
     lines.push("  T3 ya usa esta carpeta: recarga sola al cambiar index.html.");

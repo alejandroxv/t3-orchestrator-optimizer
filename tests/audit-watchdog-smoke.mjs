@@ -132,34 +132,34 @@ console.log("\n=== T3 frontend: T3 not installed -> wait fingerprint (no retry e
   const asar = path.join(t3Root, "Programs", "t3code", "resources", "server.asar");
 
   const r1 = await t3.sync({ dir: config, asar, destination, rutaAjustesT3: path.join(root, "no.json") });
-  check("without T3: ok=false and espera=true", !r1.ok && r1.espera === true && /no encuentro T3/.test(r1.motivo ?? ""), JSON.stringify(r1));
+  check("without T3: ok=false and espera=true", !r1.ok && r1.wait === true && /no encuentro T3/.test(r1.reason ?? ""), JSON.stringify(r1));
   const fingerprintPath = path.join(destination, t3.FINGERPRINT_NAME);
   check("leaves a wait fingerprint in the frontend folder", fs.existsSync(fingerprintPath));
   const fingerprint = JSON.parse(fs.readFileSync(fingerprintPath, "utf8"));
-  check("the wait fingerprint points to an existing ancestor of the asar", fingerprint.espera === true && fs.existsSync(fingerprint.asar.ruta) && path.resolve(fingerprint.asar.ruta) === path.resolve(t3Root), JSON.stringify(fingerprint));
+  check("the wait fingerprint points to an existing ancestor of the asar", fingerprint.wait === true && fs.existsSync(fingerprint.asar.path) && path.resolve(fingerprint.asar.path) === path.resolve(t3Root), JSON.stringify(fingerprint));
 
   // What the plugin does: statSync(huella.asar.ruta) and compare size/mtime -> it did NOT change.
-  const st1 = fs.statSync(fingerprint.asar.ruta);
-  const changed1 = st1.size !== fingerprint.asar.tamano || Math.trunc(st1.mtimeMs) !== fingerprint.asar.mtimeMs;
-  check("the plugin sees no change while T3 does not exist (does not relaunch node)", changed1 === false, JSON.stringify({ size: st1.size, mtimeMs: st1.mtimeMs, huella: fingerprint.asar }));
+  const st1 = fs.statSync(fingerprint.asar.path);
+  const changed1 = st1.size !== fingerprint.asar.size || Math.trunc(st1.mtimeMs) !== fingerprint.asar.mtimeMs;
+  check("the plugin sees no change while T3 does not exist (does not relaunch node)", changed1 === false, JSON.stringify({ size: st1.size, mtimeMs: st1.mtimeMs, fingerprint: fingerprint.asar }));
 
   // Second call without changes: it does not rewrite the fingerprint.
   const fingerprintMtime = fs.statSync(fingerprintPath).mtimeMs;
   await new Promise((r) => setTimeout(r, 30));
   const r2 = await t3.sync({ dir: config, asar, destination, rutaAjustesT3: path.join(root, "no.json") });
-  check("second call without changes: does not rewrite the fingerprint", r2.espera === true && fs.statSync(fingerprintPath).mtimeMs === fingerprintMtime);
+  check("second call without changes: does not rewrite the fingerprint", r2.wait === true && fs.statSync(fingerprintPath).mtimeMs === fingerprintMtime);
 
   // T3 appears (Programs is created inside raiz): the ancestor's mtime changes -> the plugin
   // launches the synchronization again.
   await new Promise((r) => setTimeout(r, 30));
   fs.mkdirSync(path.join(t3Root, "Programs"));
-  const st2 = fs.statSync(fingerprint.asar.ruta);
-  const changed2 = st2.size !== fingerprint.asar.tamano || Math.trunc(st2.mtimeMs) !== fingerprint.asar.mtimeMs;
-  check("when the T3 folder appears the plugin detects a change and retries", changed2 === true, JSON.stringify({ antes: fingerprint.asar, ahora: { size: st2.size, mtimeMs: Math.trunc(st2.mtimeMs) } }));
+  const st2 = fs.statSync(fingerprint.asar.path);
+  const changed2 = st2.size !== fingerprint.asar.size || Math.trunc(st2.mtimeMs) !== fingerprint.asar.mtimeMs;
+  check("when the T3 folder appears the plugin detects a change and retries", changed2 === true, JSON.stringify({ before: fingerprint.asar, now: { size: st2.size, mtimeMs: Math.trunc(st2.mtimeMs) } }));
 
   // --estado does not write the wait fingerprint.
   const target2 = path.join(root, "frontend2");
-  await t3.sync({ dir: config, asar, destination: target2, soloEstado: true, rutaAjustesT3: path.join(root, "no.json") });
+  await t3.sync({ dir: config, asar, destination: target2, statusOnly: true, rutaAjustesT3: path.join(root, "no.json") });
   check("soloEstado does not create a wait fingerprint", !fs.existsSync(path.join(target2, t3.FINGERPRINT_NAME)));
 
   fs.rmSync(root, { recursive: true, force: true });

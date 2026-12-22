@@ -264,8 +264,8 @@ export async function start({
   raizUi: uiRoot = defaultUiRoot(),
   log = () => {},
   noToken = false,
-  resetEstado: resetState = false,
-  puertoPreferido: preferredPort = core.UI_DEFAULT_PORT,
+  resetState: resetState = false,
+  preferredPort: preferredPort = core.UI_DEFAULT_PORT,
   archivoEstado: stateFileOption,
   exitOnClose = true,
   // T3 plan watchdog (threads from any provider, key `t3:<thread>`). The tests
@@ -278,7 +278,7 @@ export async function start({
   // Enabled by main() (real command-line launch); off by default so that anyone
   // using start() as a library does not restart on its own. The tests pass an object:
   // { intervalMs, reiniciar(estadoNuevo), lanzar, publicar:false }.
-  vigilarFicheros: watchFiles = false,
+  watchFiles: watchFiles = false,
 } = {}) {
   const folder = path.resolve(dir ?? core.defaultDir());
   const stateFile = stateFileOption ? path.resolve(stateFileOption) : core.uiStatePath(folder);
@@ -308,15 +308,15 @@ export async function start({
       ok: true,
       dir: folder,
       file: v.file,
-      ajustesArchivo: core.settingsPath(folder),
+      settingsFile: core.settingsPath(folder),
       exists: v.exists,
       total: v.total,
-      activas: v.activas,
+      active: v.active,
       rules: v.doc.rules,
       problems: v.problems,
       warnings: v.warnings,
       settings,
-      ajustesError: settingsError,
+      settingsError: settingsError,
       catalog: core.catalog(folder),
       destinations: core.loadDestinations(folder),
     };
@@ -435,7 +435,7 @@ export async function start({
           file: v.file,
           exists: v.exists,
           total: v.total,
-          activas: v.activas,
+          active: v.active,
           problems: v.problems,
           warnings: v.warnings,
         });
@@ -491,7 +491,7 @@ export async function start({
         return json(res, 200, {
           ok: true,
           file: r.file,
-          cambiado: r.cambiado,
+          changed: r.changed,
           backup: r.backup,
           warnings: r.warnings,
           t3Dir: r.t3Dir,
@@ -532,8 +532,8 @@ export async function start({
         return error(res, 400, "falta la confirmación del usuario ({confirmar: true})");
       }
       const r = t3Native.launchRebuild({ dir: folder });
-      if (!r.ok) return error(res, 409, r.error, { trabajo: r.trabajo ?? null });
-      return json(res, 202, { ok: true, trabajo: r.trabajo });
+      if (!r.ok) return error(res, 409, r.error, { job: r.job ?? null });
+      return json(res, 202, { ok: true, job: r.job });
     }
     if (method === "GET" && routePath === "/api/capacidades") {
       try {
@@ -571,7 +571,7 @@ export async function start({
         return json(res, 200, {
           ok: true,
           file: g.file,
-          cambiado: g.cambiado === true,
+          changed: g.changed === true,
           backup: g.backup ?? null,
           version: doc.version,
           updatedAt: doc.updatedAt,
@@ -606,38 +606,38 @@ export async function start({
         const limit = Number(url.searchParams.get("limite") || 50);
         const includeArchived = url.searchParams.get("archivados") === "1";
         const t0 = Date.now();
-        const conversations = threads.listConversations({ proyecto: project, limite: limit, incluirArchivados: includeArchived }).map((c) => {
-          const plan = c.sesId ? plans.readPlan(folder, c.sesId) : null;
+        const conversations = threads.listConversations({ project: project, limit: limit, includeArchived: includeArchived }).map((c) => {
+          const plan = c.sessionId ? plans.readPlan(folder, c.sessionId) : null;
           const exists = !!(plan && plan.exists);
           return {
             ...c,
             planStatus: exists ? plan.status : "",
-            planTareas: exists ? plan.tasks.length : 0,
+            planTasks: exists ? plan.tasks.length : 0,
             // Pending confirmation: draft plan with tasks (goes at the top of the list).
-            planPendiente: exists && plan.status === "draft" && plan.tasks.length > 0,
+            planPending: exists && plan.status === "draft" && plan.tasks.length > 0,
             // Plan already closed (finished/cancelled): the UI hides it unless asked to show it.
-            planCerrado: exists && (plan.status === "finished" || plan.status === "cancelled"),
+            planClosed: exists && (plan.status === "finished" || plan.status === "cancelled"),
           };
         });
         // Same order as the UI: pending confirmation first, then the open ones and finally
         // the closed plans (finished/cancelled); within each group, the most recent activity
         // most recent on top (updated_at desc).
         conversations.sort((a, b) => {
-          const pa = a.planPendiente ? 1 : 0;
-          const pb = b.planPendiente ? 1 : 0;
+          const pa = a.planPending ? 1 : 0;
+          const pb = b.planPending ? 1 : 0;
           if (pa !== pb) return pb - pa;
-          const ca = a.planCerrado ? 1 : 0;
-          const cb = b.planCerrado ? 1 : 0;
+          const ca = a.planClosed ? 1 : 0;
+          const cb = b.planClosed ? 1 : 0;
           if (ca !== cb) return ca - cb;
-          return String(b.actualizada || "").localeCompare(String(a.actualizada || ""));
+          return String(b.updatedAt || "").localeCompare(String(a.updatedAt || ""));
         });
         const projects = threads.listProjects();
         return json(res, 200, {
           ok: true,
           t3: threads.t3DbPath(),
           exists: fs.existsSync(threads.t3DbPath()),
-          proyectos: projects,
-          conversaciones: conversations,
+          projects: projects,
+          conversations: conversations,
           ms: Date.now() - t0,
         });
       } catch (e) {
@@ -652,12 +652,12 @@ export async function start({
       const ctx = context.loadContext(folder);
       return json(res, 200, {
         ok: true,
-        arbol: tree,
-        sesion: tree.sesOpenCode || (tree.sesId && !plans.isThreadKey(tree.sesId))
-          ? threads.sessionDetail(tree.sesOpenCode || tree.sesId)
+        tree: tree,
+        session: tree.sesOpenCode || (tree.sessionId && !plans.isThreadKey(tree.sessionId))
+          ? threads.sessionDetail(tree.sesOpenCode || tree.sessionId)
           : null,
-        context: tree.sesId ? context.sessionOf(ctx.doc, tree.sesId) : null,
-        plan: tree.sesId ? plans.readPlan(folder, tree.sesId) : null,
+        context: tree.sessionId ? context.sessionOf(ctx.doc, tree.sessionId) : null,
+        plan: tree.sessionId ? plans.readPlan(folder, tree.sessionId) : null,
         errorContexto: ctx.error,
       });
     }
@@ -680,7 +680,7 @@ export async function start({
         if (!detail && !saved && !threadExists) return error(res, 404, `no encuentro la sesión "${sessionId}"`);
         return json(res, 200, {
           ok: true,
-          sesion: detail,
+          session: detail,
           context: context.sessionOf(ctx.doc, sessionId),
           plan: plans.readPlan(folder, sessionId),
           errorContexto: ctx.error,
@@ -706,7 +706,7 @@ export async function start({
           const g = plans.saveFullPlan(folder, sessionId, {
             summary: body.summary,
             tasks: body.plan,
-            status: body.estadoPlan,
+            status: body.planState,
           });
           if (!g.ok) {
             return error(res, 422, "no se pudo guardar el plan", { problems: g.problems ?? [] });
@@ -716,7 +716,7 @@ export async function start({
         return json(res, 200, {
           ok: true,
           file: r.file,
-          cambiado: r.cambiado,
+          changed: r.changed,
           backup: r.backup,
           context: context.sessionOf(context.loadContext(folder).doc, sessionId),
           plan,
@@ -751,7 +751,7 @@ export async function start({
           status: body.status,
           // The web sends the whole plan and "Quitar tarea" only removes it locally: the deletion
           // from the .md is carried out on save. Without this, guardarPlanCompleto keeps the missing ones.
-          borrarAusentes: true,
+          removeMissing: true,
         });
         if (!g.ok) return error(res, 422, "no se pudo guardar el plan", { problems: g.problems ?? [] });
         return json(res, 200, { ok: true, plan: g.plan });
@@ -785,7 +785,7 @@ export async function start({
           fallback: body.fallback,
         });
         if (!r.ok) return error(res, 422, r.error || "no se pudo añadir la tarea");
-        return json(res, 200, { ok: true, tarea: r.tarea, plan: r.plan });
+        return json(res, 200, { ok: true, task: r.task, plan: r.plan });
       }
 
       return error(res, 405, "método no permitido");
@@ -813,7 +813,7 @@ export async function start({
           status: body.status,
         });
         if (!r.ok) return error(res, 422, r.error || "no se pudo actualizar la tarea");
-        return json(res, 200, { ok: true, tarea: r.tarea, plan: r.plan });
+        return json(res, 200, { ok: true, task: r.task, plan: r.plan });
       }
       if (method === "DELETE") {
         const r = plans.deleteTask(folder, sessionId, taskId);
@@ -900,9 +900,9 @@ export async function start({
       try {
         let r;
         // New keys (content/path/name) with the legacy ones (contenido/ruta/nombre) as aliases.
-        const content = typeof body.content === "string" ? body.content : body.contenido;
-        const sourcePath = typeof body.path === "string" ? body.path : body.ruta;
-        const sourceName = body.name ?? body.nombre;
+        const content = typeof body.content === "string" ? body.content : body["contenido"];
+        const sourcePath = typeof body.path === "string" ? body.path : body["ruta"];
+        const sourceName = body.name ?? body["nombre"];
         if (typeof content === "string") {
           let parsed;
           try {
@@ -910,7 +910,7 @@ export async function start({
           } catch (e) {
             return error(res, 400, `el contenido no es JSON válido (${e.message})`);
           }
-          r = core.importRulesFrom(folder, parsed, { etiquetaOrigen: sourceName || "import" });
+          r = core.importRulesFrom(folder, parsed, { originLabel: sourceName || "import" });
         } else if (typeof sourcePath === "string" && sourcePath.trim()) {
           r = core.importRules(folder, sourcePath);
         } else {
@@ -1035,18 +1035,18 @@ export async function start({
     watchdog = planT3.startWatchdog({
       dir: folder,
       intervaloMs: dep.intervaloMs ?? 8000,
-      subagentes: dep.subagentes ?? threads.threadSubagents,
+      subagents: dep.subagents ?? threads.threadSubagents,
       ...(dep.enviar ? { enviar: dep.enviar } : {}),
       ...(dep.puedeRecibir ? { puedeRecibir: dep.puedeRecibir } : {}),
-      habilitado: () => {
+      enabled: () => {
         try {
-          return core.loadSettings(folder).settings.planHilosT3 !== false;
+          return core.loadSettings(folder).settings.planT3Threads !== false;
         } catch {
           return true;
         }
       },
       // With plans in progress the interface does not close for inactivity (--idle-timeout).
-      alHaberTrabajo: () => resetIdleTimer(),
+      onWork: () => resetIdleTimer(),
       log: (eventName, data) => log(`${eventName} ${JSON.stringify(data)}`),
     });
   }
@@ -1076,12 +1076,12 @@ export async function start({
         if (poll) clearInterval(poll);
         poll = null;
         if (typeof dep.reiniciar === "function") dep.reiniciar(e);
-        else shutdown({ relanzar: true });
+        else shutdown({ relaunch: true });
         return;
       }
       // 2) Rebuild request for the native panel.
       try {
-        const r = t3Native.handleRequest(folder, dep.lanzar ? { lanzar: dep.lanzar } : {});
+        const r = t3Native.handleRequest(folder, dep.launch ? { launch: dep.launch } : {});
         if (r) {
           log(`petición del panel de T3: ${r.status}${r.error ? ` (${r.error})` : ""}`);
           resetIdleTimer();
@@ -1104,7 +1104,7 @@ export async function start({
   }
 
   /** `relanzar`: starts another copy of this process on releasing the port (port/token change). */
-  function shutdown({ relanzar: relaunch = false } = {}) {
+  function shutdown({ relaunch: relaunch = false } = {}) {
     if (isClosed) return;
     isClosed = true;
     if (timer) clearTimeout(timer);
@@ -1131,15 +1131,15 @@ export async function start({
   }
 
   return {
-    servidor: server,
+    server: server,
     port: currentPort,
     token,
     url,
     urlBase: baseUrl,
     dir: folder,
-    estadoArchivo: stateFile,
+    stateFile: stateFile,
     noToken,
-    cerrar: shutdown,
+    close: shutdown,
     vigia: watchdog,
   };
 }
@@ -1261,8 +1261,8 @@ async function main() {
       port: args.port,
       idleMin: args.idleMin,
       noToken: args.noToken,
-      resetEstado: args.resetToken,
-      vigilarFicheros: true,
+      resetState: args.resetToken,
+      watchFiles: true,
       log: (m) => console.log(m),
     });
   } catch (e) {
@@ -1275,11 +1275,11 @@ async function main() {
   }
   console.log(`Interfaz visual: ${s.url}`);
   console.log(`Carpeta:         ${s.dir}`);
-  console.log(`Estado:          ${s.estadoArchivo}`);
+  console.log(`Estado:          ${s.stateFile}`);
   console.log("Pulsa Ctrl+C para cerrar.");
   if (!args.noOpen) openBrowser(s.url);
-  process.on("SIGINT", s.cerrar);
-  process.on("SIGTERM", s.cerrar);
+  process.on("SIGINT", s.close);
+  process.on("SIGTERM", s.close);
   return null; // do not exit: the server stays listening
 }
 

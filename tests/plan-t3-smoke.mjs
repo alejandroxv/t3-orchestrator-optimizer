@@ -103,9 +103,9 @@ function fakes() {
     envios: [],
     enviarOk: true,
     recibir: { ok: true },
-    subagentes: () => f.subs,
+    subagents: () => f.subs,
     enviar: async (thread, text) => {
-      f.envios.push({ hilo: thread, texto: text });
+      f.envios.push({ thread: thread, text: text });
       return f.enviarOk ? { ok: true } : { ok: false, error: "sin servidor" };
     },
     puedeRecibir: async () => f.recibir,
@@ -130,20 +130,20 @@ const task = (plan, id) => plan.tasks.find((t) => t.id === id);
   check("clavesVigiladas sees the confirmed one", JSON.stringify(planT3.watchedKeys(dir)) === JSON.stringify([KEY]));
 
   const f = fakes();
-  const dep = { dir, clave: KEY, subagentes: f.subagentes, enviar: f.enviar, puedeRecibir: f.puedeRecibir };
+  const dep = { dir, clave: KEY, subagents: f.subagents, enviar: f.enviar, puedeRecibir: f.puedeRecibir };
 
   // busy thread (waiting for a reply): nothing is sent
-  f.recibir = { ok: false, motivo: "el hilo espera una respuesta" };
+  f.recibir = { ok: false, reason: "el hilo espera una respuesta" };
   let r = await planT3.reviewThreadPlan(dep);
-  check("busy thread: does not send", f.envios.length === 0 && r.esperando, r);
+  check("busy thread: does not send", f.envios.length === 0 && r.waiting, r);
   check("busy thread: tasks stay pending", plans.readPlan(dir, KEY).tasks.every((t) => t.status === "pending"));
   f.recibir = { ok: true };
 
   r = await planT3.reviewThreadPlan(dep);
   let plan = plans.readPlan(dir, KEY);
-  check("launches t1 and t2 (t3 conflicts with t1)", r.lanzadas === 2 && task(plan, "t1").status === "running" && task(plan, "t2").status === "running" && task(plan, "t3").status === "pending", plan.tasks.map((t) => `${t.id}:${t.status}`));
-  check("a single order to the thread", f.envios.length === 1 && f.envios[0].hilo === THREAD);
-  const order = f.envios[0]?.texto ?? "";
+  check("launches t1 and t2 (t3 conflicts with t1)", r.launched === 2 && task(plan, "t1").status === "running" && task(plan, "t2").status === "running" && task(plan, "t3").status === "pending", plan.tasks.map((t) => `${t.id}:${t.status}`));
+  check("a single order to the thread", f.envios.length === 1 && f.envios[0].thread === THREAD);
+  const order = f.envios[0]?.text ?? "";
   check("the order carries exact titles", order.includes('"[plan t1] Arreglar src/a.js"') && order.includes('"[plan t2] Docs"'));
   check("the order carries the targets", order.includes('{"providerInstanceId":"claudeAgent","model":"claude-opus-5-5"}') && order.includes('"model":"refuseless/qwen4-35b"'));
   const marker1 = planT3.markOf(KEY, task(plan, "t1"));
@@ -159,14 +159,14 @@ const task = (plan, id) => plan.tasks.find((t) => t.id === id);
 
   // second pass without subagents: nothing new
   r = await planT3.reviewThreadPlan(dep);
-  check("no subagents yet: does not resend", f.envios.length === 1 && r.lanzadas === 0);
+  check("no subagents yet: does not resend", f.envios.length === 1 && r.launched === 0);
 
   // subagents appear (t1 by marker, t2 by title)
   const now = new Date().toISOString();
   f.subs = [
-    { id: "n1", hilo: "thread:hijo-1", status: "running", title: "otro título", prompt: `${marker1}\nbla`, iniciado: now },
-    { id: "n2", hilo: "thread:hijo-2", status: "running", title: "[plan t2] Docs", prompt: "reescrito por el modelo", iniciado: now },
-    { id: "n0", hilo: "thread:viejo", status: "completed", title: "[plan t2] Docs", prompt: "", iniciado: "2020-01-01T00:00:00.000Z" },
+    { id: "n1", thread: "thread:hijo-1", status: "running", title: "otro título", prompt: `${marker1}\nbla`, started: now },
+    { id: "n2", thread: "thread:hijo-2", status: "running", title: "[plan t2] Docs", prompt: "reescrito por el modelo", started: now },
+    { id: "n0", thread: "thread:viejo", status: "completed", title: "[plan t2] Docs", prompt: "", started: "2020-01-01T00:00:00.000Z" },
   ];
   await planT3.reviewThreadPlan(dep);
   plan = plans.readPlan(dir, KEY);
@@ -182,8 +182,8 @@ const task = (plan, id) => plan.tasks.find((t) => t.id === id);
   plan = plans.readPlan(dir, KEY);
   check("t1 done with its subagent", task(plan, "t1").status === "done" && task(plan, "t1").childSession === "t3:thread:hijo-1", task(plan, "t1"));
   check("t2 retried (retries=1)", task(plan, "t2").retries === 1, task(plan, "t2"));
-  check("the order for t2 (r1) and t3 is sent", f.envios.length === 2 && f.envios[1].texto.includes("[plan t3]") && f.envios[1].texto.includes(`/t2/r1]`), f.envios[1]?.texto?.slice(0, 300));
-  check("t3 without target inherits", f.envios[1].texto.includes("sin target"));
+  check("the order for t2 (r1) and t3 is sent", f.envios.length === 2 && f.envios[1].text.includes("[plan t3]") && f.envios[1].text.includes(`/t2/r1]`), f.envios[1]?.text?.slice(0, 300));
+  check("t3 without target inherits", f.envios[1].text.includes("sin target"));
   check("the retry clears the notice after sending", plan.planError === "", plan.planError);
 
   // the old marker r0 of t2 no longer counts; the new t2 (r1) and t3 finish
@@ -191,8 +191,8 @@ const task = (plan, id) => plan.tasks.find((t) => t.id === id);
   const marker2 = planT3.markOf(KEY, task(plan, "t2"));
   const marker3 = planT3.markOf(KEY, task(plan, "t3"));
   check("new marker with r1", marker2.endsWith("/t2/r1]"));
-  f.subs.push({ id: "n3", hilo: "thread:hijo-3", status: "completed", title: "[plan t2] Docs", prompt: marker2, iniciado: new Date().toISOString() });
-  f.subs.push({ id: "n4", hilo: null, origin: "provider_native", status: "completed", title: "", prompt: `${marker3} x`, iniciado: new Date().toISOString() });
+  f.subs.push({ id: "n3", thread: "thread:hijo-3", status: "completed", title: "[plan t2] Docs", prompt: marker2, started: new Date().toISOString() });
+  f.subs.push({ id: "n4", thread: null, origin: "provider_native", status: "completed", title: "", prompt: `${marker3} x`, started: new Date().toISOString() });
   await planT3.reviewThreadPlan(dep);
   plan = plans.readPlan(dir, KEY);
   check("t2 done with the new subagent", task(plan, "t2").status === "done" && task(plan, "t2").childSession === "t3:thread:hijo-3", task(plan, "t2"));
@@ -200,7 +200,7 @@ const task = (plan, id) => plan.tasks.find((t) => t.id === id);
   check("plan finished (terminado)", plan.status === "finished");
   check("clavesVigiladas drops it", planT3.watchedKeys(dir).length === 0);
   r = await planT3.reviewThreadPlan(dep);
-  check("a finished plan does nothing", r.cambios.length === 0 && f.envios.length === 2);
+  check("a finished plan does nothing", r.changes.length === 0 && f.envios.length === 2);
 }
 {
   // cancelled / exhausted / abandonment / send failure / invalid destination / serial
@@ -213,7 +213,7 @@ const task = (plan, id) => plan.tasks.find((t) => t.id === id);
     status: "confirmed",
   });
   const f = fakes();
-  const dep = { dir, clave: KEY, subagentes: f.subagentes, enviar: f.enviar, puedeRecibir: f.puedeRecibir };
+  const dep = { dir, clave: KEY, subagents: f.subagents, enviar: f.enviar, puedeRecibir: f.puedeRecibir };
   f.enviarOk = false;
   let r = await planT3.reviewThreadPlan(dep);
   let plan = plans.readPlan(dir, KEY);
@@ -222,15 +222,15 @@ const task = (plan, id) => plan.tasks.find((t) => t.id === id);
   f.enviarOk = true;
   r = await planT3.reviewThreadPlan(dep);
   plan = plans.readPlan(dir, KEY);
-  check("serial: only t1", r.lanzadas === 1 && task(plan, "t2").status === "pending");
+  check("serial: only t1", r.launched === 1 && task(plan, "t2").status === "pending");
   // abandonment: the deadline passes without a subagent, without retries -> error
-  r = await planT3.reviewThreadPlan({ ...dep, ahora: Date.now() + 5000 });
+  r = await planT3.reviewThreadPlan({ ...dep, now: Date.now() + 5000 });
   plan = plans.readPlan(dir, KEY);
   check("no subagent after the deadline: error (0 retries)", task(plan, "t1").status === "error", task(plan, "t1"));
   check("a task in error does not block the others in serial", task(plan, "t2").status === "running", task(plan, "t2"));
   // t2 cancelled by the user
   plan = plans.readPlan(dir, KEY);
-  f.subs = [{ id: "x", hilo: "thread:x", status: "cancelled", title: "", prompt: planT3.markOf(KEY, task(plan, "t2")), iniciado: new Date().toISOString() }];
+  f.subs = [{ id: "x", thread: "thread:x", status: "cancelled", title: "", prompt: planT3.markOf(KEY, task(plan, "t2")), started: new Date().toISOString() }];
   await planT3.reviewThreadPlan(dep);
   plan = plans.readPlan(dir, KEY);
   check("cancelled subagent -> error with notice", task(plan, "t2").status === "error" && /se canceló/.test(plan.planError), plan.planError);
@@ -240,10 +240,10 @@ const task = (plan, id) => plan.tasks.find((t) => t.id === id);
   const dir = newConfig("c3");
   plans.createPlan(dir, KEY, { tasks: [{ title: "x", prompt: "y", destination: "agent:fantasma" }], status: "confirmed" });
   const f = fakes();
-  await planT3.reviewThreadPlan({ dir, clave: KEY, subagentes: f.subagentes, enviar: f.enviar });
+  await planT3.reviewThreadPlan({ dir, clave: KEY, subagents: f.subagents, enviar: f.enviar });
   const plan = plans.readPlan(dir, KEY);
   check("invalid destination: error without sending", task(plan, "t1").status === "error" && f.envios.length === 0 && /fantasma/.test(plan.planError), plan.planError);
-  check("ses_ plans do not belong to the T3 watchdog", (await planT3.reviewThreadPlan({ dir, clave: "ses_abc", subagentes: f.subagentes, enviar: f.enviar })).cambios.length === 0);
+  check("ses_ plans do not belong to the T3 watchdog", (await planT3.reviewThreadPlan({ dir, clave: "ses_abc", subagents: f.subagents, enviar: f.enviar })).changes.length === 0);
 }
 // PLANNER destination (Plans tab -> sesiones[clave].planDestino): the «auto» tasks
 // of the plan inherit it; the conversation's destination is not touched (bug: the «claude» chosen in the
@@ -258,43 +258,43 @@ const task = (plan, id) => plan.tasks.find((t) => t.id === id);
   };
   const dirA = newConfig("c3b");
   plans.createPlan(dirA, KEY, { tasks: [{ title: "x", prompt: "y", destination: "auto" }], status: "confirmed" });
-  setCtx(dirA, { destination: "auto", planDestino: "external:claudeAgent/claude-opus-5-5" });
+  setCtx(dirA, { destination: "auto", planDestination: "external:claudeAgent/claude-opus-5-5" });
   const fa = fakes();
-  await planT3.reviewThreadPlan({ dir: dirA, clave: KEY, subagentes: fa.subagentes, enviar: fa.enviar, puedeRecibir: fa.puedeRecibir });
+  await planT3.reviewThreadPlan({ dir: dirA, clave: KEY, subagents: fa.subagents, enviar: fa.enviar, puedeRecibir: fa.puedeRecibir });
   check(
     "planDestino: the plan's «auto» task goes to the planner's destination",
-    fa.envios.length === 1 && fa.envios[0].texto.includes('{"providerInstanceId":"claudeAgent","model":"claude-opus-5-5"}'),
-    fa.envios[0]?.texto?.slice(0, 600),
+    fa.envios.length === 1 && fa.envios[0].text.includes('{"providerInstanceId":"claudeAgent","model":"claude-opus-5-5"}'),
+    fa.envios[0]?.text?.slice(0, 600),
   );
   const ses = context.sessionOf(context.loadContext(dirA).doc, KEY);
-  check("planDestino does not contaminate the conversation's destination", ses.destination === "auto" && ses.planDestino === "external:claudeAgent/claude-opus-5-5", ses);
+  check("planDestino does not contaminate the conversation's destination", ses.destination === "auto" && ses.planDestination === "external:claudeAgent/claude-opus-5-5", ses);
   // Saving destination/note from the UI (normal mode) keeps planDestino and does not promote it.
   const g = context.updateSession(dirA, KEY, { note: "n" });
   const ses2 = context.sessionOf(context.loadContext(dirA).doc, KEY);
-  check("saving the session keeps planDestino without moving it to destino", g.ok && ses2.destination === "auto" && ses2.planDestino === "external:claudeAgent/claude-opus-5-5", ses2);
+  check("saving the session keeps planDestino without moving it to destino", g.ok && ses2.destination === "auto" && ses2.planDestination === "external:claudeAgent/claude-opus-5-5", ses2);
 
   // Planner on «auto»: nothing changes (inherits the thread's destination and, if that is auto, no target).
   const dirB = newConfig("c3c");
   plans.createPlan(dirB, KEY, { tasks: [{ title: "x", prompt: "y", destination: "auto" }], status: "confirmed" });
-  setCtx(dirB, { destination: "auto", planDestino: "auto" });
+  setCtx(dirB, { destination: "auto", planDestination: "auto" });
   const fb = fakes();
-  await planT3.reviewThreadPlan({ dir: dirB, clave: KEY, subagentes: fb.subagentes, enviar: fb.enviar, puedeRecibir: fb.puedeRecibir });
+  await planT3.reviewThreadPlan({ dir: dirB, clave: KEY, subagents: fb.subagents, enviar: fb.enviar, puedeRecibir: fb.puedeRecibir });
   check(
     "planDestino auto + destino auto: the task inherits the thread's provider (no target)",
-    fb.envios.length === 1 && !fb.envios[0].texto.includes("providerInstanceId"),
-    fb.envios[0]?.texto?.slice(0, 600),
+    fb.envios.length === 1 && !fb.envios[0].text.includes("providerInstanceId"),
+    fb.envios[0]?.text?.slice(0, 600),
   );
 }
 {
   const dir = newConfig("c4");
   plans.createPlan(dir, KEY, { tasks: [{ title: "x", prompt: "y" }], status: "confirmed" });
   const f = fakes();
-  const v = planT3.startWatchdog({ dir, intervaloMs: 60000, subagentes: f.subagentes, enviar: f.enviar, puedeRecibir: f.puedeRecibir });
-  const output = await v.revisarAhora();
+  const v = planT3.startWatchdog({ dir, intervaloMs: 60000, subagents: f.subagents, enviar: f.enviar, puedeRecibir: f.puedeRecibir });
+  const output = await v.checkNow();
   check("arrancarVigia checks the thread plans", output.length === 1 && f.envios.length === 1, output);
   check("and flags that there is work", v.active());
-  const v2 = planT3.startWatchdog({ dir, intervaloMs: 60000, subagentes: f.subagentes, enviar: f.enviar, habilitado: () => false });
-  check("disabled (planT3Threads:false) does not check", (await v2.revisarAhora()).length === 0);
+  const v2 = planT3.startWatchdog({ dir, intervaloMs: 60000, subagents: f.subagents, enviar: f.enviar, enabled: () => false });
+  check("disabled (planT3Threads:false) does not check", (await v2.checkNow()).length === 0);
   v.parar();
   v2.parar();
 }
@@ -306,31 +306,31 @@ console.log("\n=== C5) alwaysPlan: watchdog fails closed ===");
   const dir = newConfig("c5", { alwaysPlan: true });
   plans.createPlan(dir, KEY, { tasks: [{ title: "x", prompt: "y" }], status: "confirmed" });
   const f = fakes();
-  const dep = { dir, clave: KEY, subagentes: f.subagentes, enviar: f.enviar };
+  const dep = { dir, clave: KEY, subagents: f.subagents, enviar: f.enviar };
   const r = await planT3.reviewThreadPlan(dep);
-  check("toggle ON + confirmed: launches", r.lanzadas === 1 && f.envios.length === 1, r);
+  check("toggle ON + confirmed: launches", r.launched === 1 && f.envios.length === 1, r);
 
   // 2) Toggle encendido y plan NO confirmado: no sale ninguna orden.
   const dir2 = newConfig("c5b", { alwaysPlan: true });
   plans.createPlan(dir2, KEY, { tasks: [{ title: "x", prompt: "y" }] }); // borrador
   const f2 = fakes();
-  const r2 = await planT3.reviewThreadPlan({ dir: dir2, clave: KEY, subagentes: f2.subagentes, enviar: f2.enviar });
-  check("toggle ON + draft: launches nothing", r2.lanzadas === 0 && f2.envios.length === 0 && /Planificar antes de ejecutar/.test(r2.esperando ?? ""), r2);
+  const r2 = await planT3.reviewThreadPlan({ dir: dir2, clave: KEY, subagents: f2.subagents, enviar: f2.enviar });
+  check("toggle ON + draft: launches nothing", r2.launched === 0 && f2.envios.length === 0 && /Planificar antes de ejecutar/.test(r2.waiting ?? ""), r2);
 
   // 3) UNREADABLE settings (broken JSON): it cannot be known whether the toggle is on → it does not launch.
   const dir3 = newConfig("c5c");
   plans.createPlan(dir3, KEY, { tasks: [{ title: "x", prompt: "y" }], status: "confirmed" });
   fs.writeFileSync(path.join(dir3, "abliterated-optimizer.json"), "{ roto");
   const f3 = fakes();
-  const r3 = await planT3.reviewThreadPlan({ dir: dir3, clave: KEY, subagentes: f3.subagentes, enviar: f3.enviar });
-  check("unreadable settings: fail closed (does not launch)", r3.lanzadas === 0 && f3.envios.length === 0 && /ajustes/.test(r3.esperando ?? ""), r3);
+  const r3 = await planT3.reviewThreadPlan({ dir: dir3, clave: KEY, subagents: f3.subagents, enviar: f3.enviar });
+  check("unreadable settings: fail closed (does not launch)", r3.launched === 0 && f3.envios.length === 0 && /ajustes/.test(r3.waiting ?? ""), r3);
   check("unreadable settings: the task stays pending", plans.readPlan(dir3, KEY).tasks[0]?.status === "pending");
 }
 
 // «propón un plan» notice to a T3 thread in Plan mode (CAPA B).
 console.log("\n=== C6) plan notice for threads in T3 PLAN MODE ===");
 {
-  const info = (extra = {}) => ({ padre: null, status: "activo", modo: "plan", ...extra });
+  const info = (extra = {}) => ({ parent: null, status: "activo", modo: "plan", ...extra });
   // The notice only exists with «Planificar antes de ejecutar» on (off: see C6g).
   const ON = { alwaysPlan: true };
   const dir = newConfig("c6", ON);
@@ -339,67 +339,67 @@ console.log("\n=== C6) plan notice for threads in T3 PLAN MODE ===");
 
   // Normal mode: nothing is sent (the hook already blocks writing; a notice would wake the thread).
   let r = await planT3.notifyProposePlan({ ...base, infoHilo: () => info({ modo: "default" }) });
-  check("normal mode: does not notify", r.avisado === false && f.envios.length === 0, r);
+  check("normal mode: does not notify", r.notified === false && f.envios.length === 0, r);
 
   // A subagent (child) never receives the notice: it executes, it does not propose.
-  r = await planT3.notifyProposePlan({ ...base, infoHilo: () => info({ padre: "otro" }) });
-  check("subagent: does not notify", r.avisado === false && f.envios.length === 0, r);
+  r = await planT3.notifyProposePlan({ ...base, infoHilo: () => info({ parent: "otro" }) });
+  check("subagent: does not notify", r.notified === false && f.envios.length === 0, r);
 
   // Plan mode and no plan: it notifies, and the message asks for proponer_plan and to warn about Plan mode.
   r = await planT3.notifyProposePlan({ ...base, infoHilo: () => info() });
-  const text = f.envios[0]?.texto ?? "";
-  check("plan mode without plan: notifies", r.avisado === true && f.envios.length === 1, r);
+  const text = f.envios[0]?.text ?? "";
+  check("plan mode without plan: notifies", r.notified === true && f.envios.length === 1, r);
   check("the notice asks for proponer_plan", /proponer_plan/.test(text), text);
   check("the notice warns the user about T3's PLAN MODE", /MODO PLAN de T3/.test(text) && /interaction_mode_escalation_denied/.test(text), text);
   check("the notice records the notification (it is not repeated)", fs.existsSync(planT3.noticesPath(dir)));
 
   // Second cycle with the same state: it is not repeated.
   r = await planT3.notifyProposePlan({ ...base, infoHilo: () => info() });
-  check("does not repeat the notice with the same state", r.avisado === false && f.envios.length === 1, r);
+  check("does not repeat the notice with the same state", r.notified === false && f.envios.length === 1, r);
 
   // Thread waiting for a reply: it does not sneak in.
   const f2 = fakes();
-  f2.recibir = { ok: false, motivo: "el hilo espera una aprobación" };
+  f2.recibir = { ok: false, reason: "el hilo espera una aprobación" };
   const dir2 = newConfig("c6b", ON);
   r = await planT3.notifyProposePlan({ dir: dir2, clave: KEY, enviar: f2.enviar, puedeRecibir: f2.puedeRecibir, infoHilo: () => info() });
-  check("busy thread: does not notify", r.avisado === false && f2.envios.length === 0 && /aprobación/.test(r.esperando), r);
+  check("busy thread: does not notify", r.notified === false && f2.envios.length === 0 && /aprobación/.test(r.waiting), r);
 
   // With a confirmed plan the normal watchdog sends, not this notice.
   const dir3 = newConfig("c6c", ON);
   plans.createPlan(dir3, KEY, { tasks: [{ title: "x", prompt: "y" }], status: "confirmed" });
   const f3 = fakes();
   r = await planT3.notifyProposePlan({ dir: dir3, clave: KEY, enviar: f3.enviar, infoHilo: () => info() });
-  check("confirmed plan: does not notify", r.avisado === false && f3.envios.length === 0, r);
+  check("confirmed plan: does not notify", r.notified === false && f3.envios.length === 0, r);
 
   // With a draft plan neither: what is missing is the user confirming it.
   const dir4 = newConfig("c6d", ON);
   plans.createPlan(dir4, KEY, { tasks: [{ title: "x", prompt: "y" }] });
   const f4 = fakes();
   r = await planT3.notifyProposePlan({ dir: dir4, clave: KEY, enviar: f4.enviar, infoHilo: () => info() });
-  check("draft: does not notify", r.avisado === false && f4.envios.length === 0, r);
+  check("draft: does not notify", r.notified === false && f4.envios.length === 0, r);
 
   // The built-in watchdog: notifies once and does not repeat on every pass; with the toggle off it does not notify.
   const dirV = newConfig("c6e", { alwaysPlan: true });
   const fv = fakes();
   const deps = {
     intervaloMs: 60000,
-    subagentes: fv.subagentes,
+    subagents: fv.subagents,
     enviar: fv.enviar,
     puedeRecibir: fv.puedeRecibir,
     clavesPlan: () => [KEY],
     infoHilo: () => info(),
   };
   const v = planT3.startWatchdog({ dir: dirV, ...deps });
-  await v.revisarAhora();
-  check("watchdog: asks the Plan-mode thread for the plan", fv.envios.length === 1 && /proponer_plan/.test(fv.envios[0].texto), fv.envios.length);
-  await v.revisarAhora();
+  await v.checkNow();
+  check("watchdog: asks the Plan-mode thread for the plan", fv.envios.length === 1 && /proponer_plan/.test(fv.envios[0].text), fv.envios.length);
+  await v.checkNow();
   check("watchdog: does not repeat the notice (record on disk)", fv.envios.length === 1, fv.envios.length);
   v.parar();
 
   const dirOff = newConfig("c6f", { alwaysPlan: false });
   const fo = fakes();
-  const vo = planT3.startWatchdog({ dir: dirOff, ...deps, subagentes: fo.subagentes, enviar: fo.enviar });
-  await vo.revisarAhora();
+  const vo = planT3.startWatchdog({ dir: dirOff, ...deps, subagents: fo.subagents, enviar: fo.enviar });
+  await vo.checkNow();
   check("watchdog: with the toggle off it does not notify", fo.envios.length === 0, fo.envios.length);
   vo.parar();
 }
@@ -410,7 +410,7 @@ console.log("\n=== C6) plan notice for threads in T3 PLAN MODE ===");
 // async wait), so the notice could go out with the switch off.
 console.log("\n=== C6g) alwaysPlan:false never sends the plan notice ===");
 {
-  const info = () => ({ padre: null, status: "activo", modo: "plan" });
+  const info = () => ({ parent: null, status: "activo", modo: "plan" });
   for (const [title, content] of [
     ["c6g-false", JSON.stringify({ alwaysPlan: false })],
     ["c6g-defecto", "{}"],
@@ -419,7 +419,7 @@ console.log("\n=== C6g) alwaysPlan:false never sends the plan notice ===");
     fs.writeFileSync(path.join(dir, "abliterated-optimizer.json"), content);
     const f = fakes();
     const r = await planT3.notifyProposePlan({ dir, clave: KEY, enviar: f.enviar, puedeRecibir: f.puedeRecibir, infoHilo: info });
-    check(`off (${title}): does not notify`, r.avisado === false && f.envios.length === 0, r);
+    check(`off (${title}): does not notify`, r.notified === false && f.envios.length === 0, r);
   }
 
   // Unreadable settings: fail closed here too (it is not claimed that the switch is on).
@@ -427,7 +427,7 @@ console.log("\n=== C6g) alwaysPlan:false never sends the plan notice ===");
   fs.writeFileSync(path.join(dirBroken, "abliterated-optimizer.json"), "{ roto");
   const fr = fakes();
   const rr = await planT3.notifyProposePlan({ dir: dirBroken, clave: KEY, enviar: fr.enviar, infoHilo: info });
-  check("unreadable settings: does not notify", rr.avisado === false && fr.envios.length === 0, rr);
+  check("unreadable settings: does not notify", rr.notified === false && fr.envios.length === 0, rr);
 
   // Race: on at the start; the user turns it off while checking whether the thread can
   // receive. The notice can no longer go out.
@@ -443,7 +443,7 @@ console.log("\n=== C6g) alwaysPlan:false never sends the plan notice ===");
     },
     infoHilo: info,
   });
-  check("turned off during the wait: does not notify", rc.avisado === false && fc.envios.length === 0, rc);
+  check("turned off during the wait: does not notify", rc.notified === false && fc.envios.length === 0, rc);
 
   // Control: the same scenario on from start to finish DOES notify (it is not a closed door).
   const dirOn = newConfig("c6g-on", { alwaysPlan: true });
@@ -451,7 +451,7 @@ console.log("\n=== C6g) alwaysPlan:false never sends the plan notice ===");
   const ron = await planT3.notifyProposePlan({ dir: dirOn, clave: KEY, enviar: fon.enviar, puedeRecibir: fon.puedeRecibir, infoHilo: info });
   check(
     "on: it does notify and says it is enabled",
-    ron.avisado === true && /Está activado «Planificar antes de ejecutar»/.test(fon.envios[0]?.texto ?? ""),
+    ron.notified === true && /Está activado «Planificar antes de ejecutar»/.test(fon.envios[0]?.text ?? ""),
     ron,
   );
 }
@@ -480,18 +480,18 @@ console.log("\n=== D) T3 database: subagents and keys ===");
   );
   db.close();
   const subs = threads.threadSubagents(THREAD);
-  check("subagentesDeHilo reads the subagent", subs.length === 1 && subs[0].hilo === "thread:hijo-1" && subs[0].status === "running" && subs[0].prompt.startsWith("[plan-id"), subs);
+  check("subagentesDeHilo reads the subagent", subs.length === 1 && subs[0].thread === "thread:hijo-1" && subs[0].status === "running" && subs[0].prompt.startsWith("[plan-id"), subs);
   check("subagentesDeHilo of a thread without children -> []", threads.threadSubagents("nadie").length === 0);
   const info = threads.getThreadInfo(THREAD);
-  check("infoHilo: provider and t3: key", info?.provider === "claudeAgent" && info?.sesId === KEY, info);
-  check("infoHilo of the child carries the parent", threads.getThreadInfo("thread:hijo-1")?.padre === THREAD);
-  check("infoHilo of OpenCode: ses_ key", threads.getThreadInfo("hilo-oc")?.sesId === "ses_abc123", threads.getThreadInfo("hilo-oc"));
+  check("infoHilo: provider and t3: key", info?.provider === "claudeAgent" && info?.sessionId === KEY, info);
+  check("infoHilo of the child carries the parent", threads.getThreadInfo("thread:hijo-1")?.parent === THREAD);
+  check("infoHilo of OpenCode: ses_ key", threads.getThreadInfo("hilo-oc")?.sessionId === "ses_abc123", threads.getThreadInfo("hilo-oc"));
   check("clavePlanDeHilo: Claude with old ses_ -> t3:", threads.planKeyForThread({ threadId: "h", provider: "claudeAgent", sesOpenCode: "ses_x" }) === "t3:h");
   check("clavePlanDeHilo: OpenCode -> ses_", threads.planKeyForThread({ threadId: "h", provider: "opencode", sesOpenCode: "ses_x" }) === "ses_x");
   const tree = threads.treeOf(THREAD);
-  check("arbolDe uses the t3: key in sesId", tree?.sesId === KEY && tree.hijos.length === 1, tree);
+  check("arbolDe uses the t3: key in sesId", tree?.sessionId === KEY && tree.children.length === 1, tree);
   check("infoHilo exposes the mode (default/plan)", threads.getThreadInfo("hilo-plan")?.modo === "plan" && threads.getThreadInfo(THREAD)?.modo === "default", threads.getThreadInfo("hilo-plan"));
-  check("listarConversaciones carries the mode", (threads.listConversations({ limite: 50 }).find((c) => c.threadId === "hilo-plan") ?? {}).modo === "plan");
+  check("listarConversaciones carries the mode", (threads.listConversations({ limit: 50 }).find((c) => c.threadId === "hilo-plan") ?? {}).modo === "plan");
   check("clavesModoPlan lists only the threads in Plan mode", JSON.stringify(planT3.planModeKeys()) === JSON.stringify(["t3:hilo-plan"]), planT3.planModeKeys());
 }
 
@@ -544,11 +544,11 @@ function mcp(env, messages) {
   r = await mcp(env, [call(1, "cancelar_plan")]);
   check("cancelar_plan", plans.readPlan(dir, KEY).status === "cancelled" && /cancelado/.test(r.get(1)?.result?.content?.[0]?.text ?? ""));
   // no thread in the environment
-  r = await mcp({ ABLITERATED_OPTIMIZER_DIR: dir }, [{ id: 1, method: "tools/list" }, call(2, "ver_plan"), call(3, "ver_plan", { hilo: THREAD })]);
+  r = await mcp({ ABLITERATED_OPTIMIZER_DIR: dir }, [{ id: 1, method: "tools/list" }, call(2, "ver_plan"), call(3, "ver_plan", { thread: THREAD })]);
   check("without T3CODE_THREAD_ID it offers the tools", (r.get(1)?.result?.tools ?? []).length === 5);
   check("and asks for the thread", r.get(2)?.result?.isError === true && /hilo/.test(r.get(2)?.result?.content?.[0]?.text ?? ""));
   check("with an explicit `hilo` it works", /cancelado/.test(r.get(3)?.result?.content?.[0]?.text ?? ""));
-  r = await mcp({ ABLITERATED_OPTIMIZER_DIR: dir, OPENCODE_SERVER_PASSWORD: "x" }, [{ id: 1, method: "tools/list" }, call(2, "ver_plan", { hilo: THREAD })]);
+  r = await mcp({ ABLITERATED_OPTIMIZER_DIR: dir, OPENCODE_SERVER_PASSWORD: "x" }, [{ id: 1, method: "tools/list" }, call(2, "ver_plan", { thread: THREAD })]);
   check("inside OpenCode it offers no tools (the plugin provides them)", (r.get(1)?.result?.tools ?? []).length === 0 && !!r.get(2)?.error);
   r = await mcp(env, [{ id: 7, method: "metodo/raro" }, { id: 8, method: "ping" }]);
   check("unknown method -> JSON-RPC error; ping responds", r.get(7)?.error?.code === -32601 && r.get(8)?.result !== undefined);
@@ -559,13 +559,13 @@ console.log("\n=== F) Claude hook (alwaysPlan) ===");
 {
   const dir = newConfig("f");
   const H = "11111111-0000-0000-0000-000000000000";
-  const base = { dir, hilo: H, planes: plans, infoHilo: () => ({ padre: null }), entrada: { tool_name: "Edit" } };
+  const base = { dir, thread: H, plans: plans, infoHilo: () => ({ parent: null }), entry: { tool_name: "Edit" } };
   check("off: passes", (await hook.decide({ ...base, settings: { alwaysPlan: false } })) === null);
   // Off (explicit or without the key): neither working nor DELEGATING requires a plan, not even with a
   // draft or cancelled plan in the conversation.
   for (const settings of [{ alwaysPlan: false }, {}, undefined]) {
     for (const tool_name of ["Edit", "Bash", "Agent", "Task", "mcp__t3-code__delegate_task"]) {
-      const r = await hook.decide({ ...base, settings, entrada: { tool_name } });
+      const r = await hook.decide({ ...base, settings, entry: { tool_name } });
       check(`off (${JSON.stringify(settings)}): ${tool_name} passes without a plan`, r === null, r);
     }
   }
@@ -573,17 +573,17 @@ console.log("\n=== F) Claude hook (alwaysPlan) ===");
   plans.createPlan(dirOffDraft, plans.threadKey(H), { tasks: [{ title: "x", prompt: "y" }] });
   check(
     "off + draft plan: delegating passes",
-    (await hook.decide({ ...base, dir: dirOffDraft, settings: { alwaysPlan: false }, entrada: { tool_name: "mcp__t3-code__delegate_task" } })) === null,
+    (await hook.decide({ ...base, dir: dirOffDraft, settings: { alwaysPlan: false }, entry: { tool_name: "mcp__t3-code__delegate_task" } })) === null,
   );
   const on = { ...base, settings: { alwaysPlan: true } };
   check(
     "on without plan: delegating is blocked with the planning notice",
-    /Planificar antes de ejecutar/.test((await hook.decide({ ...on, entrada: { tool_name: "mcp__t3-code__delegate_task" } })) ?? ""),
+    /Planificar antes de ejecutar/.test((await hook.decide({ ...on, entry: { tool_name: "mcp__t3-code__delegate_task" } })) ?? ""),
   );
-  check("no thread: passes", (await hook.decide({ ...on, hilo: "" })) === null);
+  check("no thread: passes", (await hook.decide({ ...on, thread: "" })) === null);
   check("without plan: blocks and asks for proponer_plan", /proponer_plan/.test((await hook.decide(on)) ?? ""));
-  check("delegaciones MCP tools: pass", (await hook.decide({ ...on, entrada: { tool_name: "mcp__delegaciones__proponer_plan" } })) === null);
-  check("subagent (thread with parent): passes", (await hook.decide({ ...on, infoHilo: () => ({ padre: "p" }) })) === null);
+  check("delegaciones MCP tools: pass", (await hook.decide({ ...on, entry: { tool_name: "mcp__delegaciones__proponer_plan" } })) === null);
+  check("subagent (thread with parent): passes", (await hook.decide({ ...on, infoHilo: () => ({ parent: "p" }) })) === null);
   plans.createPlan(dir, plans.threadKey(H), { tasks: [{ title: "x", prompt: "y" }] });
   check("draft: blocks", /BORRADOR/.test((await hook.decide(on)) ?? ""));
   plans.changePlanStatus(dir, plans.threadKey(H), "confirmed");
@@ -592,7 +592,7 @@ console.log("\n=== F) Claude hook (alwaysPlan) ===");
   check("cancelled: blocks", /cancelado/.test((await hook.decide(on)) ?? ""));
   // T3 Plan mode: the block says so, so the model warns the user (even if the plan
   // is confirmed, in Plan mode it cannot be executed: children do not escalate).
-  const inPlan = { ...on, infoHilo: () => ({ padre: null, modo: "plan" }) };
+  const inPlan = { ...on, infoHilo: () => ({ parent: null, modo: "plan" }) };
   check("plan mode: the block warns about T3's PLAN MODE", /MODO PLAN de T3/.test((await hook.decide(inPlan)) ?? ""));
   plans.changePlanStatus(dir, plans.threadKey(H), "confirmed");
   check("plan mode + confirmed: passes (the notice goes in the blocks)", (await hook.decide(inPlan)) === null);
@@ -641,7 +641,7 @@ console.log("\n=== G) Interface server ===");
     idleMin: 0,
     raizUi: path.join(ROOT, "ui"),
     exitOnClose: false,
-    vigiaT3: { intervaloMs: 600000, subagentes: f.subagentes, enviar: f.enviar, puedeRecibir: f.puedeRecibir },
+    vigiaT3: { intervaloMs: 600000, subagents: f.subagents, enviar: f.enviar, puedeRecibir: f.puedeRecibir },
   });
   const api = async (filePath, method = "GET", body) => {
     const r = await fetch(`${s.urlBase}${filePath}`, {
@@ -660,11 +660,11 @@ console.log("\n=== G) Interface server ===");
   check("thread destination saved", r.status === 200 && r.j?.context?.destination === "external:claudeAgent/claude-opus-5-5", r.j);
   r = await api(`/api/sesion/${enc}/plan/confirmar`, "PUT", {});
   check("confirm through the API", r.status === 200 && r.j?.plan?.status === "confirmed");
-  await s.vigia.revisarAhora();
-  check("the built-in watchdog sends the order", f.envios.length === 1 && f.envios[0].texto.includes('"providerInstanceId":"claudeAgent"'), f.envios[0]?.texto?.slice(0, 200));
+  await s.vigia.checkNow();
+  check("the built-in watchdog sends the order", f.envios.length === 1 && f.envios[0].text.includes('"providerInstanceId":"claudeAgent"'), f.envios[0]?.text?.slice(0, 200));
   r = await api(`/api/sesion/${encodeURIComponent("t3:a b")}`);
   check("invalid key -> 400", r.status === 400);
-  s.cerrar();
+  s.close();
 }
 
 fs.rmSync(tmp, { recursive: true, force: true });

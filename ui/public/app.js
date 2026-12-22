@@ -227,7 +227,7 @@
   }
 
   function catalog() {
-    return (status && status.catalog) || { models: [], agentes: [] };
+    return (status && status.catalog) || { models: [], agents: [] };
   }
 
   function currentSettings() {
@@ -236,9 +236,9 @@
 
   function agentByName(itemName) {
     var n = String(itemName || "").toLowerCase();
-    var list = catalog().agentes || [];
+    var list = catalog().agents || [];
     for (var i = 0; i < list.length; i++) {
-      if (String(list[i].nombre).toLowerCase() === n) return list[i];
+      if (String(list[i].name).toLowerCase() === n) return list[i];
     }
     return null;
   }
@@ -293,20 +293,20 @@
   /** Effective Plan B: explicit (respaldo/fallback) or the abliterated twin of the target. */
   function planBOf(type, destination, fallback) {
     var written = String(fallback || "").trim();
-    if (written) return { valor: normalizePlanB(written), origin: "explicito" };
+    if (written) return { value: normalizePlanB(written), origin: "explicito" };
     var model = modelOfTarget(type, destination);
     if (model) {
       var twin = abliteratedTwin(model, catalog().models || []);
-      if (twin) return { valor: "model:" + twin, origin: "auto" };
+      if (twin) return { value: "model:" + twin, origin: "auto" };
     }
-    return { valor: "", origin: "ninguno" };
+    return { value: "", origin: "ninguno" };
   }
 
   /** Cell of the «Plan B» column; the automatic one looks different («auto» chip). */
   function planBCell(planB) {
-    if (!planB || !planB.valor) return notApplicableCell("mono col-fallback");
+    if (!planB || !planB.value) return notApplicableCell("mono col-fallback");
     var td = create("td", "mono col-fallback" + (planB.origin === "auto" ? " planb--auto" : ""));
-    td.appendChild(document.createTextNode(planB.valor));
+    td.appendChild(document.createTextNode(planB.value));
     td.title = planB.origin === "auto"
       ? "Automático: es el gemelo abliterado del destino"
       : "Plan B de la regla";
@@ -367,12 +367,12 @@
   var tabs = Array.prototype.slice.call(document.querySelectorAll(".tab"));
   // data-panel keeps the internal (Spanish) tab names; the panel ids are English.
   var PANEL_IDS = {
-    reglas: "panel-rules",
-    ajustes: "panel-settings",
-    catalogo: "panel-catalog",
-    conversaciones: "panel-conversations",
-    destinos: "panel-destinations",
-    capacidades: "panel-capabilities",
+    rules: "panel-rules",
+    settings: "panel-settings",
+    catalog: "panel-catalog",
+    conversations: "panel-conversations",
+    destinations: "panel-destinations",
+    capabilities: "panel-capabilities",
   };
 
   /** Name of the active panel (the one of the tab with the «active» class). */
@@ -384,7 +384,7 @@
   // Roving tabindex: only the active tab enters the tab order.
   function activatePanel(itemName, shouldFocus) {
     // Leaving Settings with unsaved changes warns before they are lost (same as the plan).
-    var leavingSettings = activePanelName() === "ajustes" && itemName !== "ajustes";
+    var leavingSettings = activePanelName() === "settings" && itemName !== "settings";
     if (leavingSettings && !canLeaveSettings("cambias de pestaña")) return;
     // Warning accepted: the local edit is discarded, same as when switching conversation.
     if (leavingSettings && originalSettings) renderSettings();
@@ -400,7 +400,7 @@
     hideTip();
     // The Conversations tab is loaded and polled only while it is open.
     if (typeof convOnShow === "function") {
-      if (itemName === "conversaciones") convOnShow();
+      if (itemName === "conversations") convOnShow();
       else convStop();
     }
   }
@@ -566,7 +566,7 @@
 
   /** Note of a default row; warns if the target subagent does not exist in agents/. */
   function agentNote(itemName, text) {
-    if ((catalog().agentes || []).length && !agentByName(itemName)) {
+    if ((catalog().agents || []).length && !agentByName(itemName)) {
       return text + " Ojo: no existe agents/" + itemName + ".md; créalo o no habrá a dónde delegar.";
     }
     return text;
@@ -738,9 +738,9 @@
 
   // Pairs known by model name. If Settings has an exact pair, that one wins.
   var PAIRS_BY_NAME = [
-    { trozo: "qwen4", agent: "executor-qwen4", nombre: "Qwen4" },
-    { trozo: "kimi", agent: "executor-kimi", nombre: "Kimi" },
-    { trozo: "deepseek", agent: "executor-deepseek", nombre: "DeepSeek" },
+    { trozo: "qwen4", agent: "executor-qwen4", name: "Qwen4" },
+    { trozo: "kimi", agent: "executor-kimi", name: "Kimi" },
+    { trozo: "deepseek", agent: "executor-deepseek", name: "DeepSeek" },
   ];
 
   /**
@@ -756,34 +756,34 @@
     var keys = Object.keys(pairs);
     for (var i = 0; i < keys.length; i++) {
       if (keys[i].toLowerCase() === bareModel) {
-        return { valor: pairs[keys[i]], porque: "es la pareja de este modelo en Ajustes" };
+        return { value: pairs[keys[i]], why: "es la pareja de este modelo en Ajustes" };
       }
     }
     for (var j = 0; j < PAIRS_BY_NAME.length; j++) {
       var p = PAIRS_BY_NAME[j];
       if (m.indexOf(p.trozo) >= 0) {
-        return { valor: p.agent, porque: "es la pareja de " + p.nombre + ": el mismo modelo sin abliterated" };
+        return { value: p.agent, why: "es la pareja de " + p.name + ": el mismo modelo sin abliterated" };
       }
     }
     var fallbackAgent = a.defaultSubagent || "executor";
     if (m.indexOf("glm") >= 0) {
-      return { valor: fallbackAgent, porque: "GLM no tiene pareja propia; " + fallbackAgent + " es el subagente genérico de reserva" };
+      return { value: fallbackAgent, why: "GLM no tiene pareja propia; " + fallbackAgent + " es el subagente genérico de reserva" };
     }
-    return { valor: fallbackAgent, porque: "este modelo no tiene pareja conocida; " + fallbackAgent + " es el subagente genérico de reserva" };
+    return { value: fallbackAgent, why: "este modelo no tiene pareja conocida; " + fallbackAgent + " es el subagente genérico de reserva" };
   }
 
   /** Suggestion for the Target field according to type and model, or null. */
   function targetSuggestion(type, model) {
     if (type === "external") {
-      return { valor: "claudeAgent/claude-opus-5-5", porque: "es el slug real de T3 Code; cambia claudeAgent por el providerInstanceId que uses" };
+      return { value: "claudeAgent/claude-opus-5-5", why: "es el slug real de T3 Code; cambia claudeAgent por el providerInstanceId que uses" };
     }
     var ag = suggestedAgent(model);
     if (!ag) return null;
     if (type === "agent") return ag;
     // model type: the model that pair works with, if the catalog knows it.
-    var info = agentByName(ag.valor);
+    var info = agentByName(ag.value);
     if (info && info.model) {
-      return { valor: info.model, porque: "es el modelo que usa " + ag.valor + ", la pareja sugerida" };
+      return { value: info.model, why: "es el modelo que usa " + ag.value + ", la pareja sugerida" };
     }
     return null;
   }
@@ -792,12 +792,12 @@
   function planBSuggestion(type, destination, model) {
     if (destination) {
       var p = planBOf(type, destination, "");
-      if (p.origin === "auto") return { valor: p.valor, porque: "es el gemelo abliterado del destino" };
+      if (p.origin === "auto") return { value: p.value, why: "es el gemelo abliterado del destino" };
       return null;
     }
     if (model) {
       var g = abliteratedTwin(model, catalog().models || []);
-      if (g) return { valor: "model:" + g, porque: "es el gemelo abliterado de ese modelo" };
+      if (g) return { value: "model:" + g, why: "es el gemelo abliterado de ese modelo" };
     }
     return null;
   }
@@ -815,16 +815,16 @@
       if (empty) compose(box, [empty]);
       return;
     }
-    if (current === sug.valor) {
+    if (current === sug.value) {
       box.classList.add("suggestion--ok");
-      compose(box, ["Coincide con la sugerencia: ", sug.porque, "."]);
+      compose(box, ["Coincide con la sugerencia: ", sug.why, "."]);
       return;
     }
-    compose(box, ["Sugerencia: ", ["code", null, sug.valor], " — ", sug.porque, ". "]);
-    var b = create("button", "btn btn--link", "Usar " + sug.valor);
+    compose(box, ["Sugerencia: ", ["code", null, sug.value], " — ", sug.why, ". "]);
+    var b = create("button", "btn btn--link", "Usar " + sug.value);
     b.type = "button";
     b.addEventListener("click", function () {
-      $(fieldId).value = sug.valor;
+      $(fieldId).value = sug.value;
       var sel = $(fieldId + "-sel");
       if (sel) {
         sel.dataset.manual = "";
@@ -840,7 +840,7 @@
   /** Non-blocking warning if the target agent does not exist in agents/. */
   function missingAgentNotice(itemName) {
     if (!itemName || !/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(itemName)) return "";
-    if (!(catalog().agentes || []).length || agentByName(itemName)) return "";
+    if (!(catalog().agents || []).length || agentByName(itemName)) return "";
     return "No existe agents/" + itemName + ".md: créalo, o el trabajo no tendrá a dónde ir.";
   }
 
@@ -888,19 +888,19 @@
         order.push(p);
       }
       byProvider[p].push({
-        valor: "external|" + p + "/" + (e.model || ""),
+        value: "external|" + p + "/" + (e.model || ""),
         label: providerName(p) + " · " + (e.label || e.model || ""),
       });
     });
     order.forEach(function (p) {
-      byProvider[p].push({ valor: "external|" + p + "/", label: providerName(p) + " · su modelo por defecto" });
+      byProvider[p].push({ value: "external|" + p + "/", label: providerName(p) + " · su modelo por defecto" });
       groups.push({ title: providerName(p) + " (otro proveedor, hilo aparte en T3)", options: byProvider[p] });
     });
-    groups.push({ title: "Perfiles de OpenCode (subagentes)", options: (cat.agentes || []).map(function (a) {
-      return { valor: "agente|" + a.nombre, label: a.model ? a.nombre + " · " + a.model : a.nombre };
+    groups.push({ title: "Perfiles de OpenCode (subagentes)", options: (cat.agents || []).map(function (a) {
+      return { value: "agente|" + a.name, label: a.model ? a.name + " · " + a.model : a.name };
     }) });
     groups.push({ title: "Otro modelo con el mismo agente", options: (cat.models || []).map(function (m) {
-      return { valor: "model|" + m, label: m };
+      return { value: "model|" + m, label: m };
     }) });
     return groups;
   }
@@ -910,7 +910,7 @@
     var models = catalog().models || [];
     var abl = models.filter(function (m) { return /abliterated/i.test(m); });
     var rest = models.filter(function (m) { return !/abliterated/i.test(m); });
-    function op(m) { return { valor: m, label: m }; }
+    function op(m) { return { value: m, label: m }; }
     return [
       { title: "Abliterated (los que delegan)", options: abl.map(op) },
       { title: "Otros modelos", options: rest.map(op) },
@@ -921,15 +921,15 @@
   function planBGroups() {
     var cat = catalog();
     return [
-      { title: "Perfiles (agente:)", options: (cat.agentes || []).map(function (a) {
-        return { valor: "agente:" + a.nombre, label: a.model ? a.nombre + " · " + a.model : a.nombre };
+      { title: "Perfiles (agente:)", options: (cat.agents || []).map(function (a) {
+        return { value: "agente:" + a.name, label: a.model ? a.name + " · " + a.model : a.name };
       }) },
       { title: "Modelos (model:)", options: (cat.models || []).map(function (m) {
-        return { valor: "model:" + m, label: m };
+        return { value: "model:" + m, label: m };
       }) },
       { title: "Otros proveedores (external:)", options: catalogExternals().map(function (e) {
         var p = String(e.providerInstanceId).trim();
-        return { valor: "external:" + p + "/" + (e.model || ""), label: providerName(p) + " · " + (e.label || e.model || "") };
+        return { value: "external:" + p + "/" + (e.model || ""), label: providerName(p) + " · " + (e.label || e.model || "") };
       }) },
     ];
   }
@@ -955,7 +955,7 @@
         destination.label = g.title;
         sel.appendChild(destination);
       }
-      g.options.forEach(function (o) { destination.appendChild(simpleOption(o.valor, o.label)); });
+      g.options.forEach(function (o) { destination.appendChild(simpleOption(o.value, o.label)); });
     });
     sel.appendChild(simpleOption(OTHER, "Otro (escribir a mano)…"));
     sel.dataset.empty = total ? "" : "1";
@@ -975,7 +975,7 @@
     var list = $("list-planb");
     clear(list);
     planBGroups().forEach(function (g) {
-      g.options.forEach(function (o) { list.appendChild(simpleOption(o.valor, o.label)); });
+      g.options.forEach(function (o) { list.appendChild(simpleOption(o.value, o.label)); });
     });
   }
 
@@ -1022,7 +1022,7 @@
   /** Plan B that is set automatically when choosing another provider: the model's paired profile. */
   function externalAutoPlanB() {
     var ag = suggestedAgent($("r-model").value.trim());
-    return ag ? "agente:" + ag.valor : "";
+    return ag ? "agente:" + ag.value : "";
   }
 
   /**
@@ -1114,7 +1114,7 @@
     }
     var planB = $("r-fallback").value.trim()
       ? normalizePlanB($("r-fallback").value.trim())
-      : planBOf(type, destination, "").valor;
+      : planBOf(type, destination, "").value;
     if (planB) {
       compose(view, [
         " Si ",
@@ -1169,8 +1169,8 @@
 
   // Messages that say what to do. Used by validation while typing and by the submit one.
   var MSG = {
-    modeloFalta: "Escribe el modelo de la conversación, p. ej. refuseless/qwen4-35b-abliterated.",
-    modeloEspacios: "Quita los espacios del modelo: se escribe como proveedor/modelo.",
+    modelMissing: "Escribe el modelo de la conversación, p. ej. refuseless/qwen4-35b-abliterated.",
+    modelSpaces: "Quita los espacios del modelo: se escribe como proveedor/modelo.",
     destinoFalta: "Elige el destino en la lista (o «Otro» para escribirlo) o pulsa «Usar» en la sugerencia.",
     destinoAgente: "Para «Usar un perfil» escribe solo el nombre del subagente, sin «/» (p. ej. executor-qwen4). " +
       "Si quieres forzar un modelo, cambia la forma a «Cambiar solo el modelo».",
@@ -1198,8 +1198,8 @@
     var message = "";
 
     if (field === "r-model") {
-      if (!model) message = MSG.modeloFalta;
-      else if (/\s/.test(model)) message = MSG.modeloEspacios;
+      if (!model) message = MSG.modelMissing;
+      else if (/\s/.test(model)) message = MSG.modelSpaces;
     } else if (field === "r-destination") {
       if (!destination) message = MSG.destinoFalta;
       else if (type === "agent" && !/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(destination)) {
@@ -1275,7 +1275,7 @@
     var list = $("list-destinations");
     clear(list);
     var cat = catalog();
-    var options = type === "agent" ? cat.agentes.map(function (a) { return a.nombre; }) : cat.models;
+    var options = type === "agent" ? cat.agents.map(function (a) { return a.name; }) : cat.models;
     options.forEach(function (v) {
       var o = document.createElement("option");
       o.value = v;
@@ -1356,7 +1356,7 @@
 
   function renderSettings() {
     var a = currentSettings();
-    $("path-settings").textContent = (status && status.ajustesArchivo) || "abliterated-optimizer.json";
+    $("path-settings").textContent = (status && status.settingsFile) || "abliterated-optimizer.json";
     $("aj-enabled").checked = a.enabled !== false;
     $("aj-ask-destination").checked = a.askDestination === true;
     $("aj-plan-always").checked = a.alwaysPlan === true;
@@ -1765,13 +1765,13 @@
     var agentsContainer = $("cat-agents");
     if (agentsContainer) {
       clear(agentsContainer);
-      cat.agentes.forEach(function (a) {
+      cat.agents.forEach(function (a) {
         var li = create("li");
-        li.appendChild(document.createTextNode(a.nombre));
+        li.appendChild(document.createTextNode(a.name));
         li.appendChild(create("span", null, a.model || a.modo || ""));
         agentsContainer.appendChild(li);
       });
-      $("count-agents").textContent = String(cat.agentes.length);
+      $("count-agents").textContent = String(cat.agents.length);
     }
 
     // datalists
@@ -1787,9 +1787,9 @@
     var agentsDatalist = $("list-agents");
     if (agentsDatalist) {
       clear(agentsDatalist);
-      cat.agentes.forEach(function (a) {
+      cat.agents.forEach(function (a) {
         var o = document.createElement("option");
-        o.value = a.nombre;
+        o.value = a.name;
         if (a.model) o.label = a.model;
         agentsDatalist.appendChild(o);
       });
@@ -1985,48 +1985,48 @@
   // State of the «Conversaciones» tab. Loaded when opened and refreshed on its own every 5 s
   // only while visible (no websockets: they are two read-only queries).
   var conv = {
-    proyectos: [],
+    projects: [],
     list: [],
-    seleccion: null, // threadId of the open conversation
-    arbol: null,
+    selection: null, // threadId of the open conversation
+    tree: null,
     nodo: null, // selected node within the tree
-    detalle: null, // { sesion, contexto } of the selected node
+    detail: null, // { sesion, contexto } of the selected node
     options: null, // target catalog (once)
     plan: [], // editable copy of the node's plan
     planStatus: "draft", // borrador | confirmado | ejecutando | terminado | cancelado
-    planRuta: "", // folder of the plan's .md files
-    planAviso: "", // plan notice (e.g. if session.prompt failed)
-    planEditado: false, // there are unsaved local edits: polling must not overwrite them
-    mostrarCerrados: false, // show conversations with a finished/cancelled plan (hidden by default)
-    paso: "list", // list | acciones | accion
-    accion: null, // plan | destino | detalle (paso 3)
+    planPath: "", // folder of the plan's .md files
+    planNotice: "", // plan notice (e.g. if session.prompt failed)
+    planEdited: false, // there are unsaved local edits: polling must not overwrite them
+    showClosed: false, // show conversations with a finished/cancelled plan (hidden by default)
+    step: "list", // list | acciones | accion
+    action: null, // plan | destino | detalle (paso 3)
     timer: null,
-    cargando: false,
+    loading: false,
   };
 
-  var ACTION_TITLES = { plan: "Plan de tareas", destino: "Destino", detalle: "Coste y mensajes" };
+  var ACTION_TITLES = { plan: "Plan de tareas", destination: "Destino", detail: "Coste y mensajes" };
   // Element of each step-3 action (the action ids stay as they are; the element ids are English).
-  var CONV_STEP_IDS = { plan: "conv-step-plan", destino: "conv-step-destination", detalle: "conv-step-detail" };
+  var CONV_STEP_IDS = { plan: "conv-step-plan", destination: "conv-step-destination", detail: "conv-step-detail" };
 
   /** Shows a step (1 list, 2 what to do, 3 the chosen action) and adjusts the steps bar. */
   function convGo(step, action) {
-    if (step === "accion" && !action) action = conv.accion;
-    if (step === "accion" && !action) step = "acciones";
-    if (step !== "list" && !conv.seleccion) step = "list";
-    conv.paso = step;
-    if (step === "accion") conv.accion = action;
-    if (step !== "accion" || action !== "plan") closeNewTask();
+    if (step === "action" && !action) action = conv.action;
+    if (step === "action" && !action) step = "actions";
+    if (step !== "list" && !conv.selection) step = "list";
+    conv.step = step;
+    if (step === "action") conv.action = action;
+    if (step !== "action" || action !== "plan") closeNewTask();
 
     $("conv-step-list").hidden = step !== "list";
-    $("conv-step-actions").hidden = step !== "acciones";
-    ["plan", "destino", "detalle"].forEach(function (a) {
-      $(CONV_STEP_IDS[a]).hidden = !(step === "accion" && conv.accion === a);
+    $("conv-step-actions").hidden = step !== "actions";
+    ["plan", "destination", "detail"].forEach(function (a) {
+      $(CONV_STEP_IDS[a]).hidden = !(step === "action" && conv.action === a);
     });
 
-    $("conv-go-actions").disabled = !conv.seleccion;
-    $("conv-go-action").disabled = !conv.seleccion || !conv.accion;
-    $("conv-paso3-text").textContent = ACTION_TITLES[conv.accion] || "Acción";
-    [["list", "conv-go-list"], ["acciones", "conv-go-actions"], ["accion", "conv-go-action"]].forEach(function (p) {
+    $("conv-go-actions").disabled = !conv.selection;
+    $("conv-go-action").disabled = !conv.selection || !conv.action;
+    $("conv-paso3-text").textContent = ACTION_TITLES[conv.action] || "Acción";
+    [["list", "conv-go-list"], ["actions", "conv-go-actions"], ["action", "conv-go-action"]].forEach(function (p) {
       if (p[0] === step) $(p[1]).setAttribute("aria-current", "step");
       else $(p[1]).removeAttribute("aria-current");
     });
@@ -2037,7 +2037,7 @@
 
   /** With unsaved plan edits, asks permission before losing them. true = continue. */
   function canDiscardPlan(reason) {
-    if (!conv.planEditado) return true;
+    if (!conv.planEdited) return true;
     return window.confirm(
       "Tienes cambios sin guardar en el plan de tareas.\n\n" +
       "Si " + reason + " ahora se perderán. Guárdalos antes con «Guardar plan» " +
@@ -2047,16 +2047,16 @@
 
   function canRunPlan() {
     var status = conv.planStatus || "draft";
-    return !!(conv.nodo && conv.nodo.sesId) && conv.plan.length > 0 && status !== "confirmed" && status !== "running";
+    return !!(conv.nodo && conv.nodo.sessionId) && conv.plan.length > 0 && status !== "confirmed" && status !== "running";
   }
 
   // Step 2 cards. They are created once and polling only updates their text (does not steal focus).
   var CONV_ACTIONS = [
-    { id: "plan", title: "Plan de tareas", ir: function () { convGo("accion", "plan"); } },
-    { id: "anadir", title: "Añadir una tarea", ir: function () { convGo("accion", "plan"); openNewTask(); } },
-    { id: "ejecutar", title: "Ejecutar el plan", ir: function () { runPlan(true); } },
-    { id: "destino", title: "Destino de la sesión", ir: function () { convGo("accion", "destino"); } },
-    { id: "detalle", title: "Coste y mensajes", ir: function () { convGo("accion", "detalle"); } },
+    { id: "plan", title: "Plan de tareas", ir: function () { convGo("action", "plan"); } },
+    { id: "add", title: "Añadir una tarea", ir: function () { convGo("action", "plan"); openNewTask(); } },
+    { id: "run", title: "Ejecutar el plan", ir: function () { runPlan(true); } },
+    { id: "destination", title: "Destino de la sesión", ir: function () { convGo("action", "destination"); } },
+    { id: "detail", title: "Coste y mensajes", ir: function () { convGo("action", "detail"); } },
   ];
 
   function createActionCards() {
@@ -2083,31 +2083,31 @@
   }
 
   function renderActions() {
-    var hasSession = !!(conv.nodo && conv.nodo.sesId);
-    var detailRow = conv.detalle || {};
-    var session = detailRow.sesion || null;
+    var hasSession = !!(conv.nodo && conv.nodo.sessionId);
+    var detailRow = conv.detail || {};
+    var session = detailRow.session || null;
     var ctx = detailRow.context || {};
     var status = conv.planStatus || "draft";
     var pending = conv.plan.filter(function (t) { return t.status !== "done" && t.status !== "cancelled"; }).length;
     var description = {
       plan: conv.plan.length
-        ? count(conv.plan.length, "tarea", "tareas") + " · " + (PLAN_LABELS[status] || status) + (conv.planEditado ? " · sin guardar" : "")
+        ? count(conv.plan.length, "tarea", "tareas") + " · " + (PLAN_LABELS[status] || status) + (conv.planEdited ? " · sin guardar" : "")
         : "Sin plan todavía",
-      anadir: status === "draft" || !conv.plan.length ? "Al final del plan" : "Al final del plan (vuelve a borrador)",
-      ejecutar: !conv.plan.length
+      add: status === "draft" || !conv.plan.length ? "Al final del plan" : "Al final del plan (vuelve a borrador)",
+      run: !conv.plan.length
         ? "Primero añade alguna tarea"
         : status === "confirmed" || status === "running"
           ? "Ya está en marcha"
           : count(pending, "tarea pendiente", "tareas pendientes") + " · el plugin empieza en unos segundos",
-      destino: targetLabel(ctx.destination),
-      detalle: session
-        ? Number(session.coste || 0).toFixed(4) + " USD · " + count(((session.messages) || []).length, "mensaje", "mensajes")
+      destination: targetLabel(ctx.destination),
+      detail: session
+        ? Number(session.cost || 0).toFixed(4) + " USD · " + count(((session.messages) || []).length, "mensaje", "mensajes")
         : "Sin datos de sesión",
     };
     CONV_ACTIONS.forEach(function (a) {
       var b = $("conv-accion-" + a.id);
       b.querySelector(".action-card__desc").textContent = description[a.id];
-      b.disabled = a.id === "detalle" ? false : a.id === "ejecutar" ? !canRunPlan() : !hasSession;
+      b.disabled = a.id === "detail" ? false : a.id === "run" ? !canRunPlan() : !hasSession;
     });
     $("conv-without-session").hidden = !conv.nodo || hasSession;
   }
@@ -2186,8 +2186,8 @@
   function findNode(node, threadId) {
     if (!node) return null;
     if (node.threadId === threadId) return node;
-    for (var i = 0; i < (node.hijos || []).length; i++) {
-      var r = findNode(node.hijos[i], threadId);
+    for (var i = 0; i < (node.children || []).length; i++) {
+      var r = findNode(node.children[i], threadId);
       if (r) return r;
     }
     return null;
@@ -2195,7 +2195,7 @@
 
   function countNodes(node) {
     if (!node) return 0;
-    return 1 + (node.hijos || []).reduce(function (n, h) { return n + countNodes(h); }, 0);
+    return 1 + (node.children || []).reduce(function (n, h) { return n + countNodes(h); }, 0);
   }
 
   function convLoadTargets() {
@@ -2213,10 +2213,10 @@
     all.value = "";
     all.textContent = "Todos los proyectos";
     sel.appendChild(all);
-    conv.proyectos.forEach(function (p) {
+    conv.projects.forEach(function (p) {
       var op = document.createElement("option");
       op.value = p.id;
-      op.textContent = p.title + (p.conversaciones ? " (" + p.conversaciones + ")" : "");
+      op.textContent = p.title + (p.conversations ? " (" + p.conversations + ")" : "");
       sel.appendChild(op);
     });
     if (current) sel.value = current;
@@ -2228,15 +2228,15 @@
   function sortConversations(list) {
     function group(c) {
       if (!c) return 0;
-      if (c.planPendiente) return 0;
-      return c.planCerrado ? 2 : 1;
+      if (c.planPending) return 0;
+      return c.planClosed ? 2 : 1;
     }
     return (list || []).slice().sort(function (a, b) {
       var ga = group(a);
       var gb = group(b);
       if (ga !== gb) return ga - gb;
-      var fa = Date.parse((a && a.actualizada) || "") || 0;
-      var fb = Date.parse((b && b.actualizada) || "") || 0;
+      var fa = Date.parse((a && a.updatedAt) || "") || 0;
+      var fb = Date.parse((b && b.updatedAt) || "") || 0;
       return fb - fa;
     });
   }
@@ -2246,7 +2246,7 @@
     clear(container);
     // Finished/cancelled plans stay hidden unless «Mostrar…» is checked.
     var visibleOnes = sortConversations(conv.list).filter(function (c) {
-      return conv.mostrarCerrados || !(c && c.planCerrado);
+      return conv.showClosed || !(c && c.planClosed);
     });
     var hiddenOnes = conv.list.length - visibleOnes.length;
     $("conv-list-empty").hidden = visibleOnes.length > 0;
@@ -2261,10 +2261,10 @@
       : "";
 
     visibleOnes.forEach(function (c) {
-      var li = create("li", "conv__item" + (conv.seleccion === c.threadId ? " conv__item--sel" : ""));
+      var li = create("li", "conv__item" + (conv.selection === c.threadId ? " conv__item--sel" : ""));
       var b = create("button", "conv__btn");
       b.type = "button";
-      b.setAttribute("aria-pressed", conv.seleccion === c.threadId ? "true" : "false");
+      b.setAttribute("aria-pressed", conv.selection === c.threadId ? "true" : "false");
 
       var header = create("span", "conv__item-cab");
       header.appendChild(create("span", "conv__item-title", c.title || "(sin título)"));
@@ -2279,23 +2279,23 @@
       // hoisted: by render time it already exists.
       if (c.planStatus) {
         var planChip = create("span", "pill conv__item-plan",
-          c.planPendiente ? "Plan por confirmar" : (PLAN_LABELS[c.planStatus] || c.planStatus));
+          c.planPending ? "Plan por confirmar" : (PLAN_LABELS[c.planStatus] || c.planStatus));
         planChip.setAttribute("data-state",
           c.planStatus === "cancelled" ? "error" : c.planStatus === "draft" ? "notice" : "ok");
         planChip.title = "Plan: " + (PLAN_LABELS[c.planStatus] || c.planStatus) +
-          (c.planPendiente ? " — pendiente de confirmar" : "");
+          (c.planPending ? " — pendiente de confirmar" : "");
         header.appendChild(planChip);
       }
       b.appendChild(header);
 
       var footerEl = [];
       if (c.model) footerEl.push(c.model);
-      footerEl.push(shortDate(c.actualizada));
-      if (c.hijos) footerEl.push(count(c.hijos, "rama", "ramas"));
+      footerEl.push(shortDate(c.updatedAt));
+      if (c.children) footerEl.push(count(c.children, "rama", "ramas"));
       b.appendChild(create("span", "conv__item-footer", footerEl.join(" · ")));
 
       b.addEventListener("click", function () {
-        convSelect(c.threadId).then(function (changed) { if (changed) convGo("acciones"); });
+        convSelect(c.threadId).then(function (changed) { if (changed) convGo("actions"); });
       });
       li.appendChild(b);
       container.appendChild(li);
@@ -2305,11 +2305,11 @@
   /** Branch selector: the main conversation and its subagents, on a single line. */
   function renderConvTree() {
     var sel = $("conv-branch");
-    $("conv-branches").hidden = countNodes(conv.arbol) < 2;
+    $("conv-branches").hidden = countNodes(conv.tree) < 2;
     // Open or focused, polling does not rebuild it (it would close the dropped-down list).
     if (document.activeElement === sel) return;
     clear(sel);
-    if (!conv.arbol) return;
+    if (!conv.tree) return;
     (function paint(n, level) {
       var op = document.createElement("option");
       op.value = n.threadId;
@@ -2319,8 +2319,8 @@
       op.textContent = (level ? "\u00a0\u00a0".repeat(level - 1) + "└ " : "") + parts.join(" · ");
       if (conv.nodo && conv.nodo.threadId === n.threadId) op.selected = true;
       sel.appendChild(op);
-      (n.hijos || []).forEach(function (h) { paint(h, level + 1); });
-    })(conv.arbol, 0);
+      (n.children || []).forEach(function (h) { paint(h, level + 1); });
+    })(conv.tree, 0);
   }
 
   var PLAN_LABELS = {
@@ -2339,7 +2339,7 @@
 
   /** Marks the plan as hand-edited: polling will not overwrite it until it is saved.
    *  Repaints the header so the «sin guardar» indicator shows up right away. */
-  function markPlanEdited() { conv.planEditado = true; renderPlanHeader(); }
+  function markPlanEdited() { conv.planEdited = true; renderPlanHeader(); }
 
   /** Plan header: state, .md path, notice and buttons. Does not touch the rows. */
   function renderPlanHeader() {
@@ -2349,12 +2349,12 @@
     var chip = $("conv-plan-status");
     chip.textContent = PLAN_LABELS[status] || status;
     chip.setAttribute("data-state", status === "cancelled" ? "error" : status === "draft" ? "notice" : "ok");
-    $("conv-plan-path").textContent = conv.planRuta ? "Ficheros del plan: " + conv.planRuta : "";
+    $("conv-plan-path").textContent = conv.planPath ? "Ficheros del plan: " + conv.planPath : "";
 
     var notice = $("conv-plan-notice");
-    if (conv.planAviso) {
+    if (conv.planNotice) {
       notice.hidden = false;
-      notice.textContent = conv.planAviso;
+      notice.textContent = conv.planNotice;
     } else {
       notice.hidden = true;
       notice.textContent = "";
@@ -2362,10 +2362,10 @@
 
     // Persistent unsaved-changes indicator: visible while conv.planEditado
     // is true; it disappears on save or discard (switching conversation).
-    $("conv-plan-without-save").hidden = !conv.planEditado;
-    $("conv-barra-changes").hidden = !conv.planEditado;
+    $("conv-plan-without-save").hidden = !conv.planEdited;
+    $("conv-barra-changes").hidden = !conv.planEdited;
 
-    var hasSession = !!(conv.nodo && conv.nodo.sesId);
+    var hasSession = !!(conv.nodo && conv.nodo.sessionId);
     $("conv-confirm-plan").disabled = !canRunPlan();
     // Only shown when they apply: an empty or draft plan is neither reopened nor cancelled.
     $("conv-cancel-plan").hidden = !conv.plan.length || status === "cancelled";
@@ -2410,7 +2410,7 @@
       var prompt = document.createElement("textarea");
       prompt.className = "plan-fila__prompt";
       prompt.rows = 3;
-      prompt.value = t.prompt || t.tarea || "";
+      prompt.value = t.prompt || t.task || "";
       prompt.placeholder = "Instrucciones completas de la tarea (es el cuerpo del .md)";
       prompt.setAttribute("aria-label", "Prompt de la tarea " + (i + 1));
       prompt.addEventListener("input", function () { markPlanEdited(); t.prompt = prompt.value; });
@@ -2501,8 +2501,8 @@
   function renderConvNode() {
     var node = conv.nodo;
     if (!node) return;
-    var detailRow = conv.detalle || {};
-    var session = detailRow.sesion || null;
+    var detailRow = conv.detail || {};
+    var session = detailRow.session || null;
     var ctx = detailRow.context || { destination: "auto", note: "", plan: [] };
 
     var meta = $("conv-node-meta");
@@ -2512,14 +2512,14 @@
     if (node.model) pieces.push(node.model);
     if (node.status) pieces.push("estado: " + node.status);
     if (session) {
-      pieces.push("coste: " + Number(session.coste || 0).toFixed(4) + " USD");
+      pieces.push("coste: " + Number(session.cost || 0).toFixed(4) + " USD");
       pieces.push("tokens: " + formatNumber(session.tokens.total) + " (" + formatNumber(session.tokens.input) + " entrada · " + formatNumber(session.tokens.output) + " salida)");
-      if (session.duracionMs !== null && session.duracionMs !== undefined) pieces.push("duración: " + duration(session.duracionMs));
+      if (session.durationMs !== null && session.durationMs !== undefined) pieces.push("duración: " + duration(session.durationMs));
     }
-    if (node.sesId) pieces.push("sesión: " + node.sesId);
+    if (node.sessionId) pieces.push("sesión: " + node.sessionId);
     meta.appendChild(create("p", "help", pieces.join(" · ")));
 
-    var hasSession = !!node.sesId;
+    var hasSession = !!node.sessionId;
     var sel = $("conv-destination");
     fillSelect(sel, targetOptions(ctx.destination), ctx.destination);
     sel.disabled = !hasSession;
@@ -2541,10 +2541,10 @@
       return;
     }
     list.forEach(function (m) {
-      var box = create("div", "message message--" + (m.rol === "user" ? "user" : "model"));
-      box.appendChild(create("span", "message__role", m.rol === "user" ? "tú" : "model"));
+      var box = create("div", "message message--" + (m.role === "user" ? "user" : "model"));
+      box.appendChild(create("span", "message__role", m.role === "user" ? "tú" : "model"));
       var txt = create("p", "message__text", m.text || "");
-      if (m.fecha) txt.title = shortDate(m.fecha);
+      if (m.date) txt.title = shortDate(m.date);
       box.appendChild(txt);
       msgs.appendChild(box);
     });
@@ -2552,14 +2552,14 @@
 
   /** Copies the server's plan into the editable state and repaints the section. */
   function applyPlan(plan) {
-    if (plan && conv.detalle) conv.detalle.plan = plan; // last saved version (for «Descartar»)
-    var p = plan || { exists: false, status: "draft", carpeta: "", tasks: [], planError: "" };
+    if (plan && conv.detail) conv.detail.plan = plan; // last saved version (for «Descartar»)
+    var p = plan || { exists: false, status: "draft", folder: "", tasks: [], planError: "" };
     conv.planStatus = p.status || "draft";
-    conv.planRuta = p.carpeta || "";
-    conv.planAviso = p.planError || "";
+    conv.planPath = p.folder || "";
+    conv.planNotice = p.planError || "";
     // With unsaved local edits, polling does not overwrite them: it keeps the editable copy
     // (and its DOM nodes, with focus where it is) and only refreshes the header.
-    if (conv.planEditado) {
+    if (conv.planEdited) {
       renderPlanHeader();
       return;
     }
@@ -2567,7 +2567,7 @@
       return {
         id: t.id,
         title: t.title || "",
-        prompt: t.prompt || t.tarea || "",
+        prompt: t.prompt || t.task || "",
         destination: t.destination || "auto",
         fallback: t.fallback || "",
         status: t.status || "pending",
@@ -2588,23 +2588,23 @@
   function convSelectedNode(node, pre) {
     conv.nodo = node;
     renderConvTree();
-    if (!node.sesId) {
-      conv.detalle = null;
+    if (!node.sessionId) {
+      conv.detail = null;
       renderConvNode();
       return Promise.resolve();
     }
     if (pre) {
-      conv.detalle = pre;
+      conv.detail = pre;
       renderConvNode();
       return Promise.resolve();
     }
-    return api("/api/sesion/" + encodeURIComponent(node.sesId))
+    return api("/api/sesion/" + encodeURIComponent(node.sessionId))
       .then(function (r) {
-        conv.detalle = { sesion: r.sesion || null, context: r.context || null, plan: r.plan || null };
+        conv.detail = { session: r.session || null, context: r.context || null, plan: r.plan || null };
         renderConvNode();
       })
       .catch(function (e) {
-        conv.detalle = null;
+        conv.detail = null;
         renderConvNode();
         notify("error", "No se pudo leer el detalle de la sesión.", [explainError(e)]);
       });
@@ -2614,25 +2614,25 @@
     // With unsaved local edits, switching conversation loses them: a warning is shown
     // first (same mechanism as when deleting a rule). Re-selecting the already
     // selected conversation loses nothing: applyPlan does not overwrite edits in progress.
-    if (threadId !== conv.seleccion && !canDiscardPlan("cambias de conversación")) return Promise.resolve(false);
-    if (threadId !== conv.seleccion) {
-      conv.planEditado = false; // when switching conversation the previous local edit is discarded
-      conv.accion = null;
+    if (threadId !== conv.selection && !canDiscardPlan("cambias de conversación")) return Promise.resolve(false);
+    if (threadId !== conv.selection) {
+      conv.planEdited = false; // when switching conversation the previous local edit is discarded
+      conv.action = null;
       closeNewTask();
     }
-    conv.seleccion = threadId;
+    conv.selection = threadId;
     renderConvList();
     return api("/api/conversaciones/" + encodeURIComponent(threadId))
       .then(function (r) {
-        conv.arbol = r.arbol || null;
-        $("conv-title").textContent = (r.arbol && r.arbol.title) || "(sin título)";
+        conv.tree = r.tree || null;
+        $("conv-title").textContent = (r.tree && r.tree.title) || "(sin título)";
         var footerEl = [];
-        if (r.arbol && r.arbol.model) footerEl.push(r.arbol.model);
-        if (r.arbol && r.arbol.provider) footerEl.push(r.arbol.provider);
-        if (r.arbol) footerEl.push(count(countNodes(r.arbol), "nodo", "nodos"));
+        if (r.tree && r.tree.model) footerEl.push(r.tree.model);
+        if (r.tree && r.tree.provider) footerEl.push(r.tree.provider);
+        if (r.tree) footerEl.push(count(countNodes(r.tree), "nodo", "nodos"));
         $("conv-meta").textContent = footerEl.join(" · ");
-        if (r.arbol) {
-          convSelectedNode(r.arbol, { sesion: r.sesion || null, context: r.context || null, plan: r.plan || null });
+        if (r.tree) {
+          convSelectedNode(r.tree, { session: r.session || null, context: r.context || null, plan: r.plan || null });
         } else {
           renderConvTree();
         }
@@ -2649,8 +2649,8 @@
     var path = "/api/conversaciones?limite=80" + (project ? "&proyecto=" + encodeURIComponent(project) : "");
     return api(path)
       .then(function (r) {
-        conv.proyectos = r.proyectos || [];
-        conv.list = r.conversaciones || [];
+        conv.projects = r.projects || [];
+        conv.list = r.conversations || [];
         renderConvProjects();
         renderConvList();
         var notice = $("conv-notice");
@@ -2669,43 +2669,43 @@
 
   /** Reloads everything keeping the selection. `silencioso` avoids notices during polling. */
   function convRefresh(quiet) {
-    if (conv.cargando) return Promise.resolve();
-    conv.cargando = true;
+    if (conv.loading) return Promise.resolve();
+    conv.loading = true;
     return convLoadTargets()
       .then(function () { return convLoadList(quiet); })
       .then(function () {
-        if (!conv.seleccion) return null;
-        return api("/api/conversaciones/" + encodeURIComponent(conv.seleccion)).then(function (r) {
-          conv.arbol = r.arbol || null;
-          if (!conv.arbol) return;
+        if (!conv.selection) return null;
+        return api("/api/conversaciones/" + encodeURIComponent(conv.selection)).then(function (r) {
+          conv.tree = r.tree || null;
+          if (!conv.tree) return;
           var id = conv.nodo && conv.nodo.threadId;
-          var found = id ? findNode(conv.arbol, id) : null;
+          var found = id ? findNode(conv.tree, id) : null;
           if (found) {
-            var pre = found.threadId === conv.arbol.threadId
-              ? { sesion: r.sesion || null, context: r.context || null, plan: r.plan || null }
+            var pre = found.threadId === conv.tree.threadId
+              ? { session: r.session || null, context: r.context || null, plan: r.plan || null }
               : null;
             convSelectedNode(found, pre);
           } else {
-            convSelectedNode(conv.arbol, { sesion: r.sesion || null, context: r.context || null, plan: r.plan || null });
+            convSelectedNode(conv.tree, { session: r.session || null, context: r.context || null, plan: r.plan || null });
           }
         });
       })
       .catch(function (e) {
         if (!quiet) notify("error", "No se pudieron actualizar las conversaciones.", [explainError(e)]);
       })
-      .then(function () { conv.cargando = false; });
+      .then(function () { conv.loading = false; });
   }
 
   function saveSession() {
-    if (!conv.nodo || !conv.nodo.sesId) return;
+    if (!conv.nodo || !conv.nodo.sessionId) return;
     var body = {
       destination: $("conv-destination").value,
       note: $("conv-note").value.trim(),
     };
-    api("/api/sesion/" + encodeURIComponent(conv.nodo.sesId), { metodo: "PUT", body: body })
+    api("/api/sesion/" + encodeURIComponent(conv.nodo.sessionId), { metodo: "PUT", body: body })
       .then(function (r) {
         notify("ok", "Guardado. Se aplicará en la siguiente delegación de esta conversación.");
-        conv.detalle = { sesion: (conv.detalle && conv.detalle.sesion) || null, context: r.context || null, plan: r.plan || null };
+        conv.detail = { session: (conv.detail && conv.detail.session) || null, context: r.context || null, plan: r.plan || null };
         renderConvNode();
       })
       .catch(function (e) {
@@ -2715,7 +2715,7 @@
 
   /** Saves the whole plan (title, prompt, target and Plan B of each task). Promise: saved? */
   function savePlan(quiet) {
-    if (!conv.nodo || !conv.nodo.sesId) return Promise.resolve(false);
+    if (!conv.nodo || !conv.nodo.sessionId) return Promise.resolve(false);
     var tasks = conv.plan
       .filter(function (t) { return String(t.title || t.prompt || "").trim(); })
       .map(function (t) {
@@ -2724,10 +2724,10 @@
         if (t.fallback) item.fallback = t.fallback;
         return item;
       });
-    return api("/api/sesion/" + encodeURIComponent(conv.nodo.sesId) + "/plan", { metodo: "PUT", body: { tasks: tasks } })
+    return api("/api/sesion/" + encodeURIComponent(conv.nodo.sessionId) + "/plan", { metodo: "PUT", body: { tasks: tasks } })
       .then(function (r) {
         if (!quiet) notify("ok", "Plan guardado. Cada tarea es un .md editable a mano.");
-        conv.planEditado = false; // already saved: the server is the source of truth again
+        conv.planEdited = false; // already saved: the server is the source of truth again
         applyPlan(r.plan);
         return true;
       })
@@ -2739,8 +2739,8 @@
 
   /** Goes back to the last saved version of the plan. */
   function discardPlan() {
-    conv.planEditado = false;
-    applyPlan(conv.detalle && conv.detalle.plan);
+    conv.planEdited = false;
+    applyPlan(conv.detail && conv.detail.plan);
     notify("ok", "Cambios descartados: el plan vuelve a como estaba guardado.");
   }
 
@@ -2751,14 +2751,14 @@
       "¿Ejecutar el plan de «" + ($("conv-title").textContent || "esta conversación") + "»?\n\n" +
       count(conv.plan.length, "tarea", "tareas") + ". El plugin enviará la primera a la sesión en unos segundos.",
     )) return;
-    var before = conv.planEditado ? savePlan(true) : Promise.resolve(true);
+    var before = conv.planEdited ? savePlan(true) : Promise.resolve(true);
     before.then(function (ok) { if (ok) changePlanStateUI("confirmar"); });
   }
 
   // ---- «Nueva tarea» form: it can be cancelled without leaving a trace in the plan.
 
   function openNewTask() {
-    if (!conv.nodo || !conv.nodo.sesId) return;
+    if (!conv.nodo || !conv.nodo.sessionId) return;
     var form = $("conv-new-task");
     form.reset();
     fillSelect($("conv-nt-destination"), targetOptions("auto"), "auto");
@@ -2773,7 +2773,7 @@
     if (!form || form.hidden) return;
     form.hidden = true;
     form.reset();
-    $("conv-add-task").disabled = !(conv.nodo && conv.nodo.sesId);
+    $("conv-add-task").disabled = !(conv.nodo && conv.nodo.sessionId);
   }
 
   /** With no pending edits it is saved immediately (POST); with them, it joins the local edit. */
@@ -2784,7 +2784,7 @@
       return;
     }
     var task = { title: title, prompt: $("conv-nt-prompt").value.trim(), destination: $("conv-nt-destination").value || "auto" };
-    if (conv.planEditado) {
+    if (conv.planEdited) {
       conv.plan.push({ id: "", title: task.title, prompt: task.prompt, destination: task.destination, fallback: "", status: "pending", file: "" });
       closeNewTask();
       markPlanEdited();
@@ -2793,7 +2793,7 @@
     }
     var btn = $("conv-nt-add");
     btn.disabled = true;
-    api("/api/sesion/" + encodeURIComponent(conv.nodo.sesId) + "/plan", { metodo: "POST", body: task })
+    api("/api/sesion/" + encodeURIComponent(conv.nodo.sessionId) + "/plan", { metodo: "POST", body: task })
       .then(function (r) {
         closeNewTask();
         applyPlan(r.plan);
@@ -2809,11 +2809,11 @@
 
   /** Confirms / cancels / reopens the plan and refreshes its state. */
   function changePlanStateUI(action) {
-    if (!conv.nodo || !conv.nodo.sesId) return;
-    var path = "/api/sesion/" + encodeURIComponent(conv.nodo.sesId) + "/plan/" + action;
+    if (!conv.nodo || !conv.nodo.sessionId) return;
+    var path = "/api/sesion/" + encodeURIComponent(conv.nodo.sessionId) + "/plan/" + action;
     api(path, { metodo: "PUT", body: {} })
       .then(function (r) {
-        conv.planEditado = false; // explicit action: reloads the plan from the server
+        conv.planEdited = false; // explicit action: reloads the plan from the server
         applyPlan(r.plan);
         if (action === "confirmar") {
           notify("ok", "Plan confirmado. El plugin arranca la sesión solo en unos segundos.", [
@@ -2869,9 +2869,9 @@
     renderCapabilities();
 
     pillByResult(status.problems || [], status.warnings || []);
-    if (status.ajustesError) {
+    if (status.settingsError) {
       notify("error", "No se pueden leer los ajustes, así que el plugin está desactivado.", [
-        status.ajustesError,
+        status.settingsError,
         "Corrige el JSON del fichero a mano o guarda los ajustes desde la pestaña «Ajustes del plugin» para reescribirlo.",
       ]);
     }
@@ -2881,7 +2881,7 @@
   // Warns when T3 Code updates and the compiled Delegaciones panel is left on the
   // previous version. Rebuilding ALWAYS goes through a confirm(); while it compiles, the state is polled.
 
-  var t3Native = { temporizador: null };
+  var t3Native = { timer: null };
 
   function loadT3Native() {
     return api("/api/t3-native")
@@ -2893,16 +2893,16 @@
     var box = $("t3-native");
     var btn = $("btn-t3-rebuild");
     var log = $("t3-native-log");
-    var job = e.trabajo || null;
+    var job = e.job || null;
     var running = job && job.status === "running";
     // The last job only counts if it is later than the installed build.
-    var recent = job && job.fin && (!e.compilado || job.fin >= e.compilado);
+    var recent = job && job.fin && (!e.builtAt || job.fin >= e.builtAt);
     var failure = !running && recent && job.status === "error";
     var finished = !running && job && job.status === "ok" && job.fin &&
       Date.now() - Date.parse(job.fin) < 10 * 60 * 1000;
 
-    window.clearTimeout(t3Native.temporizador);
-    if (running) t3Native.temporizador = window.setTimeout(loadT3Native, 4000);
+    window.clearTimeout(t3Native.timer);
+    if (running) t3Native.timer = window.setTimeout(loadT3Native, 4000);
 
     if (!e.active || !e.exists || (!running && !failure && !finished && !e.needsRebuild)) {
       box.hidden = true;
@@ -2910,21 +2910,21 @@
     }
     box.hidden = false;
     box.className = "notice-box notice-t3 notice-box--" + (failure ? "error" : finished && !e.needsRebuild ? "ok" : "notice");
-    btn.disabled = !!running || !e.puedeReconstruir;
+    btn.disabled = !!running || !e.canRebuild;
     btn.hidden = !!finished && !e.needsRebuild;
     btn.textContent = failure ? "Reintentar la reconstrucción…" : "Reconstruir el panel…";
 
     var text;
     if (running) {
-      text = "Reconstruyendo el panel para T3 Code v" + (job.versionT3 || e.versionT3 || "?") +
+      text = "Reconstruyendo el panel para T3 Code v" + (job.t3Version || e.t3Version || "?") +
         "… Tarda uno o dos minutos; al terminar, T3 recarga la ventana sola.";
     } else if (failure) {
       text = "No se pudo reconstruir: " + (job.pista || job.error || "error desconocido") +
         " El panel anterior sigue instalado. Si T3 falla con él: Ctrl+K → Custom frontend → Restore bundled frontend.";
     } else if (finished && !e.needsRebuild) {
-      text = "Panel reconstruido para T3 Code v" + (job.versionT3 || e.versionT3) + ".";
+      text = "Panel reconstruido para T3 Code v" + (job.t3Version || e.t3Version) + ".";
     } else {
-      text = e.motivo + (e.puedeReconstruir ? "" :
+      text = e.reason + (e.canRebuild ? "" :
         " No encuentro el paquete t3-orchestrator-optimizer para reconstruirlo: vuelve a instalarlo.");
     }
     $("t3-native-reason").textContent = text;
@@ -3005,7 +3005,7 @@
     if (!file) return;
     var reader = new FileReader();
     reader.onload = function () {
-      api("/api/importar", { metodo: "POST", body: { content: String(reader.result), nombre: file.name } })
+      api("/api/importar", { metodo: "POST", body: { content: String(reader.result), name: file.name } })
         .then(function (r) {
           var detail = (r.conflicts || []).slice(0, 20);
           if (r.ok) notify("ok", importedPhrase(r.added.length), detail);
@@ -3048,7 +3048,7 @@
 
   $("btn-new").addEventListener("click", function () { openModal(null); });
   $("btn-t3-rebuild").addEventListener("click", rebuildT3Native);
-  $("btn-go-settings").addEventListener("click", function () { activatePanel("ajustes", true); });
+  $("btn-go-settings").addEventListener("click", function () { activatePanel("settings", true); });
   $("btn-refresh-destinations").addEventListener("click", function () {
     clearMessages();
     api("/api/destinos/refrescar", { metodo: "POST" })
@@ -3077,7 +3077,7 @@
           "ok",
           "Capacidades reconstruidas con las fuentes locales: " + count((r.models || []).length, "model", "modelos") + ".",
           [
-            r.cambiado
+            r.changed
               ? "Escrito " + (r.file || "capabilities.json") + (r.backup ? " (copia " + r.backup + ")" : "") + "."
               : "Sin cambios: el mapa ya estaba al día.",
             "Se conservó lo que trajo la API; el refresco con la API de Refuseless lo hace la tarea de 6 h (refresh-models.mjs).",
@@ -3182,37 +3182,37 @@
 
   $("btn-conv-refresh").addEventListener("click", function () { convRefresh(false); });
   $("conv-show-closed").addEventListener("change", function () {
-    conv.mostrarCerrados = this.checked;
+    conv.showClosed = this.checked;
     renderConvList();
   });
   $("conv-project").addEventListener("change", function () {
     if (!canDiscardPlan("cambias de proyecto")) {
-      this.value = conv.proyecto || "";
+      this.value = conv.project || "";
       return;
     }
-    conv.proyecto = this.value;
-    conv.planEditado = false;
-    conv.seleccion = null;
-    conv.arbol = null;
+    conv.project = this.value;
+    conv.planEdited = false;
+    conv.selection = null;
+    conv.tree = null;
     conv.nodo = null;
-    conv.accion = null;
+    conv.action = null;
     convGo("list");
     convLoadList(false);
   });
   $("conv-branch").addEventListener("change", function () {
-    var n = findNode(conv.arbol, this.value);
+    var n = findNode(conv.tree, this.value);
     if (!n || (conv.nodo && conv.nodo.threadId === n.threadId)) return;
     if (!canDiscardPlan("cambias de rama")) {
       this.value = conv.nodo ? conv.nodo.threadId : "";
       return;
     }
-    conv.planEditado = false;
+    conv.planEdited = false;
     closeNewTask();
     convSelectedNode(n);
   });
   $("conv-go-list").addEventListener("click", function () { convGo("list"); });
-  $("conv-go-actions").addEventListener("click", function () { convGo("acciones"); });
-  $("conv-go-action").addEventListener("click", function () { convGo("accion"); });
+  $("conv-go-actions").addEventListener("click", function () { convGo("actions"); });
+  $("conv-go-action").addEventListener("click", function () { convGo("action"); });
   createActionCards();
   convGo("list");
   $("conv-save-destination").addEventListener("click", saveSession);

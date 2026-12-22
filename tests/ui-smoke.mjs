@@ -245,7 +245,7 @@ console.log("\n=== UI: built-in help (legend, collapsible and modal) ===");
 
   const appjs = await (await fetch(base + "/app.js")).text();
   check("«Delegar en» is a single dropdown: type|destination value, providers with a readable name and automatic Plan B",
-    appjs.includes('"external|" + p + "/"') && appjs.includes('"agente|" + a.nombre') && appjs.includes('"model|" + m') &&
+    appjs.includes('"external|" + p + "/"') && appjs.includes('"agente|" + a.name') && appjs.includes('"model|" + m') &&
       appjs.includes('claudeagent: "Claude Code"') && /function applyAutomatics/.test(appjs) &&
       /function externalAutoPlanB/.test(appjs));
   check("app.js has the agent help text",
@@ -362,10 +362,10 @@ console.log("\n=== UI: persistent port and token (delegations-ui.json) ===");
     new Promise((resolve) => {
       const timer = setTimeout(resolve, 1000);
       try {
-        s.servidor.closeAllConnections?.();
+        s.server.closeAllConnections?.();
       } catch {}
       try {
-        s.servidor.close(() => {
+        s.server.close(() => {
           clearTimeout(timer);
           resolve();
         });
@@ -378,7 +378,7 @@ console.log("\n=== UI: persistent port and token (delegations-ui.json) ===");
   // 1) First start in a new folder: creates the state with the preferred port and a random token.
   const preferredPort = await freePort();
   const d1 = createConfig();
-  const s1 = await start({ dir: d1, port: 0, idleMin: 0, raizUi: UI_ROOT, puertoPreferido: preferredPort });
+  const s1 = await start({ dir: d1, port: 0, idleMin: 0, raizUi: UI_ROOT, preferredPort: preferredPort });
   check("the first start creates delegations-ui.json", fs.existsSync(statePath(d1)), statePath(d1));
   const state1 = readJson(statePath(d1));
   check(
@@ -401,7 +401,7 @@ console.log("\n=== UI: persistent port and token (delegations-ui.json) ===");
   // 3) Corrupt state: it is regenerated without breaking startup.
   await closeSession(s2);
   fs.writeFileSync(statePath(d1), "{ esto no es json");
-  const s3 = await start({ dir: d1, port: 0, idleMin: 0, raizUi: UI_ROOT, puertoPreferido: preferredPort });
+  const s3 = await start({ dir: d1, port: 0, idleMin: 0, raizUi: UI_ROOT, preferredPort: preferredPort });
   const state3Api = await fetch(s3.urlBase + "/api/estado", { headers: { "X-Token": s3.token } });
   check("with a corrupt state the server starts and responds", state3Api.status === 200 && s3.port === preferredPort, String(s3.port));
   const state3 = readJson(statePath(d1));
@@ -410,7 +410,7 @@ console.log("\n=== UI: persistent port and token (delegations-ui.json) ===");
 
   // 4) resetState (--reset-token): token y puerto nuevos, persistidos.
   await closeSession(s3);
-  const s4 = await start({ dir: d1, port: 0, idleMin: 0, raizUi: UI_ROOT, resetEstado: true, puertoPreferido: preferredPort });
+  const s4 = await start({ dir: d1, port: 0, idleMin: 0, raizUi: UI_ROOT, resetState: true, preferredPort: preferredPort });
   check("resetEstado regenerates the token", s4.token !== s3.token);
   check("resetEstado persists the new state", readJson(statePath(d1)).token === s4.token, JSON.stringify(readJson(statePath(d1))));
   await closeSession(s4);
@@ -454,7 +454,7 @@ console.log("\n=== UI: persistent port and token (delegations-ui.json) ===");
   // 7) --no-token: no token validation, but Host/Origin are still defended.
   const freePort7 = await freePort();
   const d7 = createConfig();
-  const s7 = await start({ dir: d7, port: 0, idleMin: 0, raizUi: UI_ROOT, noToken: true, puertoPreferido: freePort7 });
+  const s7 = await start({ dir: d7, port: 0, idleMin: 0, raizUi: UI_ROOT, noToken: true, preferredPort: freePort7 });
   check("with --no-token the URL has no ?t=", !s7.url.includes("?t="), s7.url);
   check("with --no-token the token is still persisted (to be able to go back)", readJson(statePath(d7)).token === s7.token);
   const noToken7 = await fetch(s7.urlBase + "/");
@@ -479,14 +479,14 @@ console.log("\n=== UI: initial state and create ===");
   check("points to the temporary folder", r.datos.dir === dir, r.datos.dir);
   check("starts with no rules", r.datos.total === 0 && Array.isArray(r.datos.rules));
   check("brings the model catalog", r.datos.catalog.models.includes("refuseless/glm-5.3-abliterated"), JSON.stringify(r.datos.catalog.models));
-  check("brings the agent catalog with model", r.datos.catalog.agentes.some((a) => a.nombre === "executor-qwen4" && a.model === "refuseless/qwen4-35b"), JSON.stringify(r.datos.catalog.agentes));
+  check("brings the agent catalog with model", r.datos.catalog.agents.some((a) => a.name === "executor-qwen4" && a.model === "refuseless/qwen4-35b"), JSON.stringify(r.datos.catalog.agents));
 
   const created = await api("/api/regla", {
     metodo: "POST",
     body: { model: "refuseless/qwen4-35b-abliterated", type: "agent", destination: "executor-qwen4" },
   });
   check("POST /api/regla returns 201", created.status === 201, String(created.status));
-  check("the rule carries id r-xxxxxx", /^r-[0-9a-f]{6}$/.test(created.datos.regla.id), created.datos.regla?.id);
+  check("the rule carries id r-xxxxxx", /^r-[0-9a-f]{6}$/.test(created.datos.rule.id), created.datos.rule?.id);
   check("the file on disk has the rule", readJson(file).rules.length === 1);
   check("the rule is saved enabled", readJson(file).rules[0].enabled === true);
 }
@@ -521,8 +521,8 @@ console.log("\n=== UI: validation and duplicates ===");
     },
   });
   check("external rule returns 201", externalRule.status === 201, String(externalRule.status));
-  check("saves brief context", externalRule.datos.regla.context === "brief");
-  check("saves fallback", externalRule.datos.regla.fallback === "executor-qwen4");
+  check("saves brief context", externalRule.datos.rule.context === "brief");
+  check("saves fallback", externalRule.datos.rule.fallback === "executor-qwen4");
 
   // The web sends Plan B in `respaldo` (and an empty `fallback`): it must not be lost on CREATE.
   const withPlanB = await api("/api/regla", {
@@ -536,7 +536,7 @@ console.log("\n=== UI: validation and duplicates ===");
     },
   });
   check("POST /api/regla saves the Plan B from `respaldo`",
-    withPlanB.status === 201 && withPlanB.datos.regla?.fallback === "agent:executor", JSON.stringify(withPlanB.datos));
+    withPlanB.status === 201 && withPlanB.datos.rule?.fallback === "agent:executor", JSON.stringify(withPlanB.datos));
 }
 
 console.log("\n=== UI: T3 native panel (updates) ===");
@@ -647,7 +647,7 @@ console.log("\n=== UI: export and import ===");
     version: 1,
     rules: [{ id: "r-imp001", model: "refuseless/kimi-k3.1-pro-abliterated", type: "agent", destination: "executor-kimi" }],
   };
-  const imported = await api("/api/importar", { metodo: "POST", body: { content: JSON.stringify(newRule), nombre: "x.json" } });
+  const imported = await api("/api/importar", { metodo: "POST", body: { content: JSON.stringify(newRule), name: "x.json" } });
   check("importing a new rule returns 200", imported.status === 200, `${imported.status} ${JSON.stringify(imported.datos)}`);
   check("the imported rule is on disk", readJson(file).rules.some((r) => r.id === "r-imp001"));
 
@@ -717,10 +717,10 @@ console.log("\n=== UI: tools catalog (GET /api/tools) ===");
       version: 1,
       updatedAt: "2026-12-14T10:00:00.000Z",
       tools: [
-        { nombre: "read", corto: "read", origin: "host" },
-        { nombre: "mcp__rea__grep", corto: "grep", origin: "mcp", mcp: "rea" },
-        { nombre: "proponer_plan", corto: "proponer_plan", origin: "plugin" },
-        { sinNombre: true },
+        { name: "read", corto: "read", origin: "host" },
+        { name: "mcp__rea__grep", corto: "grep", origin: "mcp", mcp: "rea" },
+        { name: "proponer_plan", corto: "proponer_plan", origin: "plugin" },
+        { noName: true },
       ],
     }),
   );
@@ -732,12 +732,12 @@ console.log("\n=== UI: tools catalog (GET /api/tools) ===");
   );
   check(
     "recomputes the short name from the real name (whitelist by short name)",
-    withCatalog.datos.tools.every((t) => t.corto === t.nombre.toLowerCase().split("__").pop()),
+    withCatalog.datos.tools.every((t) => t.corto === t.name.toLowerCase().split("__").pop()),
     JSON.stringify(withCatalog.datos.tools),
   );
   check(
     "keeps each tool's MCP server",
-    (withCatalog.datos.tools.find((t) => t.nombre === "mcp__rea__grep") ?? {}).mcp === "rea",
+    (withCatalog.datos.tools.find((t) => t.name === "mcp__rea__grep") ?? {}).mcp === "rea",
     JSON.stringify(withCatalog.datos.tools),
   );
 
@@ -1202,12 +1202,12 @@ console.log("\n=== UI: conversations, destination and plan ===");
   if (sortSource) {
     const sortFn = new Function(`return (${sortSource[0]})`)();
     sorted = sortFn([
-      { threadId: "vieja-borrador", actualizada: "2026-01-01T00:00:00.000Z", planPendiente: true },
-      { threadId: "nueva-confirmada", actualizada: "2026-03-01T00:00:00.000Z", planPendiente: false },
-      { threadId: "nueva-borrador", actualizada: "2026-02-01T00:00:00.000Z", planPendiente: true },
-      { threadId: "vieja-confirmada", actualizada: "2026-01-15T00:00:00.000Z", planPendiente: false },
-      { threadId: "cancelada-nueva", actualizada: "2026-04-01T00:00:00.000Z", planPendiente: false, planCerrado: true },
-      { threadId: "terminada-vieja", actualizada: "2025-12-01T00:00:00.000Z", planPendiente: false, planCerrado: true },
+      { threadId: "vieja-borrador", updatedAt: "2026-01-01T00:00:00.000Z", planPending: true },
+      { threadId: "nueva-confirmada", updatedAt: "2026-03-01T00:00:00.000Z", planPending: false },
+      { threadId: "nueva-borrador", updatedAt: "2026-02-01T00:00:00.000Z", planPending: true },
+      { threadId: "vieja-confirmada", updatedAt: "2026-01-15T00:00:00.000Z", planPending: false },
+      { threadId: "cancelada-nueva", updatedAt: "2026-04-01T00:00:00.000Z", planPending: false, planClosed: true },
+      { threadId: "terminada-vieja", updatedAt: "2025-12-01T00:00:00.000Z", planPending: false, planClosed: true },
     ]).map((c) => c.threadId);
   }
   check("order: pending first, then open and closed last; within each group the most recent first",
@@ -1217,14 +1217,14 @@ console.log("\n=== UI: conversations, destination and plan ===");
     JSON.stringify(sorted));
   check("renderConvList renders the list sorted with sortConversations",
     /function renderConvList\(\) \{[\s\S]*?sortConversations\(conv\.list\)/.test(appjs));
-  check("the list hides finished/cancelled plans by default (conv.mostrarCerrados filter)",
-    /function renderConvList\(\) \{[\s\S]*?conv\.mostrarCerrados \|\| !\(c && c\.planCerrado\)[\s\S]*?visibleOnes\.forEach/.test(appjs));
+  check("the list hides finished/cancelled plans by default (conv.showClosed filter)",
+    /function renderConvList\(\) \{[\s\S]*?conv\.showClosed \|\| !\(c && c\.planClosed\)[\s\S]*?visibleOnes\.forEach/.test(appjs));
   check("the closed filter is a checkbox that repaints the list on change",
-    /\$\("conv-show-closed"\)\.addEventListener\("change", function \(\) \{\s*conv\.mostrarCerrados = this\.checked;\s*renderConvList\(\);\s*\}\);/.test(appjs));
+    /\$\("conv-show-closed"\)\.addEventListener\("change", function \(\) \{\s*conv\.showClosed = this\.checked;\s*renderConvList\(\);\s*\}\);/.test(appjs));
   check("with none visible but some hidden, the empty list invites checking the filter",
     /Solo hay conversaciones con plan terminado o cancelado/.test(appjs));
   check("the list marks conversations with a plan awaiting confirmation",
-    /c\.planPendiente/.test(appjs) && /Plan por confirmar/.test(appjs));
+    /c\.planPending/.test(appjs) && /Plan por confirmar/.test(appjs));
   check("the list shows the plan state next to each chat (draft/confirmed/…)",
     /c\.planStatus/.test(appjs) && /PLAN_LABELS\[c\.planStatus\]/.test(appjs) &&
       /planChip\.setAttribute\("data-state"/.test(appjs));
@@ -1234,8 +1234,8 @@ console.log("\n=== UI: conversations, destination and plan ===");
   const list = await api("/api/conversaciones");
   check("GET /api/conversaciones returns 200", list.status === 200, `${list.status} ${JSON.stringify(list.datos)}`);
   check("without T3 it warns that it does not exist", list.datos.exists === false, JSON.stringify(list.datos));
-  check("and returns empty lists", Array.isArray(list.datos.conversaciones) && list.datos.conversaciones.length === 0, JSON.stringify(list.datos.conversaciones));
-  check("brings the (empty) project list", Array.isArray(list.datos.proyectos) && list.datos.proyectos.length === 0);
+  check("and returns empty lists", Array.isArray(list.datos.conversations) && list.datos.conversations.length === 0, JSON.stringify(list.datos.conversations));
+  check("brings the (empty) project list", Array.isArray(list.datos.projects) && list.datos.projects.length === 0);
 
   const filtered = await api("/api/conversaciones?proyecto=p1&limite=5");
   check("accepts project and limit", filtered.status === 200, String(filtered.status));
@@ -1251,8 +1251,8 @@ console.log("\n=== UI: conversations, destination and plan ===");
 
   // PUT: destination and plan are saved in session-context.json.
   const plan = [
-    { id: "t1", tarea: "Leer el PDF y extraer tablas", destination: "external:claudeAgent/claude-opus-5-5", status: "pending" },
-    { id: "t2", tarea: "Redactar el resumen", destination: "auto", status: "pending" },
+    { id: "t1", task: "Leer el PDF y extraer tablas", destination: "external:claudeAgent/claude-opus-5-5", status: "pending" },
+    { id: "t2", task: "Redactar el resumen", destination: "auto", status: "pending" },
   ];
   const put = await api("/api/sesion/ses_prueba01", {
     metodo: "PUT",
@@ -1270,13 +1270,13 @@ console.log("\n=== UI: conversations, destination and plan ===");
   const get = await api("/api/sesion/ses_prueba01");
   check("GET /api/sesion returns 200 even without T3", get.status === 200, `${get.status} ${JSON.stringify(get.datos)}`);
   check("returns the saved context", get.datos.context?.destination === "agent:executor-qwen4", JSON.stringify(get.datos.context));
-  check("without OpenCode there is no detail", get.datos.sesion === null, JSON.stringify(get.datos.sesion));
+  check("without OpenCode there is no detail", get.datos.session === null, JSON.stringify(get.datos.session));
 
   const putBad = await api("/api/sesion/ses_prueba01", { metodo: "PUT", body: { destination: "esto-no-vale" } });
   check("an invalid destination returns 422", putBad.status === 422, String(putBad.status));
   check("and explains which format to use", (putBad.datos.problems ?? []).some((p) => /auto \| agent:/.test(p)), JSON.stringify(putBad.datos));
 
-  const putBadPlan = await api("/api/sesion/ses_prueba01", { metodo: "PUT", body: { plan: [{ id: "t1", tarea: "", destination: "auto" }] } });
+  const putBadPlan = await api("/api/sesion/ses_prueba01", { metodo: "PUT", body: { plan: [{ id: "t1", task: "", destination: "auto" }] } });
   check("a task without text is not saved", putBadPlan.status === 422, String(putBadPlan.status));
 
   // What was saved is not lost when saving something else (partial merge).
@@ -1330,14 +1330,14 @@ console.log("\n=== UI: conversations, destination and plan ===");
   // Audit: a partial save (destino/note) must not lose the index's link fields
   // with the .md files (file, order, title, watchdog stamp and retries).
   const plansModule = await import(pathToFileURL(path.join(ROOT, "lib", "plans.mjs")).href);
-  plansModule.markTask(dir, "ses_prueba01", "t1", "running", { ahora: "2026-01-01T00:00:00.000Z", retries: 1 });
+  plansModule.markTask(dir, "ses_prueba01", "t1", "running", { now: "2026-01-01T00:00:00.000Z", retries: 1 });
   const putPartial2 = await api("/api/sesion/ses_prueba01", { metodo: "PUT", body: { note: "tras marcar" } });
   const ctxAfterPartial = readJson(ctxFile);
   const t1Index = (ctxAfterPartial.sessions.ses_prueba01.plan || []).find((t) => t.id === "t1");
   check(
     "a partial save keeps archivo/orden/título/enCursoDesde/retries in the index",
     putPartial2.status === 200 && !!t1Index && !!t1Index.file && t1Index.order === 1 &&
-      t1Index.title === "Leer el PDF" && t1Index.enCursoDesde === "2026-01-01T00:00:00.000Z" &&
+      t1Index.title === "Leer el PDF" && t1Index.runningSince === "2026-01-01T00:00:00.000Z" &&
       t1Index.retries === 1,
     JSON.stringify(t1Index),
   );
@@ -1358,7 +1358,7 @@ console.log("\n=== UI: conversations, destination and plan ===");
     body: { title: "Redactar el resumen final", prompt: "Resume en tres bullets." },
   });
   check("PUT /api/sesion/:id/tarea/:tid updates the task",
-    editTask.status === 200 && /final/.test(editTask.datos.tarea.title), JSON.stringify(editTask.datos.tarea));
+    editTask.status === 200 && /final/.test(editTask.datos.task.title), JSON.stringify(editTask.datos.task));
   const newRule = await api("/api/sesion/ses_prueba01/plan", {
     metodo: "POST",
     body: { title: "Revisar", prompt: "Revisa el resultado." },
@@ -1423,23 +1423,23 @@ console.log("\n=== UI: conversations, destination and plan ===");
   // really render. What can be verified is that the fix's protection is present
   // in the source: the editing flag, the guard in applyPlan and the resets on save/switch.
   check("app.js marks the plan as edited when typing title or prompt",
-    /function markPlanEdited\(\) \{ conv\.planEditado = true; renderPlanHeader\(\); \}/.test(appjsPlan) &&
+    /function markPlanEdited\(\) \{ conv\.planEdited = true; renderPlanHeader\(\); \}/.test(appjsPlan) &&
       /markPlanEdited\(\); t\.title = title\.value;/.test(appjsPlan) &&
       /markPlanEdited\(\); t\.prompt = prompt\.value;/.test(appjsPlan));
   check("app.js separates the plan header from its rows (renderPlanHeader + renderPlan)",
     /function renderPlanHeader/.test(appjsPlan) && /function renderPlan/.test(appjsPlan));
   check("app.js: polling does not overwrite the plan being edited (guard in applyPlan)",
-    /if \(conv\.planEditado\) \{\s*renderPlanHeader\(\);\s*return;\s*\}/.test(appjsPlan));
+    /if \(conv\.planEdited\) \{\s*renderPlanHeader\(\);\s*return;\s*\}/.test(appjsPlan));
   check("app.js: with pending edits, the new task joins the local edit (protected from polling)",
-    /function addTaskUI\(\) \{[\s\S]*?if \(conv\.planEditado\) \{[\s\S]*?conv\.plan\.push\([\s\S]*?markPlanEdited\(\);/.test(appjsPlan));
+    /function addTaskUI\(\) \{[\s\S]*?if \(conv\.planEdited\) \{[\s\S]*?conv\.plan\.push\([\s\S]*?markPlanEdited\(\);/.test(appjsPlan));
   check("app.js resets the local edit on save, confirm and conversation change",
-    (appjsPlan.match(/conv\.planEditado = false;/g) ?? []).length >= 3);
+    (appjsPlan.match(/conv\.planEdited = false;/g) ?? []).length >= 3);
 
   // Unsaved changes: the user is warned before losing them when switching conversation and the
   // plan header shows a persistent indicator while conv.planEditado is true.
   check("app.js warns before losing unsaved changes when switching conversation",
-    /function convSelect\(threadId\) \{[\s\S]*?threadId !== conv\.seleccion && !canDiscardPlan\("cambias de conversación"\)\) return Promise\.resolve\(false\);[\s\S]*?conv\.seleccion = threadId;/.test(appjsPlan) &&
-      /function canDiscardPlan\(reason\) \{\s*if \(!conv\.planEditado\) return true;\s*return window\.confirm\(/.test(appjsPlan));
+    /function convSelect\(threadId\) \{[\s\S]*?threadId !== conv\.selection && !canDiscardPlan\("cambias de conversación"\)\) return Promise\.resolve\(false\);[\s\S]*?conv\.selection = threadId;/.test(appjsPlan) &&
+      /function canDiscardPlan\(reason\) \{\s*if \(!conv\.planEdited\) return true;\s*return window\.confirm\(/.test(appjsPlan));
   check("the warning says there are unsaved changes, that they will be lost and offers to cancel",
     /cambios sin guardar en el plan de tareas/.test(appjsPlan) &&
       /se perderán/.test(appjsPlan) &&
@@ -1448,9 +1448,9 @@ console.log("\n=== UI: conversations, destination and plan ===");
     /<span class="pill" id="conv-plan-without-save" data-state="notice" hidden/.test(convHtml) &&
       /Cambios sin guardar/.test(convHtml));
   check("app.js renders the indicator only while there are unsaved edits",
-    /\$\("conv-plan-without-save"\)\.hidden = !conv\.planEditado;/.test(appjsPlan));
+    /\$\("conv-plan-without-save"\)\.hidden = !conv\.planEdited;/.test(appjsPlan));
   check("the indicator lives in renderPlanHeader (refreshed on polling and when rendering the plan)",
-    /function renderPlanHeader\(\) \{[\s\S]*?\$\("conv-plan-without-save"\)\.hidden = !conv\.planEditado;/.test(appjsPlan));
+    /function renderPlanHeader\(\) \{[\s\S]*?\$\("conv-plan-without-save"\)\.hidden = !conv\.planEdited;/.test(appjsPlan));
 
   // Steps (fits in T3's narrow panel) and cancellable new tasks.
   check("the tab works in steps: conversation, what to do and the action",
@@ -1467,8 +1467,8 @@ console.log("\n=== UI: conversations, destination and plan ===");
       values("PANEL_IDS").filter((id) => !ids.has(id)).join(", "));
     check("every step-3 action maps to an existing element",
       values("CONV_STEP_IDS").length === 3 && values("CONV_STEP_IDS").every((id) => ids.has(id)) && !/"conv-paso-" \+/.test(appjsPlan));
-    check("the action titles and descriptions use the action ids (plan, destino, detalle)",
-      /ACTION_TITLES = \{ plan: [^}]*destino: [^}]*detalle: /.test(appjsPlan) && /\n\s+destino: targetLabel\(ctx\.destination\),/.test(appjsPlan));
+    check("the action titles and descriptions use the action ids (plan, destination, detail)",
+      /ACTION_TITLES = \{ plan: [^}]*destination: [^}]*detail: /.test(appjsPlan) && /\n\s+destination: targetLabel\(ctx\.destination\),/.test(appjsPlan));
     check("notices and messages use the classes that styles.css defines",
       !/aviso-caja|mensaje--/.test(appjsPlan) && /"notice-box notice-box--" \+ type/.test(appjsPlan) && /"message message--"/.test(appjsPlan));
     check("task and plan states are shown in Spanish (values are English)",
@@ -1492,9 +1492,9 @@ console.log("\n=== UI: conversations, destination and plan ===");
     />Cancelar plan</.test(convHtml) && !/id="conv-cancel-plan">Cancelar</.test(convHtml));
   check("there is «Descartar cambios» which goes back to the saved plan",
     /id="conv-discard-plan"/.test(convHtml) &&
-      /function discardPlan\(\) \{\s*conv\.planEditado = false;\s*applyPlan\(conv\.detalle && conv\.detalle\.plan\);/.test(appjsPlan));
+      /function discardPlan\(\) \{\s*conv\.planEdited = false;\s*applyPlan\(conv\.detail && conv\.detail\.plan\);/.test(appjsPlan));
   check("«Ejecutar plan» first saves the pending edits",
-    /conv\.planEditado \? savePlan\(true\) : Promise\.resolve\(true\)[\s\S]*?changePlanStateUI\("confirmar"\)/.test(appjsPlan));
+    /conv\.planEdited \? savePlan\(true\) : Promise\.resolve\(true\)[\s\S]*?changePlanStateUI\("confirmar"\)/.test(appjsPlan));
   check("switching branch with the plan unsaved also warns", /canDiscardPlan\("cambias de rama"\)/.test(appjsPlan));
 
   delete process.env.ABLITERATED_OPTIMIZER_T3_DB;
@@ -1621,20 +1621,20 @@ console.log("\n=== UI: sorted conversation list (draft first) ===");
   const r = await api("/api/conversaciones?limite=80");
   delete process.env.ABLITERATED_OPTIMIZER_T3_DB;
 
-  const convs = r.datos.conversaciones || [];
+  const convs = r.datos.conversations || [];
   check("the API returns the five conversations", r.status === 200 && convs.length === 5, JSON.stringify(convs.map((c) => c.threadId)));
   const byId = Object.fromEntries(convs.map((c) => [c.threadId, c]));
   check("marks planPendiente on draft plans",
-    byId["hilo-borrador-viejo"]?.planPendiente === true && byId["hilo-borrador-medio"]?.planPendiente === true &&
+    byId["hilo-borrador-viejo"]?.planPending === true && byId["hilo-borrador-medio"]?.planPending === true &&
       byId["hilo-borrador-medio"]?.planStatus === "draft",
-    JSON.stringify(convs.map((c) => [c.threadId, c.planPendiente, c.planStatus])));
+    JSON.stringify(convs.map((c) => [c.threadId, c.planPending, c.planStatus])));
   check("does not mark planPendiente on a confirmed plan",
-    byId["hilo-confirmado-nuevo"]?.planPendiente === false && byId["hilo-confirmado-nuevo"]?.planStatus === "confirmed",
+    byId["hilo-confirmado-nuevo"]?.planPending === false && byId["hilo-confirmado-nuevo"]?.planStatus === "confirmed",
     JSON.stringify(byId["hilo-confirmado-nuevo"]));
   check("marks planCerrado on finished and cancelled plans (and not on open ones)",
-    byId["hilo-cancelado-nuevo"]?.planCerrado === true && byId["hilo-terminado-viejo"]?.planCerrado === true &&
-      byId["hilo-confirmado-nuevo"]?.planCerrado === false && byId["hilo-borrador-medio"]?.planCerrado === false,
-    JSON.stringify(convs.map((c) => [c.threadId, c.planStatus, c.planCerrado])));
+    byId["hilo-cancelado-nuevo"]?.planClosed === true && byId["hilo-terminado-viejo"]?.planClosed === true &&
+      byId["hilo-confirmado-nuevo"]?.planClosed === false && byId["hilo-borrador-medio"]?.planClosed === false,
+    JSON.stringify(convs.map((c) => [c.threadId, c.planStatus, c.planClosed])));
   check("order: drafts first, then open and closed last; within each group date desc",
     JSON.stringify(convs.map((c) => c.threadId)) ===
       JSON.stringify([
@@ -1680,7 +1680,7 @@ console.log("\n=== UI: Settings — unsaved changes ===");
   // Leave warning: switching tab asks with confirm; closing the web, with beforeunload.
   check("leaving Settings with unsaved changes warns before losing them",
     /function canLeaveSettings\(reason\) \{\s*if \(!settingsDirty\(\)\) return true;\s*return window\.confirm\(/.test(settingsAppjs) &&
-      /var leavingSettings = activePanelName\(\) === "ajustes" && itemName !== "ajustes";\s*if \(leavingSettings && !canLeaveSettings\("cambias de pestaña"\)\) return;/.test(settingsAppjs));
+      /var leavingSettings = activePanelName\(\) === "settings" && itemName !== "settings";\s*if \(leavingSettings && !canLeaveSettings\("cambias de pestaña"\)\) return;/.test(settingsAppjs));
   check("accepting the warning when switching tab discards the local edit (back to the saved state)",
     /if \(leavingSettings && originalSettings\) renderSettings\(\);/.test(settingsAppjs));
   check("the Settings warning says there are unsaved changes, that they will be lost and offers to cancel",
@@ -1718,16 +1718,16 @@ console.log("\n=== UI: catalog with agent/ and agents/ ===");
   // Note: `sesion.cerrar()` kills the process (process.exit); here only the server is closed.
   const closeServer = (s) => {
     try {
-      s.servidor.closeAllConnections?.();
+      s.server.closeAllConnections?.();
     } catch {}
     try {
-      s.servidor.close();
+      s.server.close();
     } catch {}
   };
   const agentsOf = async (s) => {
     const r = await fetch(s.urlBase + "/api/estado", { headers: { "X-Token": s.token } });
     const data = await r.json();
-    return data.catalog?.agentes ?? [];
+    return data.catalog?.agents ?? [];
   };
 
   const s1 = await openServer(variant(["agent"]));
@@ -1735,7 +1735,7 @@ console.log("\n=== UI: catalog with agent/ and agents/ ===");
   closeServer(s1);
   check(
     "with only agent/ the catalog includes the agent",
-    agents1.some((a) => a.nombre === "executor-qwen4" && a.model === "refuseless/qwen4-35b-abliterated"),
+    agents1.some((a) => a.name === "executor-qwen4" && a.model === "refuseless/qwen4-35b-abliterated"),
     JSON.stringify(agents1),
   );
 
@@ -1744,14 +1744,14 @@ console.log("\n=== UI: catalog with agent/ and agents/ ===");
   closeServer(s2);
   check(
     "with only agents/ the catalog includes the agent",
-    agents2.some((a) => a.nombre === "executor-qwen4" && a.model === "refuseless/qwen4-35b"),
+    agents2.some((a) => a.name === "executor-qwen4" && a.model === "refuseless/qwen4-35b"),
     JSON.stringify(agents2),
   );
 
   const s3 = await openServer(variant(["agent", "agents"]));
   const agents3 = await agentsOf(s3);
   closeServer(s3);
-  const duplicates = agents3.filter((a) => a.nombre === "executor-qwen4");
+  const duplicates = agents3.filter((a) => a.name === "executor-qwen4");
   check("with both folders the agent appears only once", duplicates.length === 1, JSON.stringify(agents3));
   check(
     "with both folders agents/ wins (a single entry, its own)",
@@ -1883,7 +1883,7 @@ console.log("\n=== UI: --vigilar-padre launcher (reverse watchdog) ===");
   fs.writeFileSync(path.join(probe, "public", "app.js"), "app.js:version-2");
   const later = await (await fetch(base2 + "/app.js")).text();
   check("static files are invalidated by mtime (without restarting the server)", before === "app.js:version-1" && later === "app.js:version-2", `${before} -> ${later}`);
-  hot.cerrar();
+  hot.close();
   fs.rmSync(probe, { recursive: true, force: true });
 }
 
@@ -1897,7 +1897,7 @@ console.log("\n=== UI: final file integrity ===");
   check(".bak-* backups were created", fs.readdirSync(dir).some((f) => f.includes(".bak-")));
 }
 
-session.cerrar();
+session.close();
 
 console.log(`\n${testCount - failures}/${testCount} tests passed`);
 if (failures) {

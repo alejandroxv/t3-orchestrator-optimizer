@@ -109,8 +109,8 @@ if (asJson) {
   }
   const state = readRefreshState(targets.opencode ? opencodeDir : piDir);
   if (state.updatedAt) console.log(`  actualizado: ${state.updatedAt}`);
-  for (const cap of Object.values(res.results?.capacidades ?? {})) {
-    if (cap.ok) console.log(`  capacidades: ${cap.file}${cap.cambiado === false ? " (sin cambios)" : ""}`);
+  for (const cap of Object.values(res.results?.capabilities ?? {})) {
+    if (cap.ok) console.log(`  capacidades: ${cap.file}${cap.changed === false ? " (sin cambios)" : ""}`);
     else console.log(`  capacidades: AVISO ${cap.error}`);
   }
   if (!quiet) console.log("\nReinicia OpenCode / Pi / T3 Code (o pulsa Refresh en Providers) para ver los cambios.");

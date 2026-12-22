@@ -65,7 +65,7 @@ let counter = 0;
  * @param {object} [o.agentes]          .md name -> { name, model }
  * @param {boolean} [o.subagentProcess]   simulates being inside a subagent (PI_ABLITERATED_OPTIMIZER_SUBAGENT=1)
  */
-async function load({ settings, rules, agentes: agents, agenteProceso: subagentProcess = false } = {}) {
+async function load({ settings, rules, agents: agents, agenteProceso: subagentProcess = false } = {}) {
   const dir = tmpDir("ext");
   const extDir = path.join(dir, "extensions");
   fs.mkdirSync(extDir, { recursive: true });
@@ -138,7 +138,7 @@ const BASE_SETTINGS = {
   enabled: true,
   provider: "refuseless",
   mark: "abliterated",
-  pares: {
+  pairs: {
     "deepseek-v4.1-flash-1017-abliterated": "executor-deepseek",
     "deepseek-v4.1-flash-abliterated-fast": "executor-deepseek",
   },
@@ -189,7 +189,7 @@ console.log("\n=== P1) Without delegations.json: pairs + marker (classic behavio
 console.log("\n=== P2) Agent-type rule (wins over pairs) ===");
 {
   const { dir, hooks } = await load({
-    settings: { ...BASE_SETTINGS, pares: { "glm-5.3-abliterated": "executor" } },
+    settings: { ...BASE_SETTINGS, pairs: { "glm-5.3-abliterated": "executor" } },
     rules: { version: 1, rules: [{ id: "r-a", model: "refuseless/glm-5.3-abliterated", type: "agent", destination: "executor-qwen4" }] },
   });
   const ctx = ctxFor(dir, "refuseless", "glm-5.3-abliterated");
@@ -273,7 +273,7 @@ console.log("\n=== P4) Model-type rule (no per-call `model` in Pi) ===");
       version: 1,
       rules: [{ id: "r-mc", model: "refuseless/glm-5.3-flash-abliterated", type: "model", destination: "refuseless/deepseek-v4.1-flash-fast" }],
     },
-    agentes: {
+    agents: {
       "executor": { name: "executor" },
       "executor-rapido": { name: "executor-rapido", model: "refuseless/deepseek-v4.1-flash-fast" },
     },

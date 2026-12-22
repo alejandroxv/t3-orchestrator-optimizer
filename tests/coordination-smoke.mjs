@@ -62,7 +62,7 @@ function run(base, agent, args, { cwd } = {}) {
     env: env(base, agent),
     encoding: "utf8",
   });
-  return { codigo: r.status, salida: r.stdout || "", error: r.stderr || "" };
+  return { codigo: r.status, output: r.stdout || "", error: r.stderr || "" };
 }
 
 /** Runs the CLI in the background; returns a promise with { codigo, salida, error }. */
@@ -76,14 +76,14 @@ function runAsync(base, agent, args, { cwd } = {}) {
     let error = "";
     child.stdout.on("data", (d) => (output += d));
     child.stderr.on("data", (d) => (error += d));
-    child.on("close", (code) => resolve({ codigo: code, salida: output, error }));
+    child.on("close", (code) => resolve({ codigo: code, output: output, error }));
   });
 }
 
 function statusJson(base) {
   const r = run(base, "observador", ["estado", "--json"]);
   try {
-    return JSON.parse(r.salida);
+    return JSON.parse(r.output);
   } catch {
     return null;
   }
@@ -99,8 +99,8 @@ console.log("\n=== P1) claim when free and status ===");
 {
   const base = newRoot("libre");
   const r = run(base, "agente-a", ["reclamar", "ui/public", "--ttl", "120", "--nota", "refactor"]);
-  ok("exit 0", r.codigo === 0, r.error || r.salida);
-  ok("prints id and path", /reclamada r-[a-z0-9]+ para agente-a: ui\/public/.test(r.salida), r.salida.trim());
+  ok("exit 0", r.codigo === 0, r.error || r.output);
+  ok("prints id and path", /reclamada r-[a-z0-9]+ para agente-a: ui\/public/.test(r.output), r.output.trim());
 
   const list = statusJson(base);
   ok("estado --json with 1 claim", Array.isArray(list) && list.length === 1, JSON.stringify(list));
@@ -109,7 +109,7 @@ console.log("\n=== P1) claim when free and status ===");
   ok("the mutex was not left behind", !fs.existsSync(path.join(base.status, ".mutex")));
 
   const text = run(base, "observador", ["estado"]);
-  ok("readable table with header", /ID\s+AGENTE\s+RUTAS/.test(text.salida), text.salida.trim());
+  ok("readable table with header", /ID\s+AGENTE\s+RUTAS/.test(text.output), text.output.trim());
 }
 
 // ---------------------------------------------------------------- P2. conflicto exacto
@@ -179,7 +179,7 @@ console.log("\n=== P6) --espera gets in when released ===");
   ok("release exit 0", release.codigo === 0, release.error);
   const r = await waiting;
   ok("the one that was waiting gets in (exit 0)", r.codigo === 0, `codigo=${r.codigo} ${r.error.trim()}`);
-  ok("agente-b is now the owner", /para agente-b/.test(r.salida), r.salida.trim());
+  ok("agente-b is now the owner", /para agente-b/.test(r.output), r.output.trim());
 }
 
 // ---------------------------------------------------------------- P7. heartbeat
@@ -187,11 +187,11 @@ console.log("\n=== P7) heartbeat ===");
 {
   const base = newRoot("heartbeat");
   const r1 = run(base, "agente-a", ["reclamar", "ui/public", "--ttl", "60"]);
-  const id1 = (r1.salida.match(/r-[a-z0-9]+/) || [])[0];
+  const id1 = (r1.output.match(/r-[a-z0-9]+/) || [])[0];
   const before = statusJson(base)[0].updatedAt;
   await new Promise((r) => setTimeout(r, 60));
   const r2 = run(base, "agente-a", ["reclamar", "ui/public", "--ttl", "120"]);
-  const id2 = (r2.salida.match(/r-[a-z0-9]+/) || [])[0];
+  const id2 = (r2.output.match(/r-[a-z0-9]+/) || [])[0];
   const list = statusJson(base);
   ok("same id", id1 && id1 === id2, `${id1} vs ${id2}`);
   ok("a single owner", list.length === 1 && list[0].agent === "agente-a", JSON.stringify(list));
@@ -235,7 +235,7 @@ console.log("\n=== P9) nonexistent PID but freshly created claim: still alive ==
     id: "r-zombipid-nueva",
     agent: "agente-muerto",
     routes: ["ui/public"],
-    creado: now,
+    createdAt: now,
     updatedAt: now,
     ttl: 900,
     pid: 999999,
@@ -244,7 +244,7 @@ console.log("\n=== P9) nonexistent PID but freshly created claim: still alive ==
   });
   const row = statusJson(base)[0];
   ok("estado does NOT mark it zombie", row.zombi === false, JSON.stringify(row));
-  ok("reason libre (within the ttl/2 grace)", row.motivo === "free", JSON.stringify(row));
+  ok("reason libre (within the ttl/2 grace)", row.reason === "free", JSON.stringify(row));
   const r = run(base, "agente-b", ["reclamar", "ui/public"]);
   ok("blocks the other agent (exit 3)", r.codigo === 3, `codigo=${r.codigo} ${r.error.trim()}`);
   ok("says who holds it", r.error.includes("agente-muerto"), r.error.trim());
@@ -259,7 +259,7 @@ console.log("\n=== P9b) nonexistent PID and age > ttl/2: zombie and claimable ==
     id: "r-zombipid",
     agent: "agente-muerto",
     routes: ["ui/public"],
-    creado: old,
+    createdAt: old,
     updatedAt: old,
     ttl: 900,
     pid: 999999,
@@ -268,7 +268,7 @@ console.log("\n=== P9b) nonexistent PID and age > ttl/2: zombie and claimable ==
   });
   const row = statusJson(base)[0];
   ok("estado marks it zombie", row.zombi === true, JSON.stringify(row));
-  ok("reason pid", row.motivo === "pid", JSON.stringify(row));
+  ok("reason pid", row.reason === "pid", JSON.stringify(row));
   const r = run(base, "agente-b", ["reclamar", "ui/public"]);
   ok("can be claimed (exit 0)", r.codigo === 0, `codigo=${r.codigo} ${r.error.trim()}`);
   ok("warns about the zombie", /zombi/.test(r.error), r.error.trim());
@@ -285,7 +285,7 @@ console.log("\n=== P10) zombie by TTL ===");
     id: "r-zombittl",
     agent: "agente-dormido",
     routes: ["ui/public"],
-    creado: old,
+    createdAt: old,
     updatedAt: old,
     ttl: 1,
     pid: process.pid,
@@ -301,7 +301,7 @@ console.log("\n=== P10) zombie by TTL ===");
     id: "r-vieja",
     agent: "agente-dormido",
     routes: ["ui-x"],
-    creado: old,
+    createdAt: old,
     updatedAt: old,
     ttl: 1,
     pid: process.pid,
@@ -344,7 +344,7 @@ console.log("\n=== P12) ejecutar ===");
   run(base3, "agente-a", ["reclamar", "ui/public"]);
   const r3 = run(base3, "agente-b", ["ejecutar", "ui/public", "--", process.execPath, "-e", "process.exit(0)"]);
   ok("does not claim -> exit 4", r3.codigo === 4, `codigo=${r3.codigo}`);
-  ok("runs nothing", !r3.salida.includes("liberada"), r3.salida.trim());
+  ok("runs nothing", !r3.output.includes("liberada"), r3.output.trim());
 }
 
 // ---------------------------------------------------------------- P13. concurrencia
@@ -367,7 +367,7 @@ console.log("\n=== P14) --sin-pid: TTL only, and estado reports the reason ===")
 {
   const base = newRoot("sinpid");
   const r = run(base, "agente-a", ["reclamar", "ui/public", "--sin-pid", "--ttl", "600"]);
-  ok("claim exit 0", r.codigo === 0, r.error || r.salida);
+  ok("claim exit 0", r.codigo === 0, r.error || r.output);
   const files = fs.readdirSync(base.claims).filter((f) => f.endsWith(".json"));
   ok("one claim on disk", files.length === 1, files.join(","));
   const raw = JSON.parse(fs.readFileSync(path.join(base.claims, files[0]), "utf8"));
@@ -375,7 +375,7 @@ console.log("\n=== P14) --sin-pid: TTL only, and estado reports the reason ===")
 
   const row = statusJson(base)[0];
   ok("estado: alive", row.zombi === false, JSON.stringify(row));
-  ok("estado: reason libre", row.motivo === "free", JSON.stringify(row));
+  ok("estado: reason libre", row.reason === "free", JSON.stringify(row));
 
   // Without a PID, only the TTL decides: while it is fresh it blocks the other agent.
   const other = run(base, "agente-b", ["reclamar", "ui/public"]);
@@ -385,15 +385,15 @@ console.log("\n=== P14) --sin-pid: TTL only, and estado reports the reason ===")
   const old = new Date(Date.now() - 120_000).toISOString();
   fs.writeFileSync(
     path.join(base.claims, files[0]),
-    JSON.stringify({ ...raw, creado: old, updatedAt: old, ttl: 1 }, null, 2),
+    JSON.stringify({ ...raw, createdAt: old, updatedAt: old, ttl: 1 }, null, 2),
   );
   const oldRow = statusJson(base)[0];
-  ok("estado: zombie by TTL", oldRow.zombi === true && oldRow.motivo === "ttl", JSON.stringify(oldRow));
+  ok("estado: zombie by TTL", oldRow.zombi === true && oldRow.reason === "ttl", JSON.stringify(oldRow));
   const free = run(base, "agente-b", ["reclamar", "ui/public"]);
   ok("claimable after the TTL expires (exit 0)", free.codigo === 0, `codigo=${free.codigo} ${free.error.trim()}`);
 
   // The text table includes the STATE_DIR and MOTIVO columns.
-  const text = run(base, "observador", ["estado"]).salida;
+  const text = run(base, "observador", ["estado"]).output;
   ok("table with ESTADO/MOTIVO columns", /ESTADO\s+MOTIVO/.test(text), text.trim());
   ok("table says viva and libre", /alive\s+free/.test(text), text.trim());
 }

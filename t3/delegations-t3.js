@@ -17,8 +17,8 @@
 // overlaid element that follows the launcher's position and hides when T3 removes it.
 (() => {
   "use strict";
-  if (window.__delegacionesT3) return;
-  window.__delegacionesT3 = true;
+  if (window.__delegationsT3) return;
+  window.__delegationsT3 = true;
   // Desktop app only: from another device, 127.0.0.1 is not this machine.
   if (!window.desktopBridge) return;
 
@@ -42,7 +42,7 @@
     "superficie-2": "--muted",
     "fila-hover": "--accent",
     borde: "--border",
-    texto: "--foreground",
+    text: "--foreground",
     "texto-suave": "--muted-foreground",
     acento: "--primary",
     "acento-texto": "--primary-foreground",

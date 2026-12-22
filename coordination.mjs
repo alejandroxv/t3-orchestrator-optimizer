@@ -246,8 +246,8 @@ function readClaims() {
         id: String(rawContent.id),
         agent: String(rawContent.agent || "desconocido"),
         routes: Array.isArray(rawContent.routes) ? rawContent.routes.map(String) : [],
-        creado: String(rawContent.creado || nowIso()),
-        updatedAt: String(rawContent.updatedAt || rawContent.creado || nowIso()),
+        createdAt: String(rawContent.createdAt || nowIso()),
+        updatedAt: String(rawContent.updatedAt || rawContent.createdAt || nowIso()),
         ttl: Number.isFinite(rawContent.ttl) ? rawContent.ttl : DEFAULT_TTL,
         pid: Number.isFinite(rawContent.pid) ? rawContent.pid : 0,
         host: String(rawContent.host || "?"),
@@ -257,7 +257,7 @@ function readClaims() {
       // Corrupt or half-written JSON: ignored (it does not block anyone forever).
     }
   }
-  result.sort((a, b) => a.creado.localeCompare(b.creado));
+  result.sort((a, b) => a.createdAt.localeCompare(b.createdAt));
   return result;
 }
 
@@ -274,13 +274,13 @@ function pidAlive(pid) {
 }
 
 function ttlExpired(c) {
-  const base = Date.parse(c.updatedAt) || Date.parse(c.creado) || 0;
+  const base = Date.parse(c.updatedAt) || Date.parse(c.createdAt) || 0;
   return Date.now() > base + c.ttl * 1000;
 }
 
 /** Age of the claim (since `actualizado`, which is the TTL base), in ms. */
 function ageMs(c) {
-  const base = Date.parse(c.updatedAt) || Date.parse(c.creado) || 0;
+  const base = Date.parse(c.updatedAt) || Date.parse(c.createdAt) || 0;
   return Date.now() - base;
 }
 
@@ -327,16 +327,16 @@ function zombieReason(c) {
 // ------------------------------------------------------------------ derived state
 
 function ageSec(c) {
-  return Math.max(0, Math.round((Date.now() - (Date.parse(c.creado) || Date.now())) / 1000));
+  return Math.max(0, Math.round((Date.now() - (Date.parse(c.createdAt) || Date.now())) / 1000));
 }
 
 function ttlRemainingSec(c) {
-  const base = Date.parse(c.updatedAt) || Date.parse(c.creado) || Date.now();
+  const base = Date.parse(c.updatedAt) || Date.parse(c.createdAt) || Date.now();
   return Math.round((base + c.ttl * 1000 - Date.now()) / 1000);
 }
 
 function describe(c) {
-  return `${c.id} (${c.agent}${c.nota ? `: ${c.note}` : ""})`;
+  return `${c.id} (${c.agent}${c["nota"] ? `: ${c.note}` : ""})`;
 }
 
 // ------------------------------------------------------------------ claim
@@ -369,7 +369,7 @@ function tryClaim(routes, { agent, ttl, forzar: force, note, pid }) {
       writeClaim(primary);
       // The other merged ones are redundant.
       for (const c of own.slice(1)) deleteClaim(c.id);
-      return { ok: true, id: primary.id, refrescada: true, routes: primary.routes, warnings, forzadas: forced };
+      return { ok: true, id: primary.id, refreshed: true, routes: primary.routes, warnings, forcedOnes: forced };
     }
 
     // 2. Conflicts with other agents.
@@ -404,7 +404,7 @@ function tryClaim(routes, { agent, ttl, forzar: force, note, pid }) {
       id: newId(),
       agent,
       routes,
-      creado: now,
+      createdAt: now,
       updatedAt: now,
       ttl,
       host: HOST,
@@ -413,12 +413,12 @@ function tryClaim(routes, { agent, ttl, forzar: force, note, pid }) {
     // `--sin-pid`: the claim depends only on the TTL (`pid` is not written).
     if (Number.isInteger(pid) && pid > 0) claimEntry.pid = owner;
     writeClaim(claimEntry);
-    return { ok: true, id: claimEntry.id, refrescada: false, routes, warnings, forzadas: forced };
+    return { ok: true, id: claimEntry.id, refreshed: false, routes, warnings, forcedOnes: forced };
   });
 }
 
 function conflictMessage(c) {
-  const since = new Date(c.creado);
+  const since = new Date(c.createdAt);
   const secs = Math.max(0, Math.round((Date.now() - since.getTime()) / 1000));
   const ttl = ttlRemainingSec(c);
   const expires = ttl > 0 ? `caduca en ${formatSecs(ttl)}` : "TTL vencido (zombi)";
@@ -450,7 +450,7 @@ function cmdClaim(options) {
   }
   const agent = options.agent;
   const ttl = options.ttl;
-  const wait = options.espera;
+  const wait = options.wait;
   const limit = Date.now() + wait * 1000;
   let last = null;
 
@@ -462,7 +462,7 @@ function cmdClaim(options) {
         ttl,
         forzar: options.forzar,
         note: options.note,
-        pid: options.sinPid ? null : process.ppid || process.pid,
+        pid: options.noPid ? null : process.ppid || process.pid,
       });
     } catch (err) {
       console.error(`error: ${err.message}`);
@@ -472,7 +472,7 @@ function cmdClaim(options) {
     for (const notice of outcome.warnings || []) console.error(`aviso: ${notice}`);
 
     if (outcome.ok) {
-      const verb = outcome.refrescada ? "refrescada" : "reclamada";
+      const verb = outcome.refreshed ? "refrescada" : "reclamada";
       console.log(`${verb} ${outcome.id} para ${agent}: ${outcome.routes.join(", ")}`);
       return EX_OK;
     }
@@ -482,7 +482,7 @@ function cmdClaim(options) {
     const pause = 250 + Math.floor(Math.random() * 250);
     const remaining = Math.max(0, limit - Date.now());
     const sleepMs = Math.min(pause, Math.max(50, remaining));
-    if (options.espera > 0) {
+    if (options.wait > 0) {
       console.error(`ocupado; reintento en ${sleepMs} ms (quedan ${Math.ceil(remaining / 1000)} s)`);
     }
     Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, sleepMs);
@@ -545,9 +545,9 @@ function cmdStatus(options) {
   const rows = claims.map((c) => ({
     ...c,
     zombi: isZombie(c),
-    motivo: stateReason(c),
+    reason: stateReason(c),
     edad: ageSec(c),
-    restante: ttlRemainingSec(c),
+    remaining: ttlRemainingSec(c),
   }));
 
   if (options.json) {
@@ -566,9 +566,9 @@ function cmdStatus(options) {
     c.agent,
     c.routes.join(", "),
     formatSecs(c.edad),
-    formatSecs(Math.max(0, c.restante)),
+    formatSecs(Math.max(0, c.remaining)),
     c.zombi ? "zombi" : "alive",
-    c.motivo,
+    c.reason,
     c.note || "-",
   ]);
 
@@ -604,7 +604,7 @@ function cmdClean() {
 }
 
 function cmdRun(options) {
-  if (!options.comando || options.comando.length === 0) {
+  if (!options.command || options.command.length === 0) {
     console.error("error: `ejecutar` necesita `-- <comando...>`");
     return EX_ERROR;
   }
@@ -657,8 +657,8 @@ function cmdRun(options) {
   let exitCode = EX_ERROR;
   try {
     // `shell` only for .cmd/.bat: with shell and loose arguments, cmd.exe eats the parentheses.
-    const isBatch = /\.(cmd|bat)$/i.test(options.comando[0]);
-    const child = spawnSync(options.comando[0], options.comando.slice(1), {
+    const isBatch = /\.(cmd|bat)$/i.test(options.command[0]);
+    const child = spawnSync(options.command[0], options.command.slice(1), {
       stdio: "inherit",
       shell: process.platform === "win32" && isBatch,
     });
@@ -737,13 +737,13 @@ function parseArgs(argv) {
     routes: [],
     agent: defaultAgent(),
     ttl: DEFAULT_TTL,
-    espera: 0,
+    wait: 0,
     forzar: false,
-    sinPid: false,
+    noPid: false,
     todo: false,
     json: false,
     note: undefined,
-    comando: execution,
+    command: execution,
   };
 
   for (let i = 0; i < rest.length; i++) {
@@ -761,10 +761,10 @@ function parseArgs(argv) {
       } else if (arg === "--espera") {
         const n = Number(value);
         if (!Number.isFinite(n) || n < 0) throw new Error(`--espera inválido: ${value}`);
-        options.espera = n;
+        options.wait = n;
       }
     } else if (arg === "--forzar") options.forzar = true;
-    else if (arg === "--sin-pid") options.sinPid = true;
+    else if (arg === "--sin-pid") options.noPid = true;
     else if (arg === "--todo") options.todo = true;
     else if (arg === "--json") options.json = true;
     else if (arg === "--help" || arg === "-h") options.ayuda = true;
@@ -772,7 +772,7 @@ function parseArgs(argv) {
     else options.routes.push(arg);
   }
 
-  return { comando: command, options };
+  return { command: command, options };
 }
 
 function main(argv) {
@@ -787,7 +787,7 @@ function main(argv) {
   let command;
   let options;
   try {
-    ({ comando: command, options } = parseArgs(argv));
+    ({ command: command, options } = parseArgs(argv));
   } catch (err) {
     return usageError(err.message);
   }

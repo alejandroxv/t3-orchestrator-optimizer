@@ -39,7 +39,7 @@ const IN_OPENCODE = !THREAD_ENV && Object.keys(process.env).some((k) => /^OPENCO
 // ------------------------------------------------------------------ tools
 
 const THREAD_PROP = {
-  hilo: {
+  thread: {
     type: "string",
     description:
       "Id del hilo de T3 dueño del plan. Solo hace falta si este servidor no lo conoce " +
@@ -126,7 +126,7 @@ const TOOLS = [
 ];
 
 function threadOf(args) {
-  const requested = typeof args?.hilo === "string" ? args.hilo.trim() : "";
+  const requested = typeof args?.thread === "string" ? args.thread.trim() : "";
   return requested || THREAD_ENV;
 }
 
@@ -172,7 +172,7 @@ const labelPlanState = (v) => LABEL_PLAN_STATE[plans.normalizePlanStatus(v)] ?? 
 function planText(plan) {
   if (!plan?.exists) return "Esta conversación no tiene plan.";
   const lines = [
-    `Plan (${labelPlanState(plan.status)})${plan.resumen ? `: ${plan.summary}` : ""}`,
+    `Plan (${labelPlanState(plan.status)})${plan["resumen"] ? `: ${plan.summary}` : ""}`,
     ...plan.tasks.map(
       (t, i) => `${i + 1}. [${labelTaskState(t.status)}] ${t.id} · ${t.title} — destino ${t.destination || "auto"}${childLabel(t.childSession)}`,
     ),
@@ -190,7 +190,7 @@ function targetsText() {
       "external:<proveedor>/<modelo> (p. ej. external:claudeAgent/claude-opus-5-5) o auto."
     );
   }
-  return ["Destinos disponibles (valor de `destino`):", "- auto", ...options.map((o) => `- ${o.id}${o.etiqueta ? ` — ${o.label}` : ""}`)].join(
+  return ["Destinos disponibles (valor de `destino`):", "- auto", ...options.map((o) => `- ${o.id}${o["etiqueta"] ? ` — ${o.label}` : ""}`)].join(
     "\n",
   );
 }
@@ -235,7 +235,7 @@ async function callTool(toolName, args) {
       const key = keyOf(args);
       const r = plans.markTask(DIR, key, String(args?.id ?? ""), String(args?.status ?? ""));
       if (!r.ok) throw new Error(`No se pudo marcar la tarea: ${r.error}`);
-      return `Tarea ${r.tarea.id} marcada como ${labelTaskState(r.tarea.status)}. Plan: ${labelPlanState(r.plan.status)}.`;
+      return `Tarea ${r.task.id} marcada como ${labelTaskState(r.task.status)}. Plan: ${labelPlanState(r.plan.status)}.`;
     }
     case "cancelar_plan": {
       const r = plans.changePlanStatus(DIR, keyOf(args), "cancelled");
@@ -273,7 +273,7 @@ async function ensureUi() {
   uiChecked = true;
   try {
     const status = core.readUiState(DIR);
-    const port = status?.port ?? status?.puerto ?? core.UI_DEFAULT_PORT;
+    const port = status?.port ?? status?.["puerto"] ?? core.UI_DEFAULT_PORT;
     if (await uiAlive(port, status?.token ?? "")) return;
     const launcher = [path.join(ROOT, "delegations-ui.mjs"), path.join(DIR, "delegations-ui.mjs")].find((p) => fs.existsSync(p));
     if (!launcher) return;
@@ -319,7 +319,7 @@ async function handle(msg) {
   try {
     if (method === "initialize") {
       const requested = String(params?.protocolVersion ?? "");
-      if (THREAD_ENV && settings().planHilosT3 !== false) void ensureUi();
+      if (THREAD_ENV && settings().planT3Threads !== false) void ensureUi();
       if (THREAD_ENV) noticeT3Update();
       return reply({
         protocolVersion: PROTOCOLS.includes(requested) ? requested : PROTOCOLS[0],

@@ -181,7 +181,7 @@ function cmdList(dir, opts) {
       exists: res.exists,
       version: res.version,
       total: rows.length,
-      activas: rows.filter((f) => f.status === "activa").length,
+      active: rows.filter((f) => f.status === "activa").length,
       rules: res.rules,
     });
     return 0;
@@ -207,16 +207,16 @@ function cmdAdd(dir, opts) {
     opts,
     {
       ok: true,
-      accion: "add",
+      action: "add",
       id: res.id,
-      regla: res.regla,
+      rule: res.rule,
       file: res.file,
-      cambiado: res.cambiado,
+      changed: res.changed,
       backup: res.backup,
       dryRun: !!opts.dryRun,
     },
     [
-      `${opts.dryRun ? "[dry-run] añadiría" : "añadida"} regla ${res.id}: ${res.regla.model} → ${res.regla.destination} (${res.regla.type})`,
+      `${opts.dryRun ? "[dry-run] añadiría" : "añadida"} regla ${res.id}: ${res.rule.model} → ${res.rule.destination} (${res.rule.type})`,
       backupLine(res, opts),
       `archivo: ${res.file}`,
     ]
@@ -229,10 +229,10 @@ function cmdAdd(dir, opts) {
 function cmdRemove(dir, opts) {
   const res = remove(dir, opts, { dryRun: !!opts.dryRun });
   if (!res.ok) fail(res.error);
-  const q = res.quitada;
+  const q = res.removed;
   emit(
     opts,
-    { ok: true, accion: "remove", quitada: q, file: res.file, backup: res.backup, dryRun: !!opts.dryRun },
+    { ok: true, action: "remove", removed: q, file: res.file, backup: res.backup, dryRun: !!opts.dryRun },
     `${opts.dryRun ? "[dry-run] quitaría" : "quitada"} la regla ${q.id} (${q.model} → ${q.destination})`,
   );
   return 0;
@@ -241,10 +241,10 @@ function cmdRemove(dir, opts) {
 function cmdSetEnabled(dir, opts, enable) {
   const res = setEnabled(dir, opts, enable, { dryRun: !!opts.dryRun });
   if (!res.ok) fail(res.error);
-  if (res.yaEstaba) {
+  if (res.alreadyPresent) {
     emit(
       opts,
-      { ok: true, accion: enable ? "enable" : "disable", id: res.id, cambiado: false },
+      { ok: true, action: enable ? "enable" : "disable", id: res.id, changed: false },
       `la regla ${res.id} ya estaba ${enable ? "activa" : "desactivada"}`,
     );
     return 0;
@@ -253,14 +253,14 @@ function cmdSetEnabled(dir, opts, enable) {
     opts,
     {
       ok: true,
-      accion: enable ? "enable" : "disable",
+      action: enable ? "enable" : "disable",
       id: res.id,
-      regla: res.regla,
-      cambiado: res.cambiado,
+      rule: res.rule,
+      changed: res.changed,
       backup: res.backup,
       dryRun: !!opts.dryRun,
     },
-    `${opts.dryRun ? "[dry-run] " : ""}regla ${res.id} ${enable ? "activada" : "desactivada"} (${res.regla.model})`,
+    `${opts.dryRun ? "[dry-run] " : ""}regla ${res.id} ${enable ? "activada" : "desactivada"} (${res.rule.model})`,
   );
   return 0;
 }
@@ -273,14 +273,14 @@ function cmdValidate(dir, opts) {
       file: res.file,
       exists: res.exists,
       total: res.total,
-      activas: res.activas,
+      active: res.active,
       problems: res.problems,
       warnings: res.warnings,
     });
     return res.problems.length ? 1 : 0;
   }
   console.log(`validando ${res.file}${res.exists ? "" : " (no exists: se considera vacío)"}`);
-  console.log(`  ${res.total} regla(s), ${res.activas} activa(s)`);
+  console.log(`  ${res.total} regla(s), ${res.active} activa(s)`);
   if (res.warnings.length) {
     console.log(`  ${res.warnings.length} aviso(s) (no impiden usarlas):`);
     for (const a of res.warnings) console.log(`   ~ ${a}`);
@@ -324,9 +324,9 @@ function cmdDestinations(dir, opts) {
     if (opts.json) {
       emit(opts, {
         ok: true,
-        accion: "refrescar",
+        action: "refrescar",
         file: r.file,
-        cambiado: r.cambiado,
+        changed: r.changed,
         backup: r.backup,
         t3Dir: r.t3Dir,
         warnings: r.warnings,
@@ -408,16 +408,16 @@ function cmdExport(dir, opts, destination) {
     opts,
     {
       ok: true,
-      accion: "export",
+      action: "export",
       origin: res.origin,
       destination: res.destination,
       rules: res.rules,
-      cambiado: res.cambiado,
+      changed: res.changed,
       backup: res.backup,
       dryRun: !!opts.dryRun,
     },
     [
-      `${opts.dryRun ? "[dry-run] exportaría" : res.cambiado ? "exportadas" : "sin cambios,"} ${res.rules} regla(s) a ${res.destination}`,
+      `${opts.dryRun ? "[dry-run] exportaría" : res.changed ? "exportadas" : "sin cambios,"} ${res.rules} regla(s) a ${res.destination}`,
       backupLine(res, opts),
     ]
       .filter(Boolean)
@@ -434,7 +434,7 @@ function cmdImport(dir, opts, origin) {
     opts,
     {
       ok: res.ok,
-      accion: "import",
+      action: "import",
       origin: filePath,
       file: res.file,
       added: res.added,

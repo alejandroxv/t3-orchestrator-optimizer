@@ -244,7 +244,7 @@ function listFiles(dir, pre = "") {
 
 /** Compares with the installed T3 interface. Names carry a content hash: they are normalized. */
 function verify(dist, asar) {
-  const { cabecera: header, inicioDatos: dataStart } = readAsarHeader(asar);
+  const { header: header, dataStart: dataStart } = readAsarHeader(asar);
   const client = asarNode(header, "apps/server/dist/client");
   if (!client) return console.log("  el server.asar no trae apps/server/dist/client: no se compara");
   const HASH = /-[A-Za-z0-9_-]{8}(?=\.(js|css|wasm|woff2?|png|svg|json|mjs|ttf|otf|data|bin)\b)/g;
@@ -257,7 +257,7 @@ function verify(dist, asar) {
   const official = new Map();
   const fd = fs.openSync(asar, "r");
   try {
-    for (const { rel, entrada: entry } of filesUnder(client)) {
+    for (const { rel, entry: entry } of filesUnder(client)) {
       if (entry.unpacked) continue;
       const b = Buffer.alloc(Number(entry.size));
       fs.readSync(fd, b, 0, b.length, dataStart + Number(entry.offset));
@@ -343,7 +343,7 @@ async function main() {
   step("5/5 comprobación y copia");
   if (fs.existsSync(asar)) verify(dist, asar);
   publish(dist, destination);
-  writeFingerprint(destination, { versionT3: version, paquete: path.resolve(HERE, "..", "..") });
+  writeFingerprint(destination, { t3Version: version, packageDir: path.resolve(HERE, "..", "..") });
   return { version, destination };
 
   console.log(`\nListo: ${destination}`);
@@ -356,8 +356,8 @@ function check(a) {
   const e = nativeState({ dir: defaultDir(), ...(a.destination ? { destination: path.resolve(a.destination) } : {}) });
   if (a.flags.has("--json")) console.log(JSON.stringify(e, null, 2));
   else if (!e.active) console.log("T3 no está usando el panel nativo (Custom frontend): nada que comprobar.");
-  else if (e.needsRebuild) console.log(`${e.motivo}\nReconstruir: node t3/native/build.mjs`);
-  else console.log(`Panel al día: compilado para T3 v${e.versionCompilada}.`);
+  else if (e.needsRebuild) console.log(`${e.reason}\nReconstruir: node t3/native/build.mjs`);
+  else console.log(`Panel al día: compilado para T3 v${e.builtVersion}.`);
   process.exitCode = e.needsRebuild ? 3 : 0;
 }
 
@@ -377,7 +377,7 @@ function errorHint(message) {
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const a = parseArgs(process.argv.slice(2));
-  const job = a.trabajo ? path.resolve(a.trabajo) : null;
+  const job = a.job ? path.resolve(a.job) : null;
   const start = new Date().toISOString();
   const record = (data) => {
     if (!job) return;
@@ -387,13 +387,13 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
       try {
         previous = JSON.parse(fs.readFileSync(job, "utf8"));
       } catch {}
-      writeJobAt(job, { inicio: start, ...previous, ...data, fin: new Date().toISOString() });
+      writeJobAt(job, { start: start, ...previous, ...data, fin: new Date().toISOString() });
     } catch {}
   };
   main()
     .then((r) => {
       if (!r?.version) return;
-      record({ status: "ok", versionT3: r.version, destination: r.destination });
+      record({ status: "ok", t3Version: r.version, destination: r.destination });
       if (a.flags.has("--avisar")) {
         notifyUser(
           "Delegaciones · panel reconstruido",

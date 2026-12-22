@@ -47,14 +47,14 @@ Si prefieres no usar Node, compila el ejecutable portable con:  node build-exe.m
 `;
 
 function parseArgs(argv) {
-  const o = { dir: undefined, port: 0, noOpen: false, noToken: false, resetToken: false, idleMin: 0, vigilarPadre: false, help: false };
+  const o = { dir: undefined, port: 0, noOpen: false, noToken: false, resetToken: false, idleMin: 0, watchParent: false, help: false };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === "--help" || a === "-h") o.help = true;
     else if (a === "--no-open") o.noOpen = true;
     else if (a === "--no-token") o.noToken = true;
     else if (a === "--reset-token") o.resetToken = true;
-    else if (a === "--vigilar-padre") o.vigilarPadre = true;
+    else if (a === "--vigilar-padre") o.watchParent = true;
     else if (a === "--dir") o.dir = argv[++i];
     else if (a.startsWith("--dir=")) o.dir = a.slice("--dir=".length);
     else if (a === "--port") o.port = Number(argv[++i] ?? 0) || 0;
@@ -88,9 +88,9 @@ try {
     idleMin: args.idleMin,
     raizUi: path.join(ROOT, "ui"),
     noToken: args.noToken,
-    resetEstado: args.resetToken,
+    resetState: args.resetToken,
     // Port/token changes and rebuild requests left by the T3 panel.
-    vigilarFicheros: true,
+    watchFiles: true,
     log: (m) => console.log(m),
   });
 } catch (e) {
@@ -112,7 +112,7 @@ console.log("  -------------------------------");
 console.log(`  URL:     ${session.url}`);
 console.log(`  Carpeta: ${session.dir}`);
 if (!session.noToken) console.log(`  Token:   ${session.token}`);
-console.log(`  Estado:  ${session.estadoArchivo}`);
+console.log(`  Estado:  ${session.stateFile}`);
 console.log("");
 console.log("  Ctrl+C para cerrar.");
 console.log("");
@@ -121,9 +121,9 @@ if (!args.noOpen) openBrowser(session.url);
 
 process.on("SIGINT", () => {
   console.log("\nCerrando…");
-  session.cerrar();
+  session.close();
 });
-process.on("SIGTERM", () => session.cerrar());
+process.on("SIGTERM", () => session.close());
 
 // -------------------------------------------------- reverse watchdog (--vigilar-padre)
 //
@@ -133,7 +133,7 @@ process.on("SIGTERM", () => session.cerrar());
 // whether it is still alive. If it dies, we wait a grace period (in case T3 is restarting: the new
 // server refreshes the file with its pid before the period expires) and then close the interface.
 // A launcher started by hand WITHOUT this flag is never watched: the UI survives.
-if (args.vigilarPadre) {
+if (args.watchParent) {
   const configDir = args.dir ?? defaultDir();
   const parentFile = path.join(configDir, "delegations-ui-parent.json");
   // Grace period before closing: covers quick T3 restarts (the new server
@@ -213,7 +213,7 @@ if (args.vigilarPadre) {
   const identityValid = (pid, raw) => {
     const startMark = processStartTime(pid);
     if (startMark == null) return true; // cannot be verified: the UI is not closed by mistake
-    const mark = Number(raw?.arranque ?? raw?.inicio ?? raw?.startTime);
+    const mark = Number(raw?.arranque ?? raw?.start ?? raw?.startTime);
     if (Number.isFinite(mark) && mark > 0) return Math.abs(startMark - mark) <= TOLERANCE_MS;
     const ts = Number(raw?.ts);
     if (!Number.isFinite(ts) || ts <= 0) return true; // without ts there is nothing to compare against
@@ -267,7 +267,7 @@ if (args.vigilarPadre) {
     // file pointed to another live pid with a valid identity, the first `if` would already have
     // reset deadSince.)
     console.log("  El servidor OpenCode murió: cerrando la interfaz junto a él.");
-    session.cerrar();
+    session.close();
   };
 
   const parentTimer = setInterval(watch, 5000);

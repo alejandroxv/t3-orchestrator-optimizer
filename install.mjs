@@ -327,11 +327,11 @@ function writeFingerprint(dir) {
   const previous = readFingerprint(dir);
   const data = {
     version: VERSION,
-    instaladoEn:
-      previous?.version === VERSION && typeof previous.instaladoEn === "string"
-        ? previous.instaladoEn
+    installedAt:
+      previous?.version === VERSION && typeof previous.installedAt === "string"
+        ? previous.installedAt
         : new Date().toISOString(),
-    paquete: SRC_ROOT,
+    packageDir: SRC_ROOT,
     origin: "install",
   };
   writeFile(fingerprintPath(dir), JSON.stringify(data, null, 2) + "\n", { withBackup: false });
@@ -472,7 +472,7 @@ function packageFiles(dir) {
 function detectInstallation(dir) {
   const fingerprint = readFingerprint(dir);
   if (fingerprint && Number(fingerprint.version) === VERSION) {
-    return { type: "v3", version: VERSION, ficheros: [FINGERPRINT_NAME] };
+    return { type: "v3", version: VERSION, files: [FINGERPRINT_NAME] };
   }
 
   const v2Markers = [
@@ -492,15 +492,15 @@ function detectInstallation(dir) {
   const files = packageFiles(dir);
 
   if (v2Markers.length || hasUi) {
-    return { type: "v2", ficheros: files };
+    return { type: "v2", files: files };
   }
   if (v1Markers.length) {
-    return { type: "v1", ficheros: files };
+    return { type: "v1", files: files };
   }
   if (files.length) {
-    return { type: "desconocida", version: fingerprint?.version, ficheros: files };
+    return { type: "desconocida", version: fingerprint?.version, files: files };
   }
-  return { type: "ninguna", ficheros: [] };
+  return { type: "ninguna", files: [] };
 }
 
 /**
@@ -586,9 +586,9 @@ function migrateInstallation(label, dir, { esOpencode: isOpencode = false } = {}
   const version = detected.version ? `v${detected.version}` : "";
   console.log(
     `\nInstalación anterior detectada: ${detected.type}${version ? ` (huella v${detected.version})` : ""} ` +
-      `(${detected.ficheros.length} ficheros). Se va a sustituir por v${VERSION}.`,
+      `(${detected.files.length} ficheros). Se va a sustituir por v${VERSION}.`,
   );
-  for (const rel of detected.ficheros) console.log(`  - ${rel.replace(/\\/g, "/")}`);
+  for (const rel of detected.files) console.log(`  - ${rel.replace(/\\/g, "/")}`);
 
   // 1) Backup of all the code that is going to be replaced.
   let copied = 0;
@@ -673,18 +673,18 @@ function printStatus(label, dir, pluginFile) {
     }`,
   );
   if (detected.type !== "v3" && detected.type !== "ninguna") {
-    console.log(`  instalación previa: ${detected.type} (${detected.ficheros.length} ficheros)`);
+    console.log(`  instalación previa: ${detected.type} (${detected.files.length} ficheros)`);
   }
   if (!installed) return;
   const cfg = readJson(cfgPath, {});
   console.log(`  activo:    ${cfg.enabled === false ? "NO (desactivado)" : "SÍ"}`);
-  console.log(`  marca:     "${cfg.marca ?? "abliterated"}"`);
+  console.log(`  marca:     "${cfg.mark ?? "abliterated"}"`);
   console.log(`  defecto:   ${cfg.subagenteDefecto ?? "executor"}`);
   if (Array.isArray(cfg.respetarAgentes) && cfg.respetarAgentes.length) {
     console.log(`  respeta:   ${cfg.respetarAgentes.join(", ")}`);
   }
-  if (cfg.pares && typeof cfg.pares === "object") {
-    for (const [m, a] of Object.entries(cfg.pares)) {
+  if (cfg.pairs && typeof cfg.pairs === "object") {
+    for (const [m, a] of Object.entries(cfg.pairs)) {
       console.log(`  par:       ${m} -> ${a}`);
     }
   }
@@ -869,15 +869,15 @@ async function prepareT3Frontend(dir) {
   }
   const r = await sincronizarFrontendT3({ dir });
   if (!r.ok) {
-    console.log(`  omitido: ${r.motivo}`);
-    if (r.espera) {
+    console.log(`  omitido: ${r.reason}`);
+    if (r.wait) {
       console.log("  T3 Code no está instalado: no se reintenta cada 5 min; se detectará cuando exista.");
     }
     return;
   }
   console.log(
-    r.cambios
-      ? `  preparado ${r.destination} (${r.escritos} ficheros escritos, ${r.borrados} borrados)`
+    r.changes
+      ? `  preparado ${r.destination} (${r.escritos} ficheros escritos, ${r.removed} borrados)`
       : `  sin cambios ${r.destination}`,
   );
   if (r.active === true) {
@@ -1117,7 +1117,7 @@ function persistEnv(apiKey) {
     return false;
   }
   const line = `export REFUSELESS_API_KEY='${apiKey.replace(/'/g, `'\\''`)}'  # t3-orchestrator-optimizer`;
-  writeFile(destino, `${current}${current.endsWith("\n") || !current ? "" : "\n"}\n${line}\n`, {
+  writeFile(destination, `${current}${current.endsWith("\n") || !current ? "" : "\n"}\n${line}\n`, {
     withBackup: false,
   });
   return true;
@@ -1141,7 +1141,7 @@ async function saveKey(rawKey) {
     const v = await verifyApiKey({ apiKey: apiKey, baseUrl: BASE_URL });
     if (v.ok) {
       console.log(`  clave verificada: la API devuelve ${v.models} models`);
-    } else if (v.rechazada) {
+    } else if (v.rejected) {
       fail(`Refuseless rechazó la clave: ${v.error}`);
     } else {
       console.log(`  aviso: no se pudo verificar (${v.error}); se guarda igualmente`);
@@ -1286,7 +1286,7 @@ function powershell(script) {
     { encoding: "utf8", windowsHide: true },
   );
   const output = `${r.stdout ?? ""}${r.stderr ?? ""}`.trim();
-  return { ok: r.status === 0, salida: output, status: r.status };
+  return { ok: r.status === 0, output: output, status: r.status };
 }
 
 /** PowerShell single quotes (escaping ' as ''). */
@@ -1328,7 +1328,7 @@ function registerWithPowerShell() {
 
     const r = powershell(script);
     if (r.ok) return { ok: true, logonType };
-    lastError = r.salida.split("\n")[0] || "sin detalle";
+    lastError = r.output.split("\n")[0] || "sin detalle";
     if (logonType === "S4U") {
       console.log(`  aviso: S4U no disponible (${lastError}); se intenta LogonType Interactive`);
     }
@@ -1418,12 +1418,12 @@ function schedulerStatus() {
       "}",
     ].join("; ");
     const r = powershell(script);
-    if (r.ok && r.salida.startsWith("NO")) {
+    if (r.ok && r.output.startsWith("NO")) {
       console.log(`  refresco automático: no programado (tarea "${TASK_NAME}")`);
       return;
     }
-    if (r.ok && r.salida.startsWith("SI|")) {
-      const [, logonType, disallowOnBattery, stopOnBattery, status, lastResult, lastRun] = r.salida.split("|");
+    if (r.ok && r.output.startsWith("SI|")) {
+      const [, logonType, disallowOnBattery, stopOnBattery, status, lastResult, lastRun] = r.output.split("|");
       const battery =
         disallowOnBattery.toLowerCase() === "false" && stopOnBattery.toLowerCase() === "false"
           ? "corre con batería"
@@ -1517,7 +1517,7 @@ async function fallbackCapabilities(reason) {
         dryRun: DRY,
         log: (m) => console.log(`  ${m}`),
       });
-      if (cap.ok) console.log(`  capacidades: ${cap.file}${cap.omitido ? " (ya existía)" : ""}`);
+      if (cap.ok) console.log(`  capacidades: ${cap.file}${cap.skipped ? " (ya existía)" : ""}`);
       else console.log(`  aviso capacidades: ${cap.error}`);
     } catch (err) {
       console.log(`  aviso capacidades: ${err.message}`);
@@ -1557,8 +1557,8 @@ async function refreshModelList() {
     if (r.error) console.log(`  ${label}: ERROR ${r.error}`);
     else console.log(`  ${label}: ${r.count} modelos${r.removed?.length ? ` · retirados: ${r.removed.join(", ")}` : ""}`);
   }
-  for (const [dir, cap] of Object.entries(res.results?.capacidades ?? {})) {
-    if (cap.ok) console.log(`  capacidades: ${cap.file}${cap.cambiado === false ? " (sin cambios)" : ""}`);
+  for (const [dir, cap] of Object.entries(res.results?.capabilities ?? {})) {
+    if (cap.ok) console.log(`  capacidades: ${cap.file}${cap.changed === false ? " (sin cambios)" : ""}`);
     else console.log(`  aviso capacidades: ${cap.error}`);
   }
   return true;

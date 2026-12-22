@@ -180,25 +180,25 @@ console.log("\n=== Threads: projects and conversations ===");
 {
   const projects = threads.listProjects();
   check("lists the projects", projects.length === 2, JSON.stringify(projects));
-  check("counts the roots per project", projects.find((p) => p.id === "p1")?.conversaciones === 3, JSON.stringify(projects));
+  check("counts the roots per project", projects.find((p) => p.id === "p1")?.conversations === 3, JSON.stringify(projects));
 
-  const convs = threads.listConversations({ limite: 50 });
+  const convs = threads.listConversations({ limit: 50 });
   const ids = convs.map((c) => c.threadId);
   check("returns only roots", ids.includes("raiz") && !ids.includes("hijo") && !ids.includes("nieto"), JSON.stringify(ids));
   check("excludes archived and deleted", !ids.includes("archivada") && !ids.includes("borrada"), JSON.stringify(ids));
   check("includes the root with pending:run", ids.includes("raiz-pending"));
-  check("brings model and session", convs.find((c) => c.threadId === "raiz")?.model === "refuseless/raiz" && convs.find((c) => c.threadId === "raiz")?.sesId === "ses_raiz000", JSON.stringify(convs.find((c) => c.threadId === "raiz")));
-  check("counts the direct branches", convs.find((c) => c.threadId === "raiz")?.hijos === 1, JSON.stringify(convs.find((c) => c.threadId === "raiz")));
-  check("the project comes out by name", convs.find((c) => c.threadId === "raiz")?.proyecto === "Proyecto Uno");
+  check("brings model and session", convs.find((c) => c.threadId === "raiz")?.model === "refuseless/raiz" && convs.find((c) => c.threadId === "raiz")?.sessionId === "ses_raiz000", JSON.stringify(convs.find((c) => c.threadId === "raiz")));
+  check("counts the direct branches", convs.find((c) => c.threadId === "raiz")?.children === 1, JSON.stringify(convs.find((c) => c.threadId === "raiz")));
+  check("the project comes out by name", convs.find((c) => c.threadId === "raiz")?.project === "Proyecto Uno");
 
-  const filtered = threads.listConversations({ proyecto: "p2" });
+  const filtered = threads.listConversations({ project: "p2" });
   check("filters by project", filtered.length === 1 && filtered[0].threadId === "otro-proyecto", JSON.stringify(filtered.map((c) => c.threadId)));
 
-  const withArchived = threads.listConversations({ incluirArchivados: true, limite: 100 });
+  const withArchived = threads.listConversations({ includeArchived: true, limit: 100 });
   check("incluirArchivados brings the archived one", withArchived.some((c) => c.threadId === "archivada"));
   check("but never the deleted one", !withArchived.some((c) => c.threadId === "borrada"));
 
-  const limited = threads.listConversations({ limite: 2 });
+  const limited = threads.listConversations({ limit: 2 });
   check("respects the limit", limited.length === 2, String(limited.length));
 }
 
@@ -206,19 +206,19 @@ console.log("\n=== Threads: tree ===");
 {
   const tree = threads.treeOf("raiz");
   check("the root is the requested node", tree?.threadId === "raiz");
-  check("the child hangs off it", tree?.hijos?.[0]?.threadId === "hijo", JSON.stringify(tree));
-  check("the grandchild hangs off it (3 levels)", tree?.hijos?.[0]?.hijos?.[0]?.threadId === "nieto", JSON.stringify(tree?.hijos?.[0]));
-  check("the subagent's state takes precedence", tree?.hijos?.[0]?.status === "completed" && tree?.hijos?.[0]?.hijos?.[0]?.status === "running", JSON.stringify(tree?.hijos?.[0]?.status));
-  check("each node carries its session", tree?.hijos?.[0]?.sesId === "ses_hijo000", String(tree?.hijos?.[0]?.sesId));
+  check("the child hangs off it", tree?.children?.[0]?.threadId === "hijo", JSON.stringify(tree));
+  check("the grandchild hangs off it (3 levels)", tree?.children?.[0]?.children?.[0]?.threadId === "nieto", JSON.stringify(tree?.children?.[0]));
+  check("the subagent's state takes precedence", tree?.children?.[0]?.status === "completed" && tree?.children?.[0]?.children?.[0]?.status === "running", JSON.stringify(tree?.children?.[0]?.status));
+  check("each node carries its session", tree?.children?.[0]?.sessionId === "ses_hijo000", String(tree?.children?.[0]?.sessionId));
 
   check("a nonexistent thread returns null", threads.treeOf("no-existe") === null);
 
   const orphan = threads.treeOf("huerfano");
-  check("the orphan is a one-node tree", orphan?.threadId === "huerfano" && orphan.hijos.length === 0, JSON.stringify(orphan));
+  check("the orphan is a one-node tree", orphan?.threadId === "huerfano" && orphan.children.length === 0, JSON.stringify(orphan));
 
   const cycle = threads.treeOf("ciclo-a");
   check("the cycle does not hang forever", !!cycle && cycle.threadId === "ciclo-a", JSON.stringify(cycle));
-  check("the cycle does not repeat nodes", cycle.hijos.length === 1 && cycle.hijos[0].threadId === "ciclo-b" && cycle.hijos[0].hijos.length === 0, JSON.stringify(cycle));
+  check("the cycle does not repeat nodes", cycle.children.length === 1 && cycle.children[0].threadId === "ciclo-b" && cycle.children[0].children.length === 0, JSON.stringify(cycle));
 }
 
 console.log("\n=== Threads: ses_ <-> thread bridge ===");
@@ -233,10 +233,10 @@ console.log("\n=== Threads: ses_ <-> thread bridge ===");
 console.log("\n=== Threads: session detail ===");
 {
   const d = threads.sessionDetail("ses_hijo000", { mensajes: 10 });
-  check("finds the session in opencode.db", d?.encontradaEnOpenCode === true, JSON.stringify(d));
-  check("brings cost and tokens", d?.coste === 0.5 && d?.tokens?.input === 100 && d?.tokens?.total === 125, JSON.stringify(d?.tokens));
-  check("brings the duration", d?.duracionMs === 60000, String(d?.duracionMs));
-  check("brings the T3 thread's messages", d?.mensajes?.length === 2 && d.mensajes[0].texto === "hola" && d.mensajes[1].texto === "hecho", JSON.stringify(d?.mensajes));
+  check("finds the session in opencode.db", d?.foundInOpenCode === true, JSON.stringify(d));
+  check("brings cost and tokens", d?.cost === 0.5 && d?.tokens?.input === 100 && d?.tokens?.total === 125, JSON.stringify(d?.tokens));
+  check("brings the duration", d?.durationMs === 60000, String(d?.durationMs));
+  check("brings the T3 thread's messages", d?.mensajes?.length === 2 && d.mensajes[0].text === "hola" && d.mensajes[1].text === "hecho", JSON.stringify(d?.mensajes));
   check("an unknown session returns null", threads.sessionDetail("ses_nada") === null);
 }
 

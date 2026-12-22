@@ -141,7 +141,7 @@ function toCommonJs(source) {
     return `${type} ${bindingName}`;
   });
 
-  return { body, imports: [...imports.keys()], exportados: exported };
+  return { body, imports: [...imports.keys()], exported: exported };
 }
 
 /** Strips the shebang from a source file. */
@@ -204,7 +204,7 @@ function buildWithSea() {
       `// ${bindingName} (aislado: sus nombres internos no chocan con el resto del bundle)`,
       `const ${bindingName} = (function (${paramName}) {`,
       destructure + src.body,
-      `  return { ${src.exportados.join(", ")} };`,
+      `  return { ${src.exported.join(", ")} };`,
       `})(${usesCore ? "core" : ""});`,
       "",
     ].join("\n");
@@ -230,7 +230,7 @@ function buildWithSea() {
     "// ---------------------------------------------------------------- core",
     coreSrc.body,
     "",
-    `const core = { ${coreSrc.exportados.join(", ")} };`,
+    `const core = { ${coreSrc.exported.join(", ")} };`,
     "",
     isolatedModule("contexto", contextSrc, coreImportNames(contextSource)),
     isolatedModule("hilos", threadsSrc, coreImportNames(threadsSource)),

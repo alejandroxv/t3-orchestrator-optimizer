@@ -944,7 +944,7 @@ type LegacyUiState = { port?: unknown; puerto?: unknown; token?: unknown };
 
 /** Port saved in delegations-ui.json (the old `puerto` key is still valid). */
 function savedPort(ui: LegacyUiState | null | undefined): number | null {
-  const valor = typeof ui?.port === "number" ? ui.port : typeof ui?.puerto === "number" ? ui.puerto : null;
+  const valor = typeof ui?.port === "number" ? ui.port : typeof ui?.["puerto"] === "number" ? ui["puerto"] : null;
   return valor !== null && Number.isInteger(valor) && valor > 0 ? valor : null;
 }
 
@@ -965,19 +965,19 @@ type PlanTask = {
   fallback?: unknown;
   file?: unknown;
   prompt?: unknown;
-  creada?: unknown;
+  createdAt?: unknown;
   /** Child session that runs (or ran) the task: launched by the watcher in the parallel path. */
   childSession?: unknown;
   viaChild?: unknown;
 };
 
 type Plan = {
-  sesion?: unknown;
+  session?: unknown;
   /** Name of the plan folder (plans/<folder>/plan.json). */
-  carpeta?: unknown;
+  folder?: unknown;
   status?: unknown;
   summary?: unknown;
-  creado?: unknown;
+  createdAt?: unknown;
   tasks?: unknown;
   /** .md files left in the plan folder with no task referencing them (orphans). */
   orphans?: string[];
@@ -1002,7 +1002,7 @@ function sortPlans(planes: Plan[]): Plan[] {
     const ga = group(a);
     const gb = group(b);
     if (ga !== gb) return ga - gb;
-    return text(b.creado).localeCompare(text(a.creado));
+    return text(b.createdAt).localeCompare(text(a.createdAt));
   });
 }
 
@@ -1036,10 +1036,10 @@ type DraftTask = {
   fallback: string;
   status: string;
   file: string;
-  creada: string;
+  createdAt: string;
 };
 
-type PlanDraft = { nombre: string; tasks: DraftTask[] };
+type PlanDraft = { name: string; tasks: DraftTask[] };
 
 /** Valid task statuses (same as ESTADOS_TAREA in lib/plans.mjs). */
 const PANEL_TASK_STATUSES = new Set(["draft", "pending", "running", "done", "error", "cancelled"]);
@@ -1073,6 +1073,7 @@ const TASK_MD_FIELDS = [
   "id",
   "title",
   "titulo",
+  "session",
   "sesion",
   "destination",
   "destino",
@@ -1082,6 +1083,7 @@ const TASK_MD_FIELDS = [
   "estado",
   "order",
   "orden",
+  "createdAt",
   "creada",
   // Parallel path: set by the watcher when launching the task in a child session. They are not part of the
   // plan definition (editing the plan sends it back to draft and it will be relaunched), so they are
@@ -1215,7 +1217,7 @@ async function discoverConfigDir(environmentId: EnvironmentId): Promise<string |
 async function listPlans(
   environmentId: EnvironmentId,
   configDir: string,
-): Promise<{ ok: true; nombres: string[] } | { ok: false; error: string }> {
+): Promise<{ ok: true; names: string[] } | { ok: false; error: string }> {
   const result = await executeAtomQuery(
     appAtomRegistry,
     filesystemEnvironment.browse({ environmentId, input: { partialPath: `${configDir}/plans/` } }),
@@ -1226,7 +1228,7 @@ async function listPlans(
     .filter((e) => e.name !== "." && e.name !== "..")
     .map((e) => e.name)
     .slice(0, MAX_PLANS);
-  return { ok: true, nombres };
+  return { ok: true, names: nombres };
 }
 
 /** Names of the FILES in a subfolder of the config (e.g. "agent").
@@ -1386,24 +1388,24 @@ function checkUiAlive(puerto: number): Promise<boolean> {
  */
 type NativeT3State = {
   nativeSnapshot: Record<string, unknown> | null;
-  huella: Record<string, unknown> | null;
-  trabajo: Record<string, unknown> | null;
-  pedido: Record<string, unknown> | null;
+  fingerprint: Record<string, unknown> | null;
+  job: Record<string, unknown> | null;
+  requested: Record<string, unknown> | null;
   log: string;
   /** When it was read (ms): time comparisons do not call Date.now() while drawing. */
   wasRead: number;
 };
 
-const EMPTY_NATIVE_T3: NativeT3State = { nativeSnapshot: null, huella: null, trabajo: null, pedido: null, log: "", wasRead: 0 };
+const EMPTY_NATIVE_T3: NativeT3State = { nativeSnapshot: null, fingerprint: null, job: null, requested: null, log: "", wasRead: 0 };
 /** Same as lib/t3-native.mjs: expired request and «en_curso» job considered dead. */
 const REQUEST_EXPIRY_MS = 10 * 60 * 1000;
 const JOB_EXPIRY_MS = 30 * 60 * 1000;
 /** After this long without the web interface picking up the request, how to start it is explained. */
 const REQUEST_WAIT_MS = 8 * 1000;
 
-function parseJson(rawValue: string): { ok: true; valor: unknown } | { ok: false; error: string } {
+function parseJson(rawValue: string): { ok: true; value: unknown } | { ok: false; error: string } {
   try {
-    return { ok: true, valor: JSON.parse(rawValue.replace(/^\uFEFF/, "")) };
+    return { ok: true, value: JSON.parse(rawValue.replace(/^\uFEFF/, "")) };
   } catch (error) {
     return { ok: false, error: errorMessageOf(error) };
   }
@@ -1476,12 +1478,12 @@ function composePlanMd(task: Record<string, unknown>, body: string, extra: Recor
   const fields: Record<string, unknown> = {
     id: task.id,
     title: task.title,
-    sesion: task.sesion,
+    session: task.session,
     destination: task.destination || "auto",
     fallback: task.fallback || "",
     status: task.status || "draft",
     order: task.order,
-    creada: task.creada,
+    createdAt: task.createdAt,
     ...extra,
   };
   const lines = ["---"];
@@ -1501,12 +1503,12 @@ function composePlanMd(task: Record<string, unknown>, body: string, extra: Recor
 function destinationOptionsPanel(
   destinations: { local: LocalDestination[]; external: ExternalDestination[] } | null,
   current: string,
-): Array<{ valor: string; label: string }> {
-  const byValue = new Map<string, { valor: string; label: string }>();
+): Array<{ value: string; label: string }> {
+  const byValue = new Map<string, { value: string; label: string }>();
   const add = (valor: string, label: string) => {
     const previous = byValue.get(valor);
     if (!previous) {
-      byValue.set(valor, { valor, label });
+      byValue.set(valor, { value: valor, label });
       return;
     }
     // The catalog may bring the same destination repeated: the most informative label is kept.
@@ -1526,7 +1528,7 @@ function destinationOptionsPanel(
     add(`external:${provider}/${model}`, `${provider} — ${text(external.label) || model}`);
   }
   const list = [...byValue.values()];
-  if (current && !byValue.has(current)) list.unshift({ valor: current, label: current });
+  if (current && !byValue.has(current)) list.unshift({ value: current, label: current });
   return list;
 }
 
@@ -1534,8 +1536,8 @@ const RE_AGENT_DESTINATION = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
 const RE_MODEL_DESTINATION = /^[^/\s]+\/[^/\s]+$/;
 const RE_EXTERNAL_DESTINATION = /^[^/\s]+\/[^/\s]*$/;
 
-type CatalogAgent = { nombre: string; model: string; modo: string };
-type CatalogData = { models: string[]; agentes: CatalogAgent[] };
+type CatalogAgent = { name: string; model: string; modo: string };
+type CatalogData = { models: string[]; agents: CatalogAgent[] };
 
 type ModelCapability = {
   id?: unknown;
@@ -1557,7 +1559,7 @@ type CapabilitiesState = {
   models: ModelCapability[];
 };
 
-const EMPTY_CATALOG: CatalogData = { models: [], agentes: [] };
+const EMPTY_CATALOG: CatalogData = { models: [], agents: [] };
 const EMPTY_CAPABILITIES: CapabilitiesState = {
   exists: false,
   corrupto: false,
@@ -1613,8 +1615,8 @@ async function readCatalogPanel(
       rawValue = rawValue.replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
       parsed = parseJson(rawValue);
     }
-    if (parsed.ok && isObject(parsed.valor) && isObject(parsed.valor.provider)) {
-      for (const [prov, p] of Object.entries(parsed.valor.provider)) {
+    if (parsed.ok && isObject(parsed.value) && isObject(parsed.value.provider)) {
+      for (const [prov, p] of Object.entries(parsed.value.provider)) {
         const ids = isObject(p) && isObject(p.models) ? Object.keys(p.models) : [];
         for (const id of ids) models.push(`${prov}/${id}`);
       }
@@ -1635,14 +1637,14 @@ async function readCatalogPanel(
         .sort((a, b) => a.localeCompare(b));
       for (const fileName of nombres) {
         const nombre = fileName.replace(/\.md$/i, "");
-        if (agentes.some((a) => a.nombre === nombre)) continue; // agents/ wins over agent/
+        if (agentes.some((a) => a.name === nombre)) continue; // agents/ wins over agent/
         const md = await readFromConfig(environmentId, configDir, `${sub}/${fileName}`);
         const info = md.ok && md.exists ? readAgentFrontmatter(md.content) : { model: "", modo: "" };
-        agentes.push({ nombre, model: info.model, modo: info.modo });
+        agentes.push({ name: nombre, model: info.model, modo: info.modo });
       }
     }
   }
-  return { datos: { models, agentes }, error };
+  return { datos: { models, agents: agentes }, error };
 }
 
 /** Normalizes a Plan B like normalizePlanB in the core (null if invalid). */
@@ -1662,7 +1664,7 @@ function normalizePlanBPanel(valor: string): string | null {
 
 function agentByNamePanel(catalog: CatalogData, nombre: string): CatalogAgent | null {
   const n = nombre.toLowerCase();
-  return catalog.agentes.find((a) => a.nombre.toLowerCase() === n) ?? null;
+  return catalog.agents.find((a) => a.name.toLowerCase() === n) ?? null;
 }
 
 function abliteratedTwinPanel(model: string, models: string[]): string | null {
@@ -1703,15 +1705,15 @@ function planBOfPanel(
   destination: string,
   fallback: string,
   catalog: CatalogData,
-): { valor: string; origin: "explicito" | "auto" | "ninguno" } {
+): { value: string; origin: "explicito" | "auto" | "ninguno" } {
   const written = fallback.trim();
-  if (written) return { valor: normalizePlanBPanel(written) ?? written, origin: "explicito" };
+  if (written) return { value: normalizePlanBPanel(written) ?? written, origin: "explicito" };
   const model = modelOfDestinationPanel(type, destination, catalog);
   if (model) {
     const twin = abliteratedTwinPanel(model, catalog.models);
-    if (twin) return { valor: `model:${twin}`, origin: "auto" };
+    if (twin) return { value: `model:${twin}`, origin: "auto" };
   }
-  return { valor: "", origin: "ninguno" };
+  return { value: "", origin: "ninguno" };
 }
 
 /** New rule id (r-<6 hex>), like nuevoId in the core. */
@@ -1738,7 +1740,7 @@ type RuleEditor = {
   /** «Other» chosen in the conversation's model: the free field is shown. */
   manualModel?: boolean;
   /** Plan B set by the panel itself (when choosing another provider); "" if it is the user's. */
-  respaldoAuto?: string;
+  autoFallback?: string;
 };
 
 /** Value of «Other (type by hand)» in the rule editor's dropdowns. */
@@ -1872,28 +1874,28 @@ type Notice = { type: "ok" | "error"; text: string };
 
 /** Panel tabs (like the web interface: one active section, no endless column). */
 type TabId =
-  | "reglas"
-  | "ajustes"
-  | "catalogo"
-  | "destinos"
-  | "capacidades"
-  | "conversaciones"
+  | "rules"
+  | "settings"
+  | "catalog"
+  | "destinations"
+  | "capabilities"
+  | "conversations"
   | "plans"
   | "web"
   | "t3"
-  | "escritura";
+  | "writing";
 
-const TABS: Array<{ id: TabId; clave: string }> = [
-  { id: "reglas", clave: "tabRules" },
-  { id: "ajustes", clave: "tabSettings" },
-  { id: "catalogo", clave: "tabCatalog" },
-  { id: "destinos", clave: "tabDestinations" },
-  { id: "capacidades", clave: "tabCapabilities" },
-  { id: "conversaciones", clave: "tabConversations" },
-  { id: "plans", clave: "tabPlans" },
-  { id: "web", clave: "tabWeb" },
-  { id: "t3", clave: "tabT3" },
-  { id: "escritura", clave: "tabWriting" },
+const TABS: Array<{ id: TabId; key: string }> = [
+  { id: "rules", key: "tabRules" },
+  { id: "settings", key: "tabSettings" },
+  { id: "catalog", key: "tabCatalog" },
+  { id: "destinations", key: "tabDestinations" },
+  { id: "capabilities", key: "tabCapabilities" },
+  { id: "conversations", key: "tabConversations" },
+  { id: "plans", key: "tabPlans" },
+  { id: "web", key: "tabWeb" },
+  { id: "t3", key: "tabT3" },
+  { id: "writing", key: "tabWriting" },
 ];
 
 type State = {
@@ -1902,7 +1904,7 @@ type State = {
   configDir: string | null;
   ruleError: string | null;
   rulesDoc: RulesDoc | null;
-  ajustesError: string | null;
+  settingsError: string | null;
   rawSettings: Record<string, unknown> | null;
   destinationsError: string | null;
   destinations: { local: LocalDestination[]; external: ExternalDestination[]; updatedAt: string; exists: boolean } | null;
@@ -1910,7 +1912,7 @@ type State = {
   catalog: CatalogData;
   catalogError: string | null;
   /** capabilities.json (read-only + local refresh). */
-  capacidades: CapabilitiesState;
+  capabilities: CapabilitiesState;
   /** tools-catalog.json: read/parse error, or null if there is no usable catalog. */
   toolsError: string | null;
   /** Short names from the catalog (empty/null: manual mode of allowed). */
@@ -1918,7 +1920,7 @@ type State = {
   uiError: string | null;
   uiState: LegacyUiState | null;
   uiExists: boolean;
-  planes: Plan[];
+  plans: Plan[];
   /** session-context.json -> sessions (destination per conversation and plan in the index). */
   sessionContexts: Record<string, unknown>;
 };
@@ -1928,19 +1930,19 @@ const INITIAL_STATE: State = {
   configDir: null,
   ruleError: null,
   rulesDoc: null,
-  ajustesError: null,
+  settingsError: null,
   rawSettings: null,
   destinationsError: null,
   destinations: null,
   catalog: EMPTY_CATALOG,
   catalogError: null,
-  capacidades: EMPTY_CAPABILITIES,
+  capabilities: EMPTY_CAPABILITIES,
   toolsError: null,
   shortTools: null,
   uiError: null,
   uiState: null,
   uiExists: false,
-  planes: [],
+  plans: [],
   sessionContexts: {},
 };
 
@@ -1977,7 +1979,7 @@ function Note(props: { children: ReactNode }) {
 
 function ToggleSwitch(props: {
   label: ReactNode;
-  valor: boolean;
+  value: boolean;
   isDisabled?: boolean;
   help?: ReactNode;
   onSettingChange: (valor: boolean) => void;
@@ -1988,7 +1990,7 @@ function ToggleSwitch(props: {
         <span className="text-xs text-foreground">{props.label}</span>
         <Switch
           size="sm"
-          checked={props.valor}
+          checked={props.value}
           disabled={props.isDisabled}
           onCheckedChange={(checked: boolean) => props.onSettingChange(checked)}
         />
@@ -2000,18 +2002,18 @@ function ToggleSwitch(props: {
 
 /** Native T3 dropdown (same component as the rest of the app). */
 function Dropdown(props: {
-  valor: string;
-  options: Array<{ valor: string; label: string }>;
+  value: string;
+  options: Array<{ value: string; label: string }>;
   onSettingChange: (valor: string) => void;
   isDisabled?: boolean;
   ariaLabel?: string;
   className?: string;
   size?: "xs" | "sm" | "compact" | "default" | "lg";
 }) {
-  const current = props.options.find((o) => o.valor === props.valor);
+  const current = props.options.find((o) => o.value === props.value);
   return (
     <Select
-      value={props.valor}
+      value={props.value}
       disabled={props.isDisabled}
       onValueChange={(value: unknown) => {
         if (typeof value === "string") props.onSettingChange(value);
@@ -2022,11 +2024,11 @@ function Dropdown(props: {
         className={props.className ?? "w-40"}
         aria-label={props.ariaLabel}
       >
-        <SelectValue>{current ? current.label : props.valor}</SelectValue>
+        <SelectValue>{current ? current.label : props.value}</SelectValue>
       </SelectTrigger>
       <SelectPopup align="end" alignItemWithTrigger={false}>
         {props.options.map((o) => (
-          <SelectItem key={o.valor} value={o.valor}>
+          <SelectItem key={o.value} value={o.value}>
             {o.label}
           </SelectItem>
         ))}
@@ -2062,7 +2064,7 @@ export function DelegationsPanel() {
 
   const [status, setStatus] = useState<State>(INITIAL_STATE);
   // Active tab (only that section is rendered).
-  const [tab, setTab] = useState<TabId>("reglas");
+  const [tab, setTab] = useState<TabId>("rules");
   // Settings draft pending save (null: no changes).
   const [settingsDraft, setSettingsDraft] = useState<Record<string, unknown> | null>(null);
   // Rows of the pairs editor (null: no changes, the file's resolved ones are drawn).
@@ -2152,8 +2154,8 @@ export function DelegationsPanel() {
     let sessionContexts: Record<string, unknown> = {};
     if (context.ok && context.exists) {
       const parsedCtx = parseJson(context.content);
-      if (parsedCtx.ok && isObject(parsedCtx.valor) && isObject(parsedCtx.valor.sessions)) {
-        sessionContexts = parsedCtx.valor.sessions as Record<string, unknown>;
+      if (parsedCtx.ok && isObject(parsedCtx.value) && isObject(parsedCtx.value.sessions)) {
+        sessionContexts = parsedCtx.value.sessions as Record<string, unknown>;
       }
     }
 
@@ -2163,16 +2165,16 @@ export function DelegationsPanel() {
       const list = await listPlans(environmentId, configDir);
       if (list.ok) {
         const readResults = await Promise.all(
-          list.nombres.map(async (nombre): Promise<Plan | null> => {
+          list.names.map(async (nombre): Promise<Plan | null> => {
             const fileName = await readFromConfig(environmentId, configDir, `plans/${nombre}/plan.json`);
             if (!fileName.ok || !fileName.exists) return null;
             const parsed = parseJson(fileName.content);
             if (!parsed.ok) return null;
-            const valor = parsed.valor as Plan;
+            const valor = parsed.value as Plan;
             if (!valor || typeof valor !== "object") return null;
             // The plan folder is kept separate: `sesion` keeps the full id (index key).
-            const plan: Plan = { ...valor, carpeta: nombre };
-            const planSessionId = text(valor.sesion) || `ses_${nombre}`;
+            const plan: Plan = { ...valor, folder: nombre };
+            const planSessionId = text(valor.session) || `ses_${nombre}`;
             const entry = isObject(sessionContexts[planSessionId])
               ? (sessionContexts[planSessionId] as Record<string, unknown>)
               : {};
@@ -2268,7 +2270,7 @@ export function DelegationsPanel() {
       const parsed = parseJson(rules.content);
       if (!parsed.ok) ruleError = parsed.error;
       else {
-        const valor = parsed.valor as RulesDoc;
+        const valor = parsed.value as RulesDoc;
         if (!valor || typeof valor !== "object" || !Array.isArray(valor.rules)) {
           ruleError = t("noRulesList");
         } else rulesDoc = valor;
@@ -2280,22 +2282,22 @@ export function DelegationsPanel() {
     let rawSettings: Record<string, unknown> | null = null;
     if (!settings.ok) ajustesError = settings.error;
     else {
-      const parsed = settings.exists ? parseJson(settings.content) : { ok: true as const, valor: {} };
+      const parsed = settings.exists ? parseJson(settings.content) : { ok: true as const, value: {} };
       if (!parsed.ok) ajustesError = parsed.error;
-      else if (parsed.valor && typeof parsed.valor === "object" && !Array.isArray(parsed.valor)) {
-        rawSettings = migrateLegacySettingsKeys(parsed.valor as Record<string, unknown>);
+      else if (parsed.value && typeof parsed.value === "object" && !Array.isArray(parsed.value)) {
+        rawSettings = migrateLegacySettingsKeys(parsed.value as Record<string, unknown>);
       } else ajustesError = t("notJsonObject");
     }
 
     // Destinations (read-only).
     let destinationsError: string | null = null;
-    let destinationsData: State["destinos"] = null;
+    let destinationsData: State["destinations"] = null;
     if (!destinations.ok) destinationsError = destinations.error;
     else if (destinations.exists) {
       const parsed = parseJson(destinations.content);
       if (!parsed.ok) destinationsError = parsed.error;
       else {
-        const valor = parsed.valor as { local?: unknown; external?: unknown; updatedAt?: unknown };
+        const valor = parsed.value as { local?: unknown; external?: unknown; updatedAt?: unknown };
         destinationsData = {
           local: Array.isArray(valor?.local) ? (valor.local as LocalDestination[]) : [],
           external: Array.isArray(valor?.external) ? (valor.external as ExternalDestination[]) : [],
@@ -2312,7 +2314,7 @@ export function DelegationsPanel() {
       const parsed = parseJson(capacidades.content);
       if (!parsed.ok) {
         capData = { ...EMPTY_CAPABILITIES, exists: true, corrupto: true, error: parsed.error };
-      } else if (!isObject(parsed.valor)) {
+      } else if (!isObject(parsed.value)) {
         capData = {
           ...EMPTY_CAPABILITIES,
           exists: true,
@@ -2320,7 +2322,7 @@ export function DelegationsPanel() {
           error: t("notJsonObject"),
         };
       } else {
-        const doc = parsed.valor;
+        const doc = parsed.value;
         const models = isObject(doc.models)
           ? (Object.values(doc.models) as ModelCapability[]).sort((a, b) =>
               text(a?.id ?? a?.model).localeCompare(text(b?.id ?? b?.model)),
@@ -2345,14 +2347,14 @@ export function DelegationsPanel() {
       const parsed = parseJson(tools.content);
       if (!parsed.ok) toolsError = parsed.error;
       else {
-        const valor = parsed.valor as { tools?: unknown };
+        const valor = parsed.value as { tools?: unknown };
         if (!isObject(valor) || !Array.isArray(valor.tools)) {
           toolsError = t("noToolsList");
         } else {
           const shortNames = new Set<string>();
           for (const entry of valor.tools) {
             if (!isObject(entry)) continue;
-            const short = text(entry.corto) || shortToolNamePanel(entry.nombre);
+            const short = text(entry.corto) || shortToolNamePanel(entry.name);
             if (short) shortNames.add(short);
           }
           shortTools = shortNames.size > 0 ? [...shortNames] : null;
@@ -2369,8 +2371,8 @@ export function DelegationsPanel() {
       uiExists = true;
       const parsed = parseJson(ui.content);
       if (!parsed.ok) uiError = parsed.error;
-      else if (parsed.valor && typeof parsed.valor === "object") {
-        uiState = parsed.valor as LegacyUiState;
+      else if (parsed.value && typeof parsed.value === "object") {
+        uiState = parsed.value as LegacyUiState;
       } else uiError = t("notJsonObject");
     }
 
@@ -2380,19 +2382,19 @@ export function DelegationsPanel() {
       configDir,
       ruleError,
       rulesDoc,
-      ajustesError,
+      settingsError: ajustesError,
       rawSettings,
       destinationsError,
       destinations: destinationsData,
       catalog: catalogRead.datos,
       catalogError: catalogRead.error,
-      capacidades: capData,
+      capabilities: capData,
       toolsError,
       shortTools,
       uiError,
       uiState,
       uiExists,
-      planes,
+      plans: planes,
       sessionContexts,
     }));
     setSettingsDraft(null);
@@ -2476,7 +2478,7 @@ export function DelegationsPanel() {
   const planOfThread = (h: (typeof localThreads)[number]): Plan | null => {
     const sess = sessionIdOfThread(h);
     return sess
-      ? status.planes.find((p) => text(p.sesion) === sess || text(p.carpeta) === sess) ?? null
+      ? status.plans.find((p) => text(p.session) === sess || text(p.folder) === sess) ?? null
       : null;
   };
   const closedThreads = visibleThreads.filter(
@@ -2507,7 +2509,7 @@ export function DelegationsPanel() {
     ? (status.sessionContexts[convSessionId] as Record<string, unknown>)
     : {};
   const convPlan = convSessionId
-    ? status.planes.find((p) => text(p.sesion) === convSessionId || text(p.carpeta) === convSessionId) ?? null
+    ? status.plans.find((p) => text(p.session) === convSessionId || text(p.folder) === convSessionId) ?? null
     : null;
   const convPlanStatus = convPlan ? text(convPlan.status) || "draft" : "";
 
@@ -2569,7 +2571,7 @@ export function DelegationsPanel() {
       type: type === "model" || type === "external" ? type : "agent",
       destination: text(rule.destination),
       context: isFullContext(rule.context) ? "full" : "brief",
-      fallback: text((rule as { fallback?: unknown }).fallback) || text((rule as { respaldo?: unknown }).respaldo),
+      fallback: text((rule as { fallback?: unknown }).fallback) || text((rule as { fallback?: unknown }).fallback),
       note: text((rule as { note?: unknown }).note),
       enabled: rule.enabled !== false,
     });
@@ -2667,7 +2669,7 @@ export function DelegationsPanel() {
         type,
         destination: text(r.destination),
         context: isFullContext(r.context) ? "full" : "brief",
-        fallback: text((r as { fallback?: unknown }).fallback) || text((r as { respaldo?: unknown }).respaldo),
+        fallback: text((r as { fallback?: unknown }).fallback) || text((r as { fallback?: unknown }).fallback),
         note: text((r as { note?: unknown }).note),
         enabled: r.enabled !== false,
       };
@@ -2675,8 +2677,8 @@ export function DelegationsPanel() {
       const clave = `${editor.model.toLowerCase()}|${type}`;
       if (seen.has(clave)) problems.push(`${text(r.id)}: ${t("duplicateRule")}`);
       seen.add(clave);
-      if (type === "agent" && status.catalog.agentes.length > 0 && !agentByNamePanel(status.catalog, editor.destination)) {
-        warnings.push(`${text(r.id)}: ${t("agentFileMissing").replace("{agente}", editor.destino)}`);
+      if (type === "agent" && status.catalog.agents.length > 0 && !agentByNamePanel(status.catalog, editor.destination)) {
+        warnings.push(`${text(r.id)}: ${t("agentFileMissing").replace("{agente}", editor.destination)}`);
       }
     }
     if (problems.length) {
@@ -2716,7 +2718,7 @@ export function DelegationsPanel() {
         setNotice({ type: "error", text: t("invalidFile") });
         return;
       }
-      const incoming = parsed.valor as unknown;
+      const incoming = parsed.value as unknown;
       const incomingRules = Array.isArray(incoming)
         ? incoming
         : isObject(incoming) && Array.isArray(incoming.rules)
@@ -2747,7 +2749,7 @@ export function DelegationsPanel() {
           type,
           destination: text(r.destination),
           context: isFullContext(r.context) ? "full" : "brief",
-          fallback: text(r.fallback) || text((r as { respaldo?: unknown }).respaldo),
+          fallback: text(r.fallback) || text((r as { fallback?: unknown }).fallback),
           note: text(r.note),
           enabled: r.enabled !== false,
         };
@@ -2788,7 +2790,7 @@ export function DelegationsPanel() {
       if (mounted.current) {
         setNotice({
           type: "ok",
-          text: `${added.length} ${t("imported")}${conflictos.length ? ` · ${conflicts.join(" · ")}` : ""}`,
+          text: `${added.length} ${t("imported")}${conflicts.length ? ` · ${conflicts.join(" · ")}` : ""}`,
         });
       }
     },
@@ -2819,18 +2821,18 @@ export function DelegationsPanel() {
       if (text(e.label)) output.label = text(e.label);
       return output;
     });
-    for (const ag of currentCatalog.datos.agentes) {
-      const clave = ag.nombre.toLowerCase();
+    for (const ag of currentCatalog.datos.agents) {
+      const clave = ag.name.toLowerCase();
       if (localKeys.has(clave)) continue;
       localKeys.add(clave);
-      local.push({ agent: ag.nombre, model: ag.model });
+      local.push({ agent: ag.name, model: ag.model });
     }
 
     const readT3 = async (nombre: string) => {
       const r = await readRelative(environmentId, `~/.t3/userdata/${nombre}`);
       if (!r.ok || !r.exists) return null;
       const parsed = parseJson(r.content);
-      return parsed.ok ? parsed.valor : null;
+      return parsed.ok ? parsed.value : null;
     };
     const [settings, manifest] = await Promise.all([
       readT3("settings.json"),
@@ -2915,8 +2917,8 @@ export function DelegationsPanel() {
       setNotice({ type: "error", text: t("capabilitiesRequireWriting") });
       return;
     }
-    if (status.capacidades.corrupto) {
-      setNotice({ type: "error", text: `${t("capabilitiesCorrupt")} ${status.capacidades.error ?? ""}` });
+    if (status.capabilities.corrupto) {
+      setNotice({ type: "error", text: `${t("capabilitiesCorrupt")} ${status.capabilities.error ?? ""}` });
       return;
     }
     setBusy(true);
@@ -2924,7 +2926,7 @@ export function DelegationsPanel() {
     let manifest: unknown = null;
     if (manifestResult.ok && manifestResult.exists) {
       const parsed = parseJson(manifestResult.content);
-      if (parsed.ok) manifest = parsed.valor;
+      if (parsed.ok) manifest = parsed.value;
     }
     const providers = isObject(manifest) && isObject(manifest.manifest) && isObject(manifest.manifest.providers)
       ? manifest.manifest.providers
@@ -2935,7 +2937,7 @@ export function DelegationsPanel() {
     let doc: Record<string, unknown> = { version: 1, updatedAt: null, sources: {}, models: {} };
     if (prevDocRead.ok && prevDocRead.exists) {
       const parsed = parseJson(prevDocRead.content);
-      if (parsed.ok && isObject(parsed.valor)) doc = parsed.valor;
+      if (parsed.ok && isObject(parsed.value)) doc = parsed.value;
     }
     const models = isObject(doc.models) ? { ...(doc.models as Record<string, unknown>) } : {};
     const byId = new Map<string, Record<string, unknown>>();
@@ -2970,9 +2972,9 @@ export function DelegationsPanel() {
         const entry: Record<string, unknown> = {
           ...(current ?? {}),
           id: clave,
-          proveedor: pid,
+          provider: pid,
           model: slug,
-          nombre: text(m.name) || slug,
+          name: text(m.name) || slug,
           source: "manifiesto",
           inferred: false,
         };
@@ -3011,7 +3013,7 @@ export function DelegationsPanel() {
     if (!succeeded) return;
     await load();
     if (mounted.current) setNotice({ type: "ok", text: t("capabilitiesRefreshed") });
-  }, [environmentId, status.configDir, status.capacidades, writeWithBackup, load, t]);
+  }, [environmentId, status.configDir, status.capabilities, writeWithBackup, load, t]);
 
   // ------------------------------------------------- conversations: session destination
 
@@ -3026,7 +3028,7 @@ export function DelegationsPanel() {
     let doc: Record<string, unknown> = { version: 1, sessions: {} };
     if (reading.ok && reading.exists) {
       const parsed = parseJson(reading.content);
-      if (parsed.ok && isObject(parsed.valor)) doc = parsed.valor;
+      if (parsed.ok && isObject(parsed.value)) doc = parsed.value;
     }
     const sessions = isObject(doc.sessions) ? { ...(doc.sessions as Record<string, unknown>) } : {};
     const previous = isObject(sessions[convSessionId]) ? (sessions[convSessionId] as Record<string, unknown>) : {};
@@ -3057,7 +3059,7 @@ export function DelegationsPanel() {
    */
   const saveSettings = useCallback(
     async (extra?: Record<string, unknown>): Promise<boolean> => {
-      if (status.ajustesError !== null || status.rawSettings === null) {
+      if (status.settingsError !== null || status.rawSettings === null) {
         setNotice({ type: "error", text: t("settingsUnreadable") });
         return false;
       }
@@ -3077,7 +3079,7 @@ export function DelegationsPanel() {
           const reading = await readFromConfig(environmentId, status.configDir, "abliterated-optimizer.json");
           if (reading.ok && reading.exists) {
             const parsed = parseJson(reading.content);
-            if (parsed.ok && isObject(parsed.valor)) base = parsed.valor;
+            if (parsed.ok && isObject(parsed.value)) base = parsed.value;
           }
         }
         const merged: Record<string, unknown> = { ...base, ...(settingsDraft ?? {}), ...(extra ?? {}) };
@@ -3116,7 +3118,7 @@ export function DelegationsPanel() {
     },
     [
       environmentId,
-      status.ajustesError,
+      status.settingsError,
       status.rawSettings,
       status.configDir,
       settingsDraft,
@@ -3140,7 +3142,7 @@ export function DelegationsPanel() {
       uiExists = true;
       const parsed = parseJson(ui.content);
       if (!parsed.ok) uiError = parsed.error;
-      else if (isObject(parsed.valor)) uiState = parsed.valor as LegacyUiState;
+      else if (isObject(parsed.value)) uiState = parsed.value as LegacyUiState;
       else uiError = t("notJsonObject");
     }
     setStatus((prior) => ({ ...prior, uiError, uiState, uiExists }));
@@ -3225,7 +3227,7 @@ export function DelegationsPanel() {
       const reading = await readFromConfig(environmentId, dir, nombre);
       if (!reading.ok || !reading.exists) return null;
       const parsed = parseJson(reading.content);
-      return parsed.ok && isObject(parsed.valor) ? (parsed.valor as Record<string, unknown>) : null;
+      return parsed.ok && isObject(parsed.value) ? (parsed.value as Record<string, unknown>) : null;
     };
     const [nativeSnapshot, huella, trabajo, pedido, log] = await Promise.all([
       readObject("t3-native-state.json"),
@@ -3244,7 +3246,7 @@ export function DelegationsPanel() {
             .slice(-30)
             .join("\n")
         : "";
-    setNativePanel({ nativeSnapshot, huella, trabajo, pedido, log: logText, wasRead: Date.now() });
+    setNativePanel({ nativeSnapshot, fingerprint: huella, job: trabajo, requested: pedido, log: logText, wasRead: Date.now() });
   }, [environmentId, status.configDir]);
 
   /** Leaves the rebuild request (already confirmed here) for the web interface to pick up. */
@@ -3252,10 +3254,10 @@ export function DelegationsPanel() {
     setConfirmingRebuild(false);
     const pedido = {
       status: "pending",
-      confirmado: true,
-      pedido: new Date().toISOString(),
+      confirmed: true,
+      requested: new Date().toISOString(),
       origin: "panel-t3",
-      versionT3: serverAppVersion || null,
+      t3Version: serverAppVersion || null,
     };
     const succeeded = await writeFile("t3-native-request.json", `${JSON.stringify(pedido, null, 2)}\n`);
     if (!succeeded) return;
@@ -3264,33 +3266,33 @@ export function DelegationsPanel() {
   }, [writeFile, loadNative, serverAppVersion, t]);
 
   // ---- derived values of the «Panel de T3» tab
-  const nativeJob = nativePanel.trabajo;
+  const nativeJob = nativePanel.job;
   const jobStatus = text(nativeJob?.status);
-  const jobStart = Date.parse(text(nativeJob?.inicio));
+  const jobStart = Date.parse(text(nativeJob?.start));
   const jobRunning =
     jobStatus === "running" &&
     !(Number.isFinite(jobStart) && nativePanel.wasRead - jobStart > JOB_EXPIRY_MS);
-  const nativeRequest = nativePanel.pedido;
+  const nativeRequest = nativePanel.requested;
   const requestStatus = text(nativeRequest?.status);
-  const requestMs = Date.parse(text(nativeRequest?.pedido));
+  const requestMs = Date.parse(text(nativeRequest?.requested));
   const requestPending =
     requestStatus === "pending" && Number.isFinite(requestMs) && nativePanel.wasRead - requestMs < REQUEST_EXPIRY_MS;
   // The request failed or expired AFTER the last job: it is the latest thing that happened.
-  const requestHandled = Date.parse(text(nativeRequest?.atendido));
+  const requestHandled = Date.parse(text(nativeRequest?.handled));
   const requestFailed =
     (requestStatus === "rechazado" || requestStatus === "caducado" || requestStatus === "error") &&
     Number.isFinite(requestHandled) &&
     (!Number.isFinite(jobStart) || requestHandled >= jobStart) &&
     nativePanel.wasRead - requestHandled < REQUEST_EXPIRY_MS;
   const compiledPanelVersion =
-    text(nativePanel.huella?.versionT3) || text(nativePanel.nativeSnapshot?.versionCompilada) || (APP_VERSION !== "0.0.0" ? APP_VERSION : "");
-  const runningT3Version = serverAppVersion || text(nativePanel.nativeSnapshot?.versionT3);
+    text(nativePanel.fingerprint?.t3Version) || text(nativePanel.nativeSnapshot?.builtVersion) || (APP_VERSION !== "0.0.0" ? APP_VERSION : "");
+  const runningT3Version = serverAppVersion || text(nativePanel.nativeSnapshot?.t3Version);
   const nativeOutdated =
     runningT3Version !== "" && compiledPanelVersion !== "" && runningT3Version !== compiledPanelVersion;
   const nativeImprovements = !nativeOutdated && nativePanel.nativeSnapshot?.mejoras === true;
   const nativeNoFingerprint =
-    !nativeOutdated && !nativeImprovements && nativePanel.wasRead > 0 && nativePanel.huella === null && nativePanel.nativeSnapshot?.sinHuella === true;
-  const nativeNoPackage = nativePanel.nativeSnapshot?.puedeReconstruir === false;
+    !nativeOutdated && !nativeImprovements && nativePanel.wasRead > 0 && nativePanel.fingerprint === null && nativePanel.nativeSnapshot?.noFingerprint === true;
+  const nativeNoPackage = nativePanel.nativeSnapshot?.canRebuild === false;
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- reads the native panel state files when the T3 tab opens, and polls them while a rebuild is requested or running
   useEffect(() => {
@@ -3342,11 +3344,11 @@ export function DelegationsPanel() {
         return;
       }
       const parsed = parseJson(fileName.content);
-      if (!parsed.ok || !isObject(parsed.valor)) {
+      if (!parsed.ok || !isObject(parsed.value)) {
         setNotice({ type: "error", text: t("planUnreadable") });
         return;
       }
-      const plan = parsed.valor as Record<string, unknown>;
+      const plan = parsed.value as Record<string, unknown>;
       const configDir = status.configDir;
       const manifestTasks = Array.isArray(plan.tasks)
         ? (plan.tasks as Array<Record<string, unknown>>)
@@ -3367,7 +3369,7 @@ export function DelegationsPanel() {
           if (wasRead.fields.fallback !== undefined) mergedTask.fallback = wasRead.fields.fallback;
           if (mdStatus && PANEL_TASK_STATUSES.has(mdStatus)) mergedTask.status = mdStatus;
           if (wasRead.fields.order) mergedTask.order = Number(wasRead.fields.order) || task.order;
-          if (wasRead.fields.enCursoDesde !== undefined) mergedTask.enCursoDesde = wasRead.fields.enCursoDesde || null;
+          if (wasRead.fields.runningSince !== undefined) mergedTask.runningSince = wasRead.fields.runningSince || null;
           if (wasRead.fields.retries !== undefined) {
             mergedTask.retries = Math.max(0, Math.floor(Number(wasRead.fields.retries) || 0));
           }
@@ -3394,7 +3396,7 @@ export function DelegationsPanel() {
         // to error as soon as it was abandoned once).
         if (action === "reabrir" && (taskStatus === "pending" || taskStatus === "running" || taskStatus === "error")) {
           const rest: Record<string, unknown> = { ...task, status: "draft" };
-          delete rest.enCursoDesde;
+          delete rest.runningSince;
           delete rest.retries;
           // The child session of the previous run no longer exists: the relaunch will decide.
           delete rest.childSession;
@@ -3406,7 +3408,7 @@ export function DelegationsPanel() {
       const newPlan: Record<string, unknown> = {
         ...plan,
         status: newStatus,
-        confirmadoEn: action === "confirmar" ? now : null,
+        confirmedAt: action === "confirmar" ? now : null,
         tasks: newTasks,
       };
       delete newPlan.planError;
@@ -3421,7 +3423,7 @@ export function DelegationsPanel() {
         if (!file || previousStatus === incomingStatus) continue;
         const reading = await readFromConfig(environmentId, status.configDir, file);
         if (!reading.ok || !reading.exists) continue;
-        const stripFrontmatter = action === "reabrir" ? ["enCursoDesde", "retries"] : [];
+        const stripFrontmatter = action === "reabrir" ? ["runningSince", "enCursoDesde", "retries"] : [];
         if (action === "reabrir") stripFrontmatter.push("childSession", "viaChild");
         succeeded = await writeFile(
           file,
@@ -3431,12 +3433,12 @@ export function DelegationsPanel() {
 
       // session-context.json index: it is what the plugin reads on every hook.
       if (succeeded) {
-        const fullSessionId = text(plan.sesion) || `ses_${nombre}`;
+        const fullSessionId = text(plan.session) || `ses_${nombre}`;
         const ctxReading = await readFromConfig(environmentId, status.configDir, "session-context.json");
         let doc: Record<string, unknown> = { version: 1, sessions: {} };
         if (ctxReading.ok && ctxReading.exists) {
           const parsedCtx = parseJson(ctxReading.content);
-          if (parsedCtx.ok && isObject(parsedCtx.valor)) doc = parsedCtx.valor as Record<string, unknown>;
+          if (parsedCtx.ok && isObject(parsedCtx.value)) doc = parsedCtx.value as Record<string, unknown>;
         }
         const sessions = isObject(doc.sessions) ? (doc.sessions as Record<string, unknown>) : {};
         const previous = isObject(sessions[fullSessionId]) ? (sessions[fullSessionId] as Record<string, unknown>) : {};
@@ -3445,7 +3447,7 @@ export function DelegationsPanel() {
         const indexPlan = newTasks.map((t) => ({
           id: t.id,
           title: t.title,
-          tarea: text(t.title) || text(t.prompt),
+          task: text(t.title) || text(t.prompt),
           file: t.file,
           order: t.order,
           status: t.status,
@@ -3456,10 +3458,10 @@ export function DelegationsPanel() {
           ...previous,
           plan: indexPlan,
           planStatus: newStatus,
-          planResumen: text(plan.summary) || undefined,
-          confirmadoEn: action === "confirmar" ? now : null,
+          planSummary: text(plan.summary) || undefined,
+          confirmedAt: action === "confirmar" ? now : null,
           planError: undefined,
-          ultimoPromptEn: action === "reabrir" ? undefined : previous.ultimoPromptEn,
+          lastPromptAt: action === "reabrir" ? undefined : previous.lastPromptAt,
           updatedAt: now,
         };
         doc.sessions = sessions;
@@ -3489,10 +3491,10 @@ export function DelegationsPanel() {
 
   /** Loads a plan into the edit draft (tasks with title, instructions and destination). */
   const openPlanDraft = useCallback((plan: Plan) => {
-    const nombre = text(plan.carpeta) || text(plan.sesion);
+    const nombre = text(plan.folder) || text(plan.session);
     const tasks = Array.isArray(plan.tasks) ? (plan.tasks as PlanTask[]) : [];
     setPlanDraft({
-      nombre,
+      name: nombre,
       tasks: tasks.map((task) => ({
         id: text(task.id),
         title: text(task.title),
@@ -3501,13 +3503,13 @@ export function DelegationsPanel() {
         fallback: text(task.fallback),
         status: text(task.status) || "draft",
         file: text(task.file),
-        creada: text(task.creada),
+        createdAt: text(task.createdAt),
       })),
     });
   }, []);
 
   const editDraftTask = useCallback(
-    (index: number, field: "titulo" | "prompt" | "destino" | "respaldo", valor: string) => {
+    (index: number, field: "title" | "prompt" | "destination" | "fallback", valor: string) => {
       setPlanDraft((prior) =>
         prior
           ? { ...prior, tasks: prior.tasks.map((task, i) => (i === index ? { ...task, [field]: valor } : task)) }
@@ -3524,7 +3526,7 @@ export function DelegationsPanel() {
             ...prior,
             tasks: [
               ...prior.tasks,
-              { id: "", title: "", prompt: "", destination: "auto", fallback: "", status: "draft", file: "", creada: "" },
+              { id: "", title: "", prompt: "", destination: "auto", fallback: "", status: "draft", file: "", createdAt: "" },
             ],
           }
         : prior,
@@ -3550,7 +3552,7 @@ export function DelegationsPanel() {
   const saveEditedPlan = useCallback(async () => {
     const draft = planDraft;
     if (!draft || environmentId === null || status.configDir === null) return;
-    const nombre = draft.nombre;
+    const nombre = draft.name;
     const cleaned = draft.tasks
       .map((task) => ({ ...task, title: task.title.trim(), prompt: task.prompt.trim(), destination: task.destination.trim() || "auto" }))
       .filter((task) => task.title || task.prompt);
@@ -3568,12 +3570,12 @@ export function DelegationsPanel() {
       return;
     }
     const parsed = parseJson(fileName.content);
-    if (!parsed.ok || !isObject(parsed.valor)) {
+    if (!parsed.ok || !isObject(parsed.value)) {
       setNotice({ type: "error", text: t("planUnreadable") });
       return;
     }
-    const plan = parsed.valor as Record<string, unknown>;
-    const fullSessionId = text(plan.sesion) || `ses_${nombre}`;
+    const plan = parsed.value as Record<string, unknown>;
+    const fullSessionId = text(plan.session) || `ses_${nombre}`;
     const summary = typeof plan.summary === "string" ? plan.summary : "";
     const previousOnes = Array.isArray(plan.tasks) ? (plan.tasks as Array<Record<string, unknown>>) : [];
     const byId = new Map(previousOnes.map((x) => [text(x.id), x]));
@@ -3617,7 +3619,7 @@ export function DelegationsPanel() {
         (task.status && PANEL_TASK_STATUSES.has(task.status) ? task.status : "") ||
         (previousPlanStatus && PANEL_TASK_STATUSES.has(previousPlanStatus) ? previousPlanStatus : "") ||
         "draft";
-      const creada = previous ? text(previous.creada) || now : now;
+      const creada = previous ? text(previous.createdAt) || now : now;
       const incomingStatus = {
         id,
         title,
@@ -3627,8 +3629,8 @@ export function DelegationsPanel() {
         status: taskStatus,
         destination: task.destination || "auto",
         fallback: task.fallback,
-        creada,
-        sesion: fullSessionId,
+        createdAt: creada,
+        session: fullSessionId,
       };
       // .md: preserves the frontmatter's unknown keys that were already there.
       const mdReading = await readFromConfig(environmentId, status.configDir, file);
@@ -3647,10 +3649,10 @@ export function DelegationsPanel() {
     const newPlan = {
       ...plan,
       version: typeof plan.version === "number" ? plan.version : 1,
-      sesion: fullSessionId,
+      session: fullSessionId,
       summary,
       status: "draft",
-      confirmadoEn: null,
+      confirmedAt: null,
       tasks: newTasks,
     };
     let succeeded = await writeWithBackup(`plans/${nombre}/plan.json`, `${JSON.stringify(newPlan, null, 2)}\n`);
@@ -3661,7 +3663,7 @@ export function DelegationsPanel() {
     let doc: Record<string, unknown> = { version: 1, sessions: {} };
     if (ctxReading.ok && ctxReading.exists) {
       const parsedCtx = parseJson(ctxReading.content);
-      if (parsedCtx.ok && isObject(parsedCtx.valor)) doc = parsedCtx.valor as Record<string, unknown>;
+      if (parsedCtx.ok && isObject(parsedCtx.value)) doc = parsedCtx.value as Record<string, unknown>;
     }
     const sessions = isObject(doc.sessions) ? (doc.sessions as Record<string, unknown>) : {};
     const previousSession = isObject(sessions[fullSessionId]) ? (sessions[fullSessionId] as Record<string, unknown>) : {};
@@ -3670,7 +3672,7 @@ export function DelegationsPanel() {
       plan: newTasks.map((t) => ({
         id: t.id,
         title: t.title,
-        tarea: text(t.title) || text(t.prompt),
+        task: text(t.title) || text(t.prompt),
         file: t.file,
         order: t.order,
         status: t.status,
@@ -3678,10 +3680,10 @@ export function DelegationsPanel() {
         fallback: t.fallback,
       })),
       planStatus: "draft",
-      planResumen: summary || undefined,
-      confirmadoEn: undefined,
+      planSummary: summary || undefined,
+      confirmedAt: undefined,
       planError: undefined,
-      ultimoPromptEn: undefined,
+      lastPromptAt: undefined,
       updatedAt: now,
     };
     doc.sessions = sessions;
@@ -3732,11 +3734,11 @@ export function DelegationsPanel() {
       let doc: Record<string, unknown> = { version: 1, sessions: {} };
       if (reading.ok && reading.exists) {
         const parsed = parseJson(reading.content);
-        if (parsed.ok && isObject(parsed.valor)) doc = parsed.valor as Record<string, unknown>;
+        if (parsed.ok && isObject(parsed.value)) doc = parsed.value as Record<string, unknown>;
       }
       const sessions = isObject(doc.sessions) ? (doc.sessions as Record<string, unknown>) : {};
       const previous = isObject(sessions[sessionId]) ? (sessions[sessionId] as Record<string, unknown>) : {};
-      sessions[sessionId] = { ...previous, planDestino: valor, updatedAt: new Date().toISOString() };
+      sessions[sessionId] = { ...previous, planDestination: valor, updatedAt: new Date().toISOString() };
       doc.sessions = sessions;
       const succeeded = await writeWithBackup("session-context.json", `${JSON.stringify(doc, null, 2)}\n`);
       if (!succeeded || !mounted.current) return;
@@ -3900,81 +3902,81 @@ export function DelegationsPanel() {
   const defaultReserve = text(effectiveSettings.defaultSubagent) || "executor";
   const defaultPairs = resolvedPairs(effectiveSettings);
   const fallbackOptions = [
-    { valor: "auto", label: t("fallbackAuto") },
-    { valor: "preguntar", label: t("fallbackAsk") },
-    { valor: "off", label: t("fallbackOff") },
+    { value: "auto", label: t("fallbackAuto") },
+    { value: "preguntar", label: t("fallbackAsk") },
+    { value: "off", label: t("fallbackOff") },
   ];
   const ruleTypeOptions = [
-    { valor: "agent", label: t("useProfile") },
-    { valor: "model", label: t("changeModelOnly") },
-    { valor: "external", label: t("goToProvider") },
+    { value: "agent", label: t("useProfile") },
+    { value: "model", label: t("changeModelOnly") },
+    { value: "external", label: t("goToProvider") },
   ];
   const contextOptions = [
-    { valor: "brief", label: t("brief") },
-    { valor: "full", label: t("full") },
+    { value: "brief", label: t("brief") },
+    { value: "full", label: t("full") },
   ];
 
   // Dropdowns with the catalog (models and agents read from opencode.json and agents/):
   // same suggestions as the web (datalists) but with T3's native Select. The current value
   // is always added so it is not lost if it is not in the catalog.
-  const agentOptions = (current: string): Array<{ valor: string; label: string }> => {
+  const agentOptions = (current: string): Array<{ value: string; label: string }> => {
     // With no agents read from agents/ (unreadable folder), the locals from destinations.json are offered.
     const source =
-      status.catalog.agentes.length > 0
-        ? status.catalog.agentes
+      status.catalog.agents.length > 0
+        ? status.catalog.agents
         : (status.destinations?.local ?? [])
             .filter((l) => text(l.agent))
-            .map((l) => ({ nombre: text(l.agent), model: text(l.model) }));
+            .map((l) => ({ name: text(l.agent), model: text(l.model) }));
     const list = source.map((a) => ({
-      valor: a.nombre,
-      label: a.model ? `${a.nombre} — ${a.model}` : a.nombre,
+      value: a.name,
+      label: a.model ? `${a.name} — ${a.model}` : a.name,
     }));
-    if (current && !list.some((o) => o.valor === current)) list.unshift({ valor: current, label: current });
+    if (current && !list.some((o) => o.value === current)) list.unshift({ value: current, label: current });
     return list;
   };
-  const modelOptions = (current: string): Array<{ valor: string; label: string }> => {
-    const list = status.catalog.models.map((m) => ({ valor: m, label: m }));
-    if (current && !list.some((o) => o.valor === current)) list.unshift({ valor: current, label: current });
+  const modelOptions = (current: string): Array<{ value: string; label: string }> => {
+    const list = status.catalog.models.map((m) => ({ value: m, label: m }));
+    if (current && !list.some((o) => o.value === current)) list.unshift({ value: current, label: current });
     return list;
   };
   /** Models without provider (ids) for the pairs: the plugin pairs by model id. */
-  const pairModelOptions = (current: string): Array<{ valor: string; label: string }> => {
+  const pairModelOptions = (current: string): Array<{ value: string; label: string }> => {
     const ids = [
       ...new Set(status.catalog.models.map((m) => (m.includes("/") ? m.slice(m.indexOf("/") + 1) : m))),
     ].sort();
-    const list = ids.map((id) => ({ valor: id, label: id }));
-    if (current && !list.some((o) => o.valor === current)) list.unshift({ valor: current, label: current });
+    const list = ids.map((id) => ({ value: id, label: id }));
+    if (current && !list.some((o) => o.value === current)) list.unshift({ value: current, label: current });
     return list;
   };
   /** «Delegate to»: a single dropdown with T3 providers, profiles and models ("type|destination"). */
-  const delegateToOptions = (): Array<{ valor: string; label: string }> => {
-    const list: Array<{ valor: string; label: string }> = [{ valor: "", label: t("chooseDelegateTo") }];
+  const delegateToOptions = (): Array<{ value: string; label: string }> => {
+    const list: Array<{ value: string; label: string }> = [{ value: "", label: t("chooseDelegateTo") }];
     const providers: string[] = [];
     for (const e of status.destinations?.external ?? []) {
       const prov = text(e.providerInstanceId);
       if (!prov) continue;
       if (!providers.includes(prov)) providers.push(prov);
       list.push({
-        valor: `external|${prov}/${text(e.model)}`,
+        value: `external|${prov}/${text(e.model)}`,
         label: `${providerName(prov)} · ${text(e.label) || text(e.model)}`,
       });
     }
     for (const prov of providers) {
-      list.push({ valor: `external|${prov}/`, label: `${providerName(prov)} · ${t("defaultModel")}` });
+      list.push({ value: `external|${prov}/`, label: `${providerName(prov)} · ${t("defaultModel")}` });
     }
-    for (const a of agentOptions("")) list.push({ valor: `agente|${a.valor}`, label: `${t("profileOption")}: ${a.label}` });
-    for (const m of status.catalog.models) list.push({ valor: `model|${m}`, label: `${t("modelOption")}: ${m}` });
-    list.push({ valor: OTHER_PANEL, label: t("otherTypeIt") });
+    for (const a of agentOptions("")) list.push({ value: `agente|${a.value}`, label: `${t("profileOption")}: ${a.label}` });
+    for (const m of status.catalog.models) list.push({ value: `model|${m}`, label: `${t("modelOption")}: ${m}` });
+    list.push({ value: OTHER_PANEL, label: t("otherTypeIt") });
     return list;
   };
   /** Conversation model: the abliterated ones (those that delegate) first, and «Other…». */
-  const conversationModelOptions = (): Array<{ valor: string; label: string }> => {
+  const conversationModelOptions = (): Array<{ value: string; label: string }> => {
     const models = status.catalog.models;
     const order = [...models.filter((m) => /abliterated/i.test(m)), ...models.filter((m) => !/abliterated/i.test(m))];
     return [
-      { valor: "", label: t("chooseConversationModel") },
-      ...order.map((m) => ({ valor: m, label: m })),
-      { valor: OTHER_PANEL, label: t("otherTypeIt") },
+      { value: "", label: t("chooseConversationModel") },
+      ...order.map((m) => ({ value: m, label: m })),
+      { value: OTHER_PANEL, label: t("otherTypeIt") },
     ];
   };
   /** Paired profile of a model (Settings), or the fallback subagent. "" without a model. */
@@ -3992,25 +3994,25 @@ export function DelegationsPanel() {
    */
   const withAutomatic = (r: RuleEditor): RuleEditor => {
     const current = r.fallback.trim();
-    const auto = r.respaldoAuto ?? "";
-    if (current && !(auto && current === auto)) return { ...r, respaldoAuto: "" };
+    const auto = r.autoFallback ?? "";
+    if (current && !(auto && current === auto)) return { ...r, autoFallback: "" };
     const pair = r.type === "external" ? pairOfModel(r.model) : "";
     const added = pair ? `agente:${pair}` : "";
-    return { ...r, fallback: added, respaldoAuto: added };
+    return { ...r, fallback: added, autoFallback: added };
   };
 
   /** A rule's Plan B: automatic (empty) or a catalog destination (agent/model/external). */
-  const planBOptions = (current: string): Array<{ valor: string; label: string }> => {
-    const list: Array<{ valor: string; label: string }> = [{ valor: "", label: t("planBAutomatic") }];
-    for (const a of agentOptions("")) list.push({ valor: `agente:${a.valor}`, label: `agente:${a.valor}` });
-    for (const m of status.catalog.models) list.push({ valor: `model:${m}`, label: `model:${m}` });
+  const planBOptions = (current: string): Array<{ value: string; label: string }> => {
+    const list: Array<{ value: string; label: string }> = [{ value: "", label: t("planBAutomatic") }];
+    for (const a of agentOptions("")) list.push({ value: `agente:${a.value}`, label: `agente:${a.value}` });
+    for (const m of status.catalog.models) list.push({ value: `model:${m}`, label: `model:${m}` });
     for (const e of status.destinations?.external ?? []) {
       const prov = text(e.providerInstanceId);
       if (prov) {
-        list.push({ valor: `external:${prov}/${text(e.model)}`, label: `external:${prov}/${text(e.model)}` });
+        list.push({ value: `external:${prov}/${text(e.model)}`, label: `external:${prov}/${text(e.model)}` });
       }
     }
-    if (current && !list.some((o) => o.valor === current)) list.unshift({ valor: current, label: current });
+    if (current && !list.some((o) => o.value === current)) list.unshift({ value: current, label: current });
     return list;
   };
 
@@ -4060,10 +4062,10 @@ export function DelegationsPanel() {
   }
 
   /** Content of each tab: only the active one is rendered (less scrolling than a single column). */
-  const closedPlans = status.planes.filter((p) => isPlanClosed(p));
+  const closedPlans = status.plans.filter((p) => isPlanClosed(p));
   const visiblePlans = showClosedPlans
-    ? status.planes
-    : status.planes.filter((p) => !isPlanClosed(p));
+    ? status.plans
+    : status.plans.filter((p) => !isPlanClosed(p));
   const sections: Record<TabId, ReactNode> = {
     rules: (
       <Section title={t("tabRules")} description={t("rulesDesc")}>
@@ -4112,13 +4114,13 @@ export function DelegationsPanel() {
               // Conversation model: dropdown; «Other…» opens the free field.
               const model = editingRule.model.trim();
               const options = conversationModelOptions();
-              const inList = options.some((o) => o.valor === model && o.valor !== "" && o.valor !== OTHER_PANEL);
+              const inList = options.some((o) => o.value === model && o.value !== "" && o.value !== OTHER_PANEL);
               const isFree = editingRule.manualModel === true || (model !== "" && !inList) || options.length <= 2;
               return (
                 <label className="flex flex-col gap-0.5">
                   <span className="text-[11px] text-muted-foreground">{t("conversationModel")}</span>
                   <Dropdown
-                    valor={isFree ? OTHER_PANEL : model}
+                    value={isFree ? OTHER_PANEL : model}
                     options={options}
                     isDisabled={busy}
                     ariaLabel={t("chooseModel")}
@@ -4156,7 +4158,7 @@ export function DelegationsPanel() {
               const options = delegateToOptions();
               const destination = editingRule.destination.trim();
               const clave = `${editingRule.type}|${destination}`;
-              const inList = options.some((o) => o.valor === clave);
+              const inList = options.some((o) => o.value === clave);
               const manual = editingRule.manual === true || (destination !== "" && !inList);
               const valor = manual ? OTHER_PANEL : destination ? clave : "";
               const shapeHelp =
@@ -4170,7 +4172,7 @@ export function DelegationsPanel() {
                   <label className="flex flex-col gap-0.5">
                     <span className="text-[11px] text-muted-foreground">{t("delegateTo")}</span>
                     <Dropdown
-                      valor={valor}
+                      value={valor}
                       options={options}
                       isDisabled={busy}
                       ariaLabel={t("delegateTo")}
@@ -4200,7 +4202,7 @@ export function DelegationsPanel() {
                       <label className="flex items-center gap-1.5">
                         <span className="text-[11px] text-muted-foreground">{t("type")}</span>
                         <Dropdown
-                          valor={editingRule.type}
+                          value={editingRule.type}
                           options={ruleTypeOptions}
                           isDisabled={busy}
                           ariaLabel={t("type")}
@@ -4250,7 +4252,7 @@ export function DelegationsPanel() {
               <label className="flex items-center gap-1.5">
                 <span className="text-[11px] text-muted-foreground">{t("context")}</span>
                 <Dropdown
-                  valor={editingRule.context}
+                  value={editingRule.context}
                   options={contextOptions}
                   isDisabled={busy}
                   ariaLabel={t("context")}
@@ -4281,7 +4283,7 @@ export function DelegationsPanel() {
               if (!sug || sug === editingRule.destination.trim()) return null;
               // With a destination already chosen from the list the suggestion is redundant.
               const sugInList = delegateToOptions().some(
-                (o) => o.valor === `${editingRule.type}|${editingRule.destination.trim()}`,
+                (o) => o.value === `${editingRule.type}|${editingRule.destination.trim()}`,
               );
               if (editingRule.destination.trim() && sugInList && !editingRule.manual) return null;
               return (
@@ -4303,21 +4305,21 @@ export function DelegationsPanel() {
             })()}
             {(() => {
               const planB = planBOfPanel(editingRule.type, editingRule.destination, "", status.catalog);
-              if (planB.origin !== "auto" || planB.valor === editingRule.fallback.trim()) return null;
+              if (planB.origin !== "auto" || planB.value === editingRule.fallback.trim()) return null;
               return (
                 <div className="flex flex-wrap items-center gap-1 text-[11px] text-muted-foreground">
                   <span>
-                    {t("suggestion")}: <code className="font-mono text-foreground">{planB.valor}</code> —{" "}
+                    {t("suggestion")}: <code className="font-mono text-foreground">{planB.value}</code> —{" "}
                     {t("abliteratedTwinOf")}.
                   </span>
                   <button
                     type="button"
                     className="text-primary underline"
                     onClick={() =>
-                      setEditingRule((prior) => (prior ? { ...prior, fallback: planB.valor } : prior))
+                      setEditingRule((prior) => (prior ? { ...prior, fallback: planB.value } : prior))
                     }
                   >
-                    {t("useSuggestion")} {planB.valor}
+                    {t("useSuggestion")} {planB.value}
                   </button>
                 </div>
               );
@@ -4337,7 +4339,7 @@ export function DelegationsPanel() {
                   aria-label={t("planB")}
                 />
                 <Dropdown
-                  valor={editingRule.fallback}
+                  value={editingRule.fallback}
                   options={planBOptions(editingRule.fallback)}
                   isDisabled={busy}
                   ariaLabel={t("planB")}
@@ -4363,7 +4365,7 @@ export function DelegationsPanel() {
             </label>
             <ToggleSwitch
               label={t("enabled")}
-              valor={editingRule.enabled}
+              value={editingRule.enabled}
               isDisabled={busy}
               onSettingChange={(valor) =>
                 setEditingRule((prior) => (prior ? { ...prior, enabled: valor } : prior))
@@ -4377,7 +4379,7 @@ export function DelegationsPanel() {
               , {t("workWillGoTo")}{" "}
               <span className="font-mono text-foreground">
                 {delegateToOptions().find(
-                  (o) => o.valor === `${editingRule.type}|${editingRule.destination.trim()}`,
+                  (o) => o.value === `${editingRule.type}|${editingRule.destination.trim()}`,
                 )?.label ||
                   editingRule.destination.trim() ||
                   t("pickDestinationHint")}
@@ -4387,7 +4389,7 @@ export function DelegationsPanel() {
               {(() => {
                 const pb = editingRule.fallback.trim()
                   ? normalizePlanBPanel(editingRule.fallback) ?? editingRule.fallback
-                  : planBOfPanel(editingRule.type, editingRule.destination, "", status.catalog).valor;
+                  : planBOfPanel(editingRule.type, editingRule.destination, "", status.catalog).value;
                 if (pb) {
                   return `${editingRule.type === "external" ? t("ifProviderUnavailable") : t("ifUnavailable")} ${pb}.`;
                 }
@@ -4446,7 +4448,7 @@ export function DelegationsPanel() {
                   ruleType,
                   text(rule.destination),
                   text((rule as { fallback?: unknown }).fallback) ||
-                    text((rule as { respaldo?: unknown }).respaldo),
+                    text((rule as { fallback?: unknown }).fallback),
                   status.catalog,
                 );
                 return (
@@ -4465,9 +4467,9 @@ export function DelegationsPanel() {
                           <span aria-hidden>→</span>
                           <span className="truncate font-mono">{text(rule.destination)}</span>
                           {text(rule.context) ? <Label>{text(rule.context)}</Label> : null}
-                          {planB.valor ? (
+                          {planB.value ? (
                             <span className="truncate font-mono" title={planB.origin === "auto" ? t("planBAuto") : t("planBRule")}>
-                              {planB.valor}
+                              {planB.value}
                               {planB.origin === "auto" ? <Label>auto</Label> : null}
                             </span>
                           ) : null}
@@ -4519,7 +4521,7 @@ export function DelegationsPanel() {
         <div className="mt-1 flex flex-col gap-1 rounded-md border border-border p-2">
           <div className="flex items-center justify-between gap-2">
             <span className="text-xs font-medium text-foreground">{t("defaultLabel")}</span>
-            <Button size="sm" variant="ghost" onClick={() => setTab("ajustes")}>
+            <Button size="sm" variant="ghost" onClick={() => setTab("settings")}>
               {t("changeInSettings")}
             </Button>
           </div>
@@ -4554,8 +4556,8 @@ export function DelegationsPanel() {
                       ) : (
                         <>
                           {t("itsPair")}
-                          {status.catalog.agentes.length > 0 && !agentExists
-                            ? ` ${t("agentFileMissingWarning").replace("{agente}", agente)}`
+                          {status.catalog.agents.length > 0 && !agentExists
+                            ? ` ${t("agentFileMissingWarning").replace("{agente}", agent)}`
                             : ""}
                         </>
                       )}
@@ -4583,61 +4585,61 @@ export function DelegationsPanel() {
 
     settings: (
       <Section title={t("tabSettings")} description={t("settingsDesc")}>
-        {status.ajustesError !== null ? (
-          <Note>{`abliterated-optimizer.json: ${status.ajustesError}`}</Note>
+        {status.settingsError !== null ? (
+          <Note>{`abliterated-optimizer.json: ${status.settingsError}`}</Note>
         ) : (
           <div className="flex flex-col gap-1">
             <p className="text-[11px] text-muted-foreground">{t("settingsIntro")}</p>
             <ToggleSwitch
               label={t("delegationEnabled")}
-              valor={effectiveSettings.enabled !== false}
+              value={effectiveSettings.enabled !== false}
               isDisabled={!canWrite || busy || savingSetting}
               help={t("enabledHelp")}
               onSettingChange={(valor) => changeSettingAndSave("enabled", valor)}
             />
             <ToggleSwitch
               label={t("askDestination")}
-              valor={isBoolean(effectiveSettings.askDestination)}
+              value={isBoolean(effectiveSettings.askDestination)}
               isDisabled={!canWrite || busy || savingSetting}
               help={t("askDestinationHelp")}
               onSettingChange={(valor) => changeSettingAndSave("askDestination", valor)}
             />
             <ToggleSwitch
               label={t("planBeforeExecuting")}
-              valor={isBoolean(effectiveSettings.alwaysPlan)}
+              value={isBoolean(effectiveSettings.alwaysPlan)}
               isDisabled={!canWrite || busy || savingSetting}
               help={t("planningHelp")}
               onSettingChange={(valor) => changeSettingAndSave("alwaysPlan", valor)}
             />
             <ToggleSwitch
               label={t("planParallel")}
-              valor={effectiveSettings.parallelPlan !== false}
+              value={effectiveSettings.parallelPlan !== false}
               isDisabled={!canWrite || busy || savingSetting}
               help={t("planParallelHelp")}
               onSettingChange={(valor) => changeSettingAndSave("parallelPlan", valor)}
             />
             <ToggleSwitch
               label={t("planT3Threads")}
-              valor={effectiveSettings.planT3Threads !== false}
+              value={effectiveSettings.planT3Threads !== false}
               isDisabled={!canWrite || busy || savingSetting}
               help={t("planT3ThreadsHelp")}
               onSettingChange={(valor) => changeSettingAndSave("planT3Threads", valor)}
             />
             <ToggleSwitch
               label={t("autoUi")}
-              valor={effectiveSettings.autoUi !== false}
+              value={effectiveSettings.autoUi !== false}
               isDisabled={!canWrite || busy || savingSetting}
               onSettingChange={(valor) => changeSettingAndSave("autoUi", valor)}
             />
             <ToggleSwitch
               label={t("openUi")}
-              valor={isBoolean(effectiveSettings.openUi)}
+              value={isBoolean(effectiveSettings.openUi)}
               isDisabled={!canWrite || busy || savingSetting}
               onSettingChange={(valor) => changeSettingAndSave("openUi", valor)}
             />
             <ToggleSwitch
               label={t("stopWithOpenCode")}
-              valor={effectiveSettings.stopWithT3 !== false}
+              value={effectiveSettings.stopWithT3 !== false}
               isDisabled={!canWrite || busy || savingSetting}
               onSettingChange={(valor) => changeSettingAndSave("stopWithT3", valor)}
             />
@@ -4645,7 +4647,7 @@ export function DelegationsPanel() {
               <label className="flex items-center justify-between gap-3">
                 <span className="text-xs text-foreground">{t("planBRejection")}</span>
                 <Dropdown
-                  valor={effectiveFallback}
+                  value={effectiveFallback}
                   options={fallbackOptions}
                   isDisabled={!canWrite || busy || savingSetting}
                   ariaLabel={t("planBRejection")}
@@ -4682,9 +4684,9 @@ export function DelegationsPanel() {
             <div className="flex flex-col py-1">
               <label className="flex items-center justify-between gap-3">
                 <span className="text-xs text-foreground">{t("fallbackSubagent")}</span>
-                {status.catalog.agentes.length > 0 ? (
+                {status.catalog.agents.length > 0 ? (
                   <Dropdown
-                    valor={defaultReserve}
+                    value={defaultReserve}
                     options={agentOptions(defaultReserve)}
                     isDisabled={!canWrite || busy || savingSetting}
                     ariaLabel={t("fallbackSubagent")}
@@ -4716,7 +4718,7 @@ export function DelegationsPanel() {
                 <div key={index} className="flex items-center gap-1">
                   {status.catalog.models.length > 0 ? (
                     <Dropdown
-                      valor={row.model}
+                      value={row.model}
                       options={pairModelOptions(row.model)}
                       isDisabled={!canWrite || busy || savingSetting}
                       ariaLabel={t("pairModel")}
@@ -4736,9 +4738,9 @@ export function DelegationsPanel() {
                   <span aria-hidden className="text-xs text-muted-foreground">
                     →
                   </span>
-                  {status.catalog.agentes.length > 0 ? (
+                  {status.catalog.agents.length > 0 ? (
                     <Dropdown
-                      valor={row.agent}
+                      value={row.agent}
                       options={agentOptions(row.agent)}
                       isDisabled={!canWrite || busy || savingSetting}
                       ariaLabel={t("pairAgent")}
@@ -4807,12 +4809,12 @@ export function DelegationsPanel() {
                   ))
                 )}
               </div>
-              {status.catalog.agentes.some((a) => !respectList.includes(a.nombre)) ? (
+              {status.catalog.agents.some((a) => !respectList.includes(a.name)) ? (
                 <Dropdown
-                  valor=""
+                  value=""
                   options={[
-                    { valor: "", label: t("chooseAgent") },
-                    ...agentOptions("").filter((o) => !respectList.includes(o.valor)),
+                    { value: "", label: t("chooseAgent") },
+                    ...agentOptions("").filter((o) => !respectList.includes(o.value)),
                   ]}
                   isDisabled={!canWrite || busy || savingSetting}
                   ariaLabel={t("chooseAgent")}
@@ -4972,15 +4974,15 @@ export function DelegationsPanel() {
           </div>
           <div className="flex flex-col gap-1">
             <span className="text-[11px] font-medium text-muted-foreground">
-              {t("agentes")} ({status.catalog.agentes.length})
+              {t("agentes")} ({status.catalog.agents.length})
             </span>
-            {status.catalog.agentes.length === 0 ? (
+            {status.catalog.agents.length === 0 ? (
               <Note>{t("noAgents")}</Note>
             ) : (
               <ul className="flex flex-col gap-0.5">
-                {status.catalog.agentes.map((a) => (
-                  <li key={a.nombre} className="flex items-center justify-between gap-2 text-[11px]">
-                    <span className="truncate text-foreground">{a.nombre}</span>
+                {status.catalog.agents.map((a) => (
+                  <li key={a.name} className="flex items-center justify-between gap-2 text-[11px]">
+                    <span className="truncate text-foreground">{a.name}</span>
                     <span className="truncate font-mono text-muted-foreground">{a.model || a.modo}</span>
                   </li>
                 ))}
@@ -5081,10 +5083,10 @@ export function DelegationsPanel() {
       </Section>
     ),
 
-    capacidades: (
+    capabilities: (
       <Section title={t("tabCapabilities")} description={t("capabilitiesDesc")}>
         <div className="flex flex-wrap items-center gap-1.5">
-          <Label>{status.capacidades.models.length}</Label>
+          <Label>{status.capabilities.models.length}</Label>
           <Button
             size="sm"
             variant="outline"
@@ -5095,25 +5097,25 @@ export function DelegationsPanel() {
             {t("refreshButton")}
           </Button>
         </div>
-        {status.capacidades.error ? (
+        {status.capabilities.error ? (
           <div className="rounded-md border border-destructive/40 bg-destructive/10 px-2 py-1 text-[11px] text-foreground">
-            {status.capacidades.corrupto
-              ? `${t("capabilitiesCorrupt")} ${status.capacidades.error}`
-              : `${t("capabilitiesErrorPrefix")} ${status.capacidades.error}`}
+            {status.capabilities.corrupto
+              ? `${t("capabilitiesCorrupt")} ${status.capabilities.error}`
+              : `${t("capabilitiesErrorPrefix")} ${status.capabilities.error}`}
           </div>
-        ) : !status.capacidades.exists ? (
+        ) : !status.capabilities.exists ? (
           <div className="rounded-md border border-border bg-muted/30 px-2 py-1 text-[11px] text-muted-foreground">
             {t("noCapabilities")}
           </div>
         ) : null}
-        {status.capacidades.updatedAt ? (
+        {status.capabilities.updatedAt ? (
           <span className="text-[11px] text-muted-foreground">
-            {t("updatedAt")}: {status.capacidades.updatedAt} · {t("capabilitiesUpdatedText")}
+            {t("updatedAt")}: {status.capabilities.updatedAt} · {t("capabilitiesUpdatedText")}
           </span>
         ) : null}
-        {status.capacidades.models.length > 0 ? (
+        {status.capabilities.models.length > 0 ? (
           <ul className="flex flex-col gap-1">
-            {status.capacidades.models.map((m, index) => {
+            {status.capabilities.models.map((m, index) => {
               const id = text(m.id) || text(m.model) || `#${index + 1}`;
               const yesNo = (v: unknown) =>
                 v === true ? t("si") : v === false ? t("no") : t("noData");
@@ -5147,17 +5149,17 @@ export function DelegationsPanel() {
       </Section>
     ),
 
-    conversaciones: (
+    conversations: (
       <Section title={t("tabConversations")} description={t("conversationsDesc")}>
         <div className="flex flex-wrap items-center gap-2">
           <label className="flex items-center gap-1.5">
             <span className="text-[11px] text-muted-foreground">{t("project")}</span>
             <Dropdown
-              valor={convProject}
+              value={convProject}
               options={[
-                { valor: "", label: t("allProjects") },
+                { value: "", label: t("allProjects") },
                 ...localProjects.map((p) => ({
-                  valor: String(p.id),
+                  value: String(p.id),
                   label: `${p.title} (${localThreads.filter((h) => String(h.projectId) === String(p.id)).length})`,
                 })),
               ]}
@@ -5178,7 +5180,7 @@ export function DelegationsPanel() {
         {closedThreads.length > 0 ? (
           <ToggleSwitch
             label={`${t("showClosedConversations")} (${closedThreads.length})`}
-            valor={convShowClosed}
+            value={convShowClosed}
             onSettingChange={setConvShowClosed}
           />
         ) : null}
@@ -5242,9 +5244,9 @@ export function DelegationsPanel() {
               <label className="flex items-center gap-1.5">
                 <span className="text-[11px] text-muted-foreground">{t("branch")}</span>
                 <Dropdown
-                  valor={convBranchId || convThreadId}
+                  value={convBranchId || convThreadId}
                   options={selectedBranches.map((h) => ({
-                    valor: String(h.id),
+                    value: String(h.id),
                     label: `${h.title || "(sin título)"}${
                       (h.lineage as { parentThreadId?: unknown } | null | undefined)?.parentThreadId
                         ? " └"
@@ -5266,7 +5268,7 @@ export function DelegationsPanel() {
                   <label className="flex items-center gap-1.5">
                     <span className="text-[11px] text-muted-foreground">{t("destination")}</span>
                     <Dropdown
-                      valor={convDestination || "auto"}
+                      value={convDestination || "auto"}
                       options={destinationOptionsPanel(status.destinations, convDestination || "auto")}
                       ariaLabel={t("sessionDestination")}
                       className="w-64"
@@ -5348,7 +5350,7 @@ export function DelegationsPanel() {
                           variant="outline"
                           disabled={!canWrite || busy || convPlanStatus === "cancelled"}
                           onClick={() =>
-                            void changePlanStatus(text(convPlan.carpeta) || text(convPlan.sesion), "cancelar")
+                            void changePlanStatus(text(convPlan.folder) || text(convPlan.session), "cancelar")
                           }
                         >
                           {t("cancelPlan")}
@@ -5359,7 +5361,7 @@ export function DelegationsPanel() {
                             variant="outline"
                             disabled={!canWrite || busy}
                             onClick={() =>
-                              void changePlanStatus(text(convPlan.carpeta) || text(convPlan.sesion), "reabrir")
+                              void changePlanStatus(text(convPlan.folder) || text(convPlan.session), "reabrir")
                             }
                           >
                             {t("reopenPlan")}
@@ -5375,7 +5377,7 @@ export function DelegationsPanel() {
                             convPlanStatus === "finished"
                           }
                           onClick={() =>
-                            void changePlanStatus(text(convPlan.carpeta) || text(convPlan.sesion), "confirmar")
+                            void changePlanStatus(text(convPlan.folder) || text(convPlan.session), "confirmar")
                           }
                         >
                           {t("confirmPlan")}
@@ -5396,18 +5398,18 @@ export function DelegationsPanel() {
       </Section>
     ),
 
-    planes: (
+    plans: (
       <Section title={t("tabPlans")} description={t("plansDesc")}>
         {status.configDir === null ? (
           <Note>{t("plansNeedConfig")}</Note>
-        ) : status.planes.length === 0 ? (
+        ) : status.plans.length === 0 ? (
           <Note>{t("noPlans")}</Note>
         ) : (
           <>
             {closedPlans.length > 0 ? (
               <ToggleSwitch
                 label={`${t("showClosedPlans")} (${closedPlans.length})`}
-                valor={showClosedPlans}
+                value={showClosedPlans}
                 onSettingChange={setShowClosedPlans}
               />
             ) : null}
@@ -5418,17 +5420,17 @@ export function DelegationsPanel() {
             {visiblePlans.map((plan, index) => {
               const tasks = Array.isArray(plan.tasks) ? (plan.tasks as PlanTask[]) : [];
               const planStatus = text(plan.status) || "draft";
-              const nombre = text(plan.carpeta) || text(plan.sesion);
+              const nombre = text(plan.folder) || text(plan.session);
               const inProgress = planStatus === "confirmed" || planStatus === "running" || planStatus === "finished";
               const running = planStatus === "running";
               const isOpen = openPlans[nombre] === true;
-              const editing = planDraft !== null && planDraft.nombre === nombre;
-              const planSessionId = text(plan.sesion) || `ses_${nombre}`;
+              const editing = planDraft !== null && planDraft.name === nombre;
+              const planSessionId = text(plan.session) || `ses_${nombre}`;
               const sessionCtx = isObject(status.sessionContexts[planSessionId])
                 ? (status.sessionContexts[planSessionId] as Record<string, unknown>)
                 : {};
               // Planner destination: only for this plan (not the conversation's).
-              const convDest = text(sessionCtx.planDestino) || "auto";
+              const convDest = text(sessionCtx.planDestination) || "auto";
               return (
                 <li
                   key={index}
@@ -5456,7 +5458,7 @@ export function DelegationsPanel() {
                       onChange={(event) => void saveSessionDestination(planSessionId, event.target.value)}
                     >
                       {destinationOptionsPanel(status.destinations, convDest).map((option, j) => (
-                        <option key={option.valor + ":" + j} value={option.valor}>
+                        <option key={option.value + ":" + j} value={option.value}>
                           {option.label}
                         </option>
                       ))}
@@ -5481,7 +5483,7 @@ export function DelegationsPanel() {
                               placeholder={t("taskTitlePlaceholder")}
                               aria-label={`${t("taskTitle")} ${i + 1}`}
                               disabled={busy}
-                              onChange={(event) => editDraftTask(i, "titulo", event.target.value)}
+                              onChange={(event) => editDraftTask(i, "title", event.target.value)}
                             />
                             <Button
                               size="icon-xs"
@@ -5510,10 +5512,10 @@ export function DelegationsPanel() {
                               value={task.destination || "auto"}
                               disabled={busy}
                               aria-label={`${t("taskDestination")} ${i + 1}`}
-                              onChange={(event) => editDraftTask(i, "destino", event.target.value)}
+                              onChange={(event) => editDraftTask(i, "destination", event.target.value)}
                             >
                               {destinationOptionsPanel(status.destinations, task.destination || "auto").map((option, j) => (
-                                <option key={option.valor + ":" + j} value={option.valor}>
+                                <option key={option.value + ":" + j} value={option.value}>
                                   {option.label}
                                 </option>
                               ))}
@@ -5526,13 +5528,13 @@ export function DelegationsPanel() {
                               value={task.fallback || ""}
                               disabled={busy}
                               aria-label={`${t("planB")} ${i + 1}`}
-                              onChange={(event) => editDraftTask(i, "respaldo", event.target.value)}
+                              onChange={(event) => editDraftTask(i, "fallback", event.target.value)}
                             >
                               <option value="">{t("planBAutomatic")}</option>
                               {destinationOptionsPanel(status.destinations, task.fallback || "")
-                                .filter((option) => option.valor !== "auto")
+                                .filter((option) => option.value !== "auto")
                                 .map((option, j) => (
-                                  <option key={option.valor + ":" + j} value={option.valor}>
+                                  <option key={option.value + ":" + j} value={option.value}>
                                     {option.label}
                                   </option>
                                 ))}
@@ -5831,11 +5833,11 @@ export function DelegationsPanel() {
               {compiledPanelVersion ? `v${compiledPanelVersion}` : "—"}
             </span>
           </div>
-          {text(nativePanel.huella?.compilado) ? (
+          {text(nativePanel.fingerprint?.builtAt) ? (
             <div className="flex items-center justify-between gap-2 text-xs">
               <span className="text-muted-foreground">{t("t3Built")}</span>
               <span className="text-foreground">
-                {new Date(text(nativePanel.huella?.compilado)).toLocaleString(language === "es" ? "es-ES" : "en-US")}
+                {new Date(text(nativePanel.fingerprint?.builtAt)).toLocaleString(language === "es" ? "es-ES" : "en-US")}
               </span>
             </div>
           ) : null}
@@ -5843,7 +5845,7 @@ export function DelegationsPanel() {
           {jobRunning ? (
             <div className="flex items-center gap-2 text-xs text-foreground" role="status">
               <Spinner />
-              <span>{t("t3Rebuilding").replace("{version}", text(nativeJob?.versionT3) || runningT3Version)}</span>
+              <span>{t("t3Rebuilding").replace("{version}", text(nativeJob?.t3Version) || runningT3Version)}</span>
             </div>
           ) : requestPending ? (
             <div className="flex items-center gap-2 text-xs text-foreground" role="status">
@@ -5862,11 +5864,11 @@ export function DelegationsPanel() {
               ) : null}
             </div>
           ) : jobStatus === "ok" &&
-            text(nativeJob?.versionT3) !== "" &&
-            text(nativeJob?.versionT3) === compiledPanelVersion &&
+            text(nativeJob?.t3Version) !== "" &&
+            text(nativeJob?.t3Version) === compiledPanelVersion &&
             !nativeOutdated ? (
             <p className="text-xs text-foreground" role="status">
-              {t("t3Ok").replace("{version}", text(nativeJob?.versionT3))}
+              {t("t3Ok").replace("{version}", text(nativeJob?.t3Version))}
             </p>
           ) : null}
 
@@ -5933,7 +5935,7 @@ export function DelegationsPanel() {
       </Section>
     ),
 
-    escritura: (
+    writing: (
       <Section title={t("tabWriting")} description={t("writingDesc")}>
         {status.configDir === null ? (
           <Note>{t("configFolderNotFound")}</Note>
@@ -6028,7 +6030,7 @@ export function DelegationsPanel() {
         {TABS.map((item, index) => {
           const active = tab === item.id;
           // The «Enable writing» tab draws attention while there is still something to register.
-          const attn = item.id === "escritura" && !canWrite;
+          const attn = item.id === "writing" && !canWrite;
           return (
             <button
               key={item.id}
@@ -6046,7 +6048,7 @@ export function DelegationsPanel() {
               onClick={() => setTab(item.id)}
               onKeyDown={(event) => onTabKeyDown(event, index)}
             >
-              {t(item.clave)}
+              {t(item.key)}
               {attn ? <span className="size-1.5 rounded-full bg-destructive" aria-hidden /> : null}
             </button>
           );
@@ -6070,15 +6072,15 @@ export function DelegationsPanel() {
         ))}
       </datalist>
       <datalist id="delegar-lista-agentes">
-        {status.catalog.agentes.map((a) => (
-          <option key={a.nombre} value={a.nombre} label={a.model || a.modo} />
+        {status.catalog.agents.map((a) => (
+          <option key={a.name} value={a.name} label={a.model || a.modo} />
         ))}
       </datalist>
       <datalist id="delegar-lista-destinos">
         {destinationOptionsPanel(status.destinations, "")
-          .filter((o) => o.valor !== "auto")
+          .filter((o) => o.value !== "auto")
           .map((o) => (
-            <option key={o.valor} value={o.valor} />
+            <option key={o.value} value={o.value} />
           ))}
       </datalist>
     </div>

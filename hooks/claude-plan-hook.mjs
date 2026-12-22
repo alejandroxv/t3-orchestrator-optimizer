@@ -43,14 +43,14 @@ function deny(reason) {
 }
 
 /** Decides on a call. Exportable for tests: returns null (allow) or the reason. */
-export async function decide({ entrada: input, hilo: thread, dir, infoHilo: threadInfo, planes: plansLib, settings }) {
+export async function decide({ entry: input, thread: thread, dir, infoHilo: threadInfo, plans: plansLib, settings }) {
   if (!thread) return null;
-  if ((settings?.alwaysPlan ?? settings?.planificarSiempre) !== true) return null;
+  if ((settings?.alwaysPlan ?? settings?.["planificarSiempre"]) !== true) return null;
   const tool = String(input?.tool_name ?? "");
   // The plan's own tools (delegaciones MCP) always pass.
   if (/delegaciones/i.test(tool)) return null;
   const info = threadInfo(thread);
-  if (info?.padre) return null; // subagent: it executes a plan task
+  if (info?.parent) return null; // subagent: it executes a plan task
   // In T3 PLAN MODE the agent runs read-only and its children cannot escalate
   // (`interaction_mode_escalation_denied`): even with a confirmed plan it cannot be
   // executed here. All blocks carry a warning so the model tells the user.
@@ -102,7 +102,7 @@ async function main() {
   } catch {
     return;
   }
-  const reason = await decide({ entrada: input, hilo: thread, dir, infoHilo: threads.getThreadInfo, planes: plansLib, settings });
+  const reason = await decide({ entry: input, thread: thread, dir, infoHilo: threads.getThreadInfo, plans: plansLib, settings });
   if (reason) deny(reason);
 }
 
