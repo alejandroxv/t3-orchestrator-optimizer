@@ -40,7 +40,7 @@ function newRoot(label) {
   fs.mkdirSync(path.join(root, "ui", "public"), { recursive: true });
   fs.mkdirSync(path.join(root, "ui-x"), { recursive: true });
   return {
-    raiz: root,
+    root: root,
     status: path.join(root, ".coordination"),
     claims: path.join(root, ".coordination", "claims"),
   };
@@ -50,7 +50,7 @@ function env(base, agent) {
   return {
     ...process.env,
     ABLITERATED_OPTIMIZER_AGENT: agent,
-    ABLITERATED_OPTIMIZER_COORDINATION_ROOT: base.raiz,
+    ABLITERATED_OPTIMIZER_COORDINATION_ROOT: base.root,
     ABLITERATED_OPTIMIZER_COORDINATION_DIR: base.status,
   };
 }
@@ -58,25 +58,25 @@ function env(base, agent) {
 /** Runs the CLI synchronously. */
 function run(base, agent, args, { cwd } = {}) {
   const r = spawnSync(process.execPath, [SCRIPT, ...args], {
-    cwd: cwd || base.raiz,
+    cwd: cwd || base.root,
     env: env(base, agent),
     encoding: "utf8",
   });
-  return { codigo: r.status, output: r.stdout || "", error: r.stderr || "" };
+  return { code: r.status, output: r.stdout || "", error: r.stderr || "" };
 }
 
 /** Runs the CLI in the background; returns a promise with { codigo, salida, error }. */
 function runAsync(base, agent, args, { cwd } = {}) {
   return new Promise((resolve) => {
     const child = spawn(process.execPath, [SCRIPT, ...args], {
-      cwd: cwd || base.raiz,
+      cwd: cwd || base.root,
       env: env(base, agent),
     });
     let output = "";
     let error = "";
     child.stdout.on("data", (d) => (output += d));
     child.stderr.on("data", (d) => (error += d));
-    child.on("close", (code) => resolve({ codigo: code, output: output, error }));
+    child.on("close", (code) => resolve({ code: code, output: output, error }));
   });
 }
 
@@ -99,7 +99,7 @@ console.log("\n=== P1) claim when free and status ===");
 {
   const base = newRoot("libre");
   const r = run(base, "agente-a", ["reclamar", "ui/public", "--ttl", "120", "--nota", "refactor"]);
-  ok("exit 0", r.codigo === 0, r.error || r.output);
+  ok("exit 0", r.code === 0, r.error || r.output);
   ok("prints id and path", /reclamada r-[a-z0-9]+ para agente-a: ui\/public/.test(r.output), r.output.trim());
 
   const list = statusJson(base);
@@ -118,7 +118,7 @@ console.log("\n=== P2) exact conflict ===");
   const base = newRoot("exacto");
   run(base, "agente-a", ["reclamar", "ui/public", "--nota", "trabajando aqui"]);
   const r = run(base, "agente-b", ["reclamar", "ui/public"]);
-  ok("exit 3", r.codigo === 3, `codigo=${r.codigo}`);
+  ok("exit 3", r.code === 3, `codigo=${r.code}`);
   ok("says who holds it", r.error.includes("agente-a"), r.error.trim());
   ok("says since when", /desde hace \d+s/.test(r.error), r.error.trim());
   ok("says the note", r.error.includes("trabajando aqui"), r.error.trim());
@@ -130,17 +130,17 @@ console.log("\n=== P3) prefix overlap ===");
   const base = newRoot("prefijo");
   run(base, "agente-a", ["reclamar", "ui/public"]);
   const r = run(base, "agente-b", ["reclamar", "ui/public/app.js"]);
-  ok("parent blocks the child (exit 3)", r.codigo === 3, `codigo=${r.codigo}`);
+  ok("parent blocks the child (exit 3)", r.code === 3, `codigo=${r.code}`);
 
   const base2 = newRoot("prefijo2");
   run(base2, "agente-a", ["reclamar", "ui/public/app.js"]);
   const r2 = run(base2, "agente-b", ["reclamar", "ui/public"]);
-  ok("child blocks the parent (exit 3)", r2.codigo === 3, `codigo=${r2.codigo}`);
+  ok("child blocks the parent (exit 3)", r2.code === 3, `codigo=${r2.code}`);
 
   const base3 = newRoot("prefijo3");
   run(base3, "agente-a", ["reclamar", "ui/public/app.js"]);
   const r3 = run(base3, "agente-b", ["reclamar", "ui/public/styles.css"]);
-  ok("siblings do not block each other (exit 0)", r3.codigo === 0, `codigo=${r3.codigo} ${r3.error}`);
+  ok("siblings do not block each other (exit 0)", r3.code === 0, `codigo=${r3.code} ${r3.error}`);
 }
 
 // ---------------------------------------------------------------- P4. no solape ui vs ui-x
@@ -149,7 +149,7 @@ console.log("\n=== P4) `ui` does not overlap with `ui-x` ===");
   const base = newRoot("nosolape");
   run(base, "agente-a", ["reclamar", "ui"]);
   const r = run(base, "agente-b", ["reclamar", "ui-x"]);
-  ok("exit 0", r.codigo === 0, `codigo=${r.codigo} ${r.error.trim()}`);
+  ok("exit 0", r.code === 0, `codigo=${r.code} ${r.error.trim()}`);
 }
 
 // ---------------------------------------------------------------- P5. relativo vs absoluto
@@ -157,15 +157,15 @@ console.log("\n=== P5) relative vs absolute paths of the same place ===");
 {
   const base = newRoot("absoluto");
   run(base, "agente-a", ["reclamar", "ui/public"]);
-  const absolute = path.join(base.raiz, "ui", "public");
+  const absolute = path.join(base.root, "ui", "public");
   const r = run(base, "agente-b", ["reclamar", absolute]);
-  ok("same path by another route -> exit 3", r.codigo === 3, `codigo=${r.codigo} ${r.error.trim()}`);
+  ok("same path by another route -> exit 3", r.code === 3, `codigo=${r.code} ${r.error.trim()}`);
 
   const base2 = newRoot("absoluto2");
-  fs.mkdirSync(path.join(base2.raiz, "sub"), { recursive: true });
+  fs.mkdirSync(path.join(base2.root, "sub"), { recursive: true });
   run(base2, "agente-a", ["reclamar", "ui/public"]);
-  const r2 = run(base2, "agente-b", ["reclamar", "../ui/public"], { cwd: path.join(base2.raiz, "sub") });
-  ok("from another cwd with ../ -> exit 3", r2.codigo === 3, `codigo=${r2.codigo} ${r2.error.trim()}`);
+  const r2 = run(base2, "agente-b", ["reclamar", "../ui/public"], { cwd: path.join(base2.root, "sub") });
+  ok("from another cwd with ../ -> exit 3", r2.code === 3, `codigo=${r2.code} ${r2.error.trim()}`);
 }
 
 // ---------------------------------------------------------------- P6. --espera
@@ -176,9 +176,9 @@ console.log("\n=== P6) --espera gets in when released ===");
   const waiting = runAsync(base, "agente-b", ["reclamar", "ui/public", "--espera", "10"]);
   await new Promise((r) => setTimeout(r, 800));
   const release = run(base, "agente-a", ["liberar", "ui/public"]);
-  ok("release exit 0", release.codigo === 0, release.error);
+  ok("release exit 0", release.code === 0, release.error);
   const r = await waiting;
-  ok("the one that was waiting gets in (exit 0)", r.codigo === 0, `codigo=${r.codigo} ${r.error.trim()}`);
+  ok("the one that was waiting gets in (exit 0)", r.code === 0, `codigo=${r.code} ${r.error.trim()}`);
   ok("agente-b is now the owner", /para agente-b/.test(r.output), r.output.trim());
 }
 
@@ -208,13 +208,13 @@ console.log("\n=== P8) release by paths and --todo ===");
   run(base, "agente-b", ["reclamar", "docs"]);
 
   const r1 = run(base, "agente-a", ["liberar", "ui/public"]);
-  ok("release one path (exit 0)", r1.codigo === 0, r1.error);
+  ok("release one path (exit 0)", r1.code === 0, r1.error);
   let list = statusJson(base);
   ok("2 remain (ui-x and docs)", list.length === 2, JSON.stringify(list.map((c) => c.routes)));
   ok("the other agent's claim remains", list.some((c) => c.agent === "agente-b"), JSON.stringify(list.map((c) => c.agent)));
 
   const r2 = run(base, "agente-a", ["liberar", "--todo"]);
-  ok("release --todo (exit 0)", r2.codigo === 0, r2.error);
+  ok("release --todo (exit 0)", r2.code === 0, r2.error);
   list = statusJson(base);
   ok("only agente-b's remains", list.length === 1 && list[0].agent === "agente-b", JSON.stringify(list));
 
@@ -243,10 +243,10 @@ console.log("\n=== P9) nonexistent PID but freshly created claim: still alive ==
     note: "shell efímero que ya murió",
   });
   const row = statusJson(base)[0];
-  ok("estado does NOT mark it zombie", row.zombi === false, JSON.stringify(row));
+  ok("estado does NOT mark it zombie", row.zombie === false, JSON.stringify(row));
   ok("reason libre (within the ttl/2 grace)", row.reason === "free", JSON.stringify(row));
   const r = run(base, "agente-b", ["reclamar", "ui/public"]);
-  ok("blocks the other agent (exit 3)", r.codigo === 3, `codigo=${r.codigo} ${r.error.trim()}`);
+  ok("blocks the other agent (exit 3)", r.code === 3, `codigo=${r.code} ${r.error.trim()}`);
   ok("says who holds it", r.error.includes("agente-muerto"), r.error.trim());
 }
 
@@ -267,10 +267,10 @@ console.log("\n=== P9b) nonexistent PID and age > ttl/2: zombie and claimable ==
     note: "proceso que ya no existe",
   });
   const row = statusJson(base)[0];
-  ok("estado marks it zombie", row.zombi === true, JSON.stringify(row));
+  ok("estado marks it zombie", row.zombie === true, JSON.stringify(row));
   ok("reason pid", row.reason === "pid", JSON.stringify(row));
   const r = run(base, "agente-b", ["reclamar", "ui/public"]);
-  ok("can be claimed (exit 0)", r.codigo === 0, `codigo=${r.codigo} ${r.error.trim()}`);
+  ok("can be claimed (exit 0)", r.code === 0, `codigo=${r.code} ${r.error.trim()}`);
   ok("warns about the zombie", /zombi/.test(r.error), r.error.trim());
   const list = statusJson(base);
   ok("the zombie disappeared", list.length === 1 && list[0].agent === "agente-b", JSON.stringify(list));
@@ -292,9 +292,9 @@ console.log("\n=== P10) zombie by TTL ===");
     host: os.hostname(),
     note: "",
   });
-  ok("estado marks it zombie", statusJson(base)[0].zombi === true);
+  ok("estado marks it zombie", statusJson(base)[0].zombie === true);
   const r = run(base, "agente-b", ["reclamar", "ui/public"]);
-  ok("can be claimed (exit 0)", r.codigo === 0, `codigo=${r.codigo} ${r.error.trim()}`);
+  ok("can be claimed (exit 0)", r.code === 0, `codigo=${r.code} ${r.error.trim()}`);
 
   const base2 = newRoot("limpiar");
   writeManualClaim(base2, {
@@ -309,7 +309,7 @@ console.log("\n=== P10) zombie by TTL ===");
     note: "",
   });
   const clean = run(base2, "agente-b", ["limpiar"]);
-  ok("clean exit 0", clean.codigo === 0, clean.error);
+  ok("clean exit 0", clean.code === 0, clean.error);
   ok("clean removes the expired one", statusJson(base2).length === 0, JSON.stringify(statusJson(base2)));
 }
 
@@ -319,7 +319,7 @@ console.log("\n=== P11) --force ===");
   const base = newRoot("forzar");
   run(base, "agente-a", ["reclamar", "ui/public", "--nota", "dueño original"]);
   const r = run(base, "agente-b", ["reclamar", "ui/public", "--forzar", "--nota", "lo necesito ya"]);
-  ok("exit 0", r.codigo === 0, `codigo=${r.codigo} ${r.error.trim()}`);
+  ok("exit 0", r.code === 0, `codigo=${r.code} ${r.error.trim()}`);
   const list = statusJson(base);
   ok("new owner agente-b", list.length === 1 && list[0].agent === "agente-b", JSON.stringify(list));
   ok("note records it", /forzado sobre agente-a/.test(list[0].note), list[0].note);
@@ -331,19 +331,19 @@ console.log("\n=== P12) ejecutar ===");
 {
   const base = newRoot("ejecutar-ok");
   const r = run(base, "agente-a", ["ejecutar", "ui/public", "--", process.execPath, "-e", "process.exit(0)"]);
-  ok("success propagates 0", r.codigo === 0, `codigo=${r.codigo} ${r.error.trim()}`);
+  ok("success propagates 0", r.code === 0, `codigo=${r.code} ${r.error.trim()}`);
   ok("releases after success", statusJson(base).length === 0, JSON.stringify(statusJson(base)));
   ok("leaves no mutex", !fs.existsSync(path.join(base.status, ".mutex")));
 
   const base2 = newRoot("ejecutar-fallo");
   const r2 = run(base2, "agente-a", ["ejecutar", "ui/public", "--", process.execPath, "-e", "process.exit(7)"]);
-  ok("failure propagates 7", r2.codigo === 7, `codigo=${r2.codigo} ${r2.error.trim()}`);
+  ok("failure propagates 7", r2.code === 7, `codigo=${r2.code} ${r2.error.trim()}`);
   ok("releases after failure", statusJson(base2).length === 0, JSON.stringify(statusJson(base2)));
 
   const base3 = newRoot("ejecutar-ocupado");
   run(base3, "agente-a", ["reclamar", "ui/public"]);
   const r3 = run(base3, "agente-b", ["ejecutar", "ui/public", "--", process.execPath, "-e", "process.exit(0)"]);
-  ok("does not claim -> exit 4", r3.codigo === 4, `codigo=${r3.codigo}`);
+  ok("does not claim -> exit 4", r3.code === 4, `codigo=${r3.code}`);
   ok("runs nothing", !r3.output.includes("liberada"), r3.output.trim());
 }
 
@@ -355,7 +355,7 @@ console.log("\n=== P13) real concurrency: two agents at once ===");
     runAsync(base, "agente-a", ["reclamar", "ui/public"]),
     runAsync(base, "agente-b", ["reclamar", "ui/public"]),
   ]);
-  const codes = [a.codigo, b.codigo].sort();
+  const codes = [a.code, b.code].sort();
   ok("only one gets in (0 and 3)", codes[0] === 0 && codes[1] === 3, `codigos=${codes.join(",")}`);
   const list = statusJson(base);
   ok("a single live claim", list.length === 1, JSON.stringify(list));
@@ -367,19 +367,19 @@ console.log("\n=== P14) --sin-pid: TTL only, and estado reports the reason ===")
 {
   const base = newRoot("sinpid");
   const r = run(base, "agente-a", ["reclamar", "ui/public", "--sin-pid", "--ttl", "600"]);
-  ok("claim exit 0", r.codigo === 0, r.error || r.output);
+  ok("claim exit 0", r.code === 0, r.error || r.output);
   const files = fs.readdirSync(base.claims).filter((f) => f.endsWith(".json"));
   ok("one claim on disk", files.length === 1, files.join(","));
   const raw = JSON.parse(fs.readFileSync(path.join(base.claims, files[0]), "utf8"));
   ok("the JSON does not store a pid", !("pid" in raw), JSON.stringify(raw));
 
   const row = statusJson(base)[0];
-  ok("estado: alive", row.zombi === false, JSON.stringify(row));
+  ok("estado: alive", row.zombie === false, JSON.stringify(row));
   ok("estado: reason libre", row.reason === "free", JSON.stringify(row));
 
   // Without a PID, only the TTL decides: while it is fresh it blocks the other agent.
   const other = run(base, "agente-b", ["reclamar", "ui/public"]);
-  ok("blocks by TTL (exit 3)", other.codigo === 3, `codigo=${other.codigo} ${other.error.trim()}`);
+  ok("blocks by TTL (exit 3)", other.code === 3, `codigo=${other.code} ${other.error.trim()}`);
 
   // Same file with old `actualizado`/`creado`: zombie by TTL, with no PID to check.
   const old = new Date(Date.now() - 120_000).toISOString();
@@ -388,9 +388,9 @@ console.log("\n=== P14) --sin-pid: TTL only, and estado reports the reason ===")
     JSON.stringify({ ...raw, createdAt: old, updatedAt: old, ttl: 1 }, null, 2),
   );
   const oldRow = statusJson(base)[0];
-  ok("estado: zombie by TTL", oldRow.zombi === true && oldRow.reason === "ttl", JSON.stringify(oldRow));
+  ok("estado: zombie by TTL", oldRow.zombie === true && oldRow.reason === "ttl", JSON.stringify(oldRow));
   const free = run(base, "agente-b", ["reclamar", "ui/public"]);
-  ok("claimable after the TTL expires (exit 0)", free.codigo === 0, `codigo=${free.codigo} ${free.error.trim()}`);
+  ok("claimable after the TTL expires (exit 0)", free.code === 0, `codigo=${free.code} ${free.error.trim()}`);
 
   // The text table includes the STATE_DIR and MOTIVO columns.
   const text = run(base, "observador", ["estado"]).output;

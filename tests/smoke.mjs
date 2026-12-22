@@ -1267,7 +1267,7 @@ const fileA = path.join(dirA, "delegations.json");
     const settings = path.join(t3, "userdata", "settings.json");
     const previous = {
       providerInstances: { claudeAgent: { driver: "claudeAgent" } },
-      mcpServers: { otro: { enabled: true, transport: { type: "stdio", command: "x", args: [], env: [] } } },
+      mcpServers: { other: { enabled: true, transport: { type: "stdio", command: "x", args: [], env: [] } } },
     };
     fs.writeFileSync(settings, JSON.stringify(previous, null, 2), "utf8");
 
@@ -1284,7 +1284,7 @@ const fileA = path.join(dirA, "delegations.json");
     );
     check(
       "P7: doesn't overwrite other mcpServers or other settings",
-      !!doc.mcpServers?.otro && !!doc.providerInstances?.claudeAgent,
+      !!doc.mcpServers?.other && !!doc.providerInstances?.claudeAgent,
       JSON.stringify(Object.keys(doc.mcpServers ?? {})),
     );
     check(
@@ -1303,7 +1303,7 @@ const fileA = path.join(dirA, "delegations.json");
     const doc2 = readJson(settings);
     check(
       "P7: --uninstall removes the MCP and leaves the rest",
-      uninstalled.status === 0 && !doc2.mcpServers?.delegaciones && !!doc2.mcpServers?.otro,
+      uninstalled.status === 0 && !doc2.mcpServers?.delegaciones && !!doc2.mcpServers?.other,
       JSON.stringify(Object.keys(doc2.mcpServers ?? {})),
     );
   }

@@ -77,10 +77,10 @@ interface NormalizedConfig {
 	provider: string;
 	mark: string;
 	pairs: Map<string, string>;
-	subagenteDefecto: string;
+	defaultSubagent: string;
 	allowed: Set<string>;
 	/** Agents that are not overwritten on rewrite (reviewer, general-fast, ...). */
-	respetarAgentes: Set<string>;
+	respectedAgents: Set<string>;
 }
 
 /** Already-normalized delegations.json rule. */
@@ -142,7 +142,7 @@ function normalizeConfig(raw: RawConfig): NormalizedConfig {
 	const pares = new Map<string, string>();
 	// Single source of truth: `pares`; if missing, `paresPorDefecto`; if that is missing too, DEFAULT_PAIRS.
 	const sourcePairs =
-		[raw.pairs, raw["pares"], raw.defaultPairs, raw.paresPorDefecto].find(
+		[raw.pairs, raw["pares"], raw.defaultPairs, raw["paresPorDefecto"]].find(
 			(p): p is Record<string, string> => !!p && typeof p === "object" && !Array.isArray(p),
 		) ?? DEFAULT_PAIRS;
 	for (const [k, v] of Object.entries(sourcePairs)) {
@@ -158,8 +158,8 @@ function normalizeConfig(raw: RawConfig): NormalizedConfig {
 
 	const rawRespect = Array.isArray(raw.respectedAgents)
 		? raw.respectedAgents
-		: Array.isArray(raw.respetarAgentes)
-			? raw.respetarAgentes
+		: Array.isArray(raw["respetarAgentes"])
+			? raw["respetarAgentes"]
 			: [];
 	const respetarAgentes = new Set(
 		rawRespect.filter((t): t is string => typeof t === "string").map((t) => t.trim().toLowerCase()).filter(Boolean),
@@ -170,9 +170,9 @@ function normalizeConfig(raw: RawConfig): NormalizedConfig {
 		provider: String(raw.provider ?? raw["proveedor"] ?? "refuseless").trim().toLowerCase(),
 		mark: String(raw.mark ?? raw["marca"] ?? "abliterated").trim().toLowerCase(),
 		pairs: pares,
-		subagenteDefecto: String(raw.defaultSubagent ?? raw.subagenteDefecto ?? "executor").trim() || "executor",
+		defaultSubagent: String(raw.defaultSubagent ?? raw["subagenteDefecto"] ?? "executor").trim() || "executor",
 		allowed: permitidas,
-		respetarAgentes,
+		respectedAgents: respetarAgentes,
 	};
 }
 
@@ -213,7 +213,7 @@ function getConfig(): NormalizedConfig {
 		const raw = JSON.parse(fs.readFileSync(SETTINGS_PATH, "utf8")) as RawConfig;
 		const cfg = normalizeConfig(raw);
 		cache = { mtime, cfg };
-		log("ajustes", { ...cfg, pairs: Object.fromEntries(cfg.pairs), respetarAgentes: [...cfg.respetarAgentes] });
+		log("ajustes", { ...cfg, pairs: Object.fromEntries(cfg.pairs), respectedAgents: [...cfg.respectedAgents] });
 	} catch (e) {
 		// Keep last valid configuration if the file is temporarily invalid while being edited.
 		log("ajustes.error", String(e));
@@ -332,8 +332,8 @@ function resolveDelegation(ctx: ExtensionContext, cfg: NormalizedConfig, list: R
 	if (cfg.mark && modelIdLower.includes(cfg.mark)) {
 		return {
 			type: "agent",
-			destination: cfg.subagenteDefecto,
-			subagent: cfg.subagenteDefecto,
+			destination: cfg.defaultSubagent,
+			subagent: cfg.defaultSubagent,
 			context: "full",
 			fallback: "",
 			modelID: info.modelID,
@@ -454,7 +454,7 @@ function resolveSubagent(
 	if (d.fallback) return d.fallback;
 	// External in Pi: there is no external provider, so the work goes to the fallback subagent.
 	// (If it were not rewritten, the model would be left without a valid route.)
-	if (d.type === "external") return cfg.subagenteDefecto;
+	if (d.type === "external") return cfg.defaultSubagent;
 	if (agentList) {
 		const found = agentWithModel(agentList, d.destination);
 		if (found) return found;
@@ -493,7 +493,7 @@ function mustRewrite(value: unknown, destination: string, d: Delegation, cfg: No
 	if (typeof value !== "string") return false;
 	const requested = value.trim();
 	if (!requested || requested === destination) return false;
-	if (cfg.respetarAgentes.has(requested.toLowerCase())) return false;
+	if (cfg.respectedAgents.has(requested.toLowerCase())) return false;
 	return d.forced ? true : shouldRewriteAgent(requested, destination);
 }
 

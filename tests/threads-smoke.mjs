@@ -232,11 +232,11 @@ console.log("\n=== Threads: ses_ <-> thread bridge ===");
 
 console.log("\n=== Threads: session detail ===");
 {
-  const d = threads.sessionDetail("ses_hijo000", { mensajes: 10 });
+  const d = threads.sessionDetail("ses_hijo000", { messages: 10 });
   check("finds the session in opencode.db", d?.foundInOpenCode === true, JSON.stringify(d));
   check("brings cost and tokens", d?.cost === 0.5 && d?.tokens?.input === 100 && d?.tokens?.total === 125, JSON.stringify(d?.tokens));
   check("brings the duration", d?.durationMs === 60000, String(d?.durationMs));
-  check("brings the T3 thread's messages", d?.mensajes?.length === 2 && d.mensajes[0].text === "hola" && d.mensajes[1].text === "hecho", JSON.stringify(d?.mensajes));
+  check("brings the T3 thread's messages", d?.messages?.length === 2 && d.messages[0].text === "hola" && d.messages[1].text === "hecho", JSON.stringify(d?.messages));
   check("an unknown session returns null", threads.sessionDetail("ses_nada") === null);
 }
 

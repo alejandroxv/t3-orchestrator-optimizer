@@ -344,7 +344,7 @@ function describe(c) {
 /**
  * Tries to claim inside a critical section. Returns { ok, id, ... } or { ok:false, conflictos }.
  */
-function tryClaim(routes, { agent, ttl, forzar: force, note, pid }) {
+function tryClaim(routes, { agent, ttl, force: force, note, pid }) {
   return withMutex(() => {
     const claims = readClaims();
     const warnings = [];
@@ -460,7 +460,7 @@ function cmdClaim(options) {
       outcome = tryClaim(routes, {
         agent,
         ttl,
-        forzar: options.forzar,
+        force: options.force,
         note: options.note,
         pid: options.noPid ? null : process.ppid || process.pid,
       });
@@ -496,7 +496,7 @@ function cmdClaim(options) {
 
 function cmdRelease(options) {
   const agent = options.agent;
-  const allClaims = options.todo;
+  const allClaims = options.all;
   const routes = normalizeMany(options.routes);
 
   if (!allClaims && routes.length === 0) {
@@ -544,9 +544,9 @@ function cmdStatus(options) {
   const claims = readClaims();
   const rows = claims.map((c) => ({
     ...c,
-    zombi: isZombie(c),
+    zombie: isZombie(c),
     reason: stateReason(c),
-    edad: ageSec(c),
+    age: ageSec(c),
     remaining: ttlRemainingSec(c),
   }));
 
@@ -565,9 +565,9 @@ function cmdStatus(options) {
     c.id,
     c.agent,
     c.routes.join(", "),
-    formatSecs(c.edad),
+    formatSecs(c.age),
     formatSecs(Math.max(0, c.remaining)),
-    c.zombi ? "zombi" : "alive",
+    c.zombie ? "zombi" : "alive",
     c.reason,
     c.note || "-",
   ]);
@@ -579,7 +579,7 @@ function cmdStatus(options) {
   console.log(widths.map((a) => "-".repeat(a)).join("  "));
   for (const row of body) console.log(line(row));
 
-  const zombies = rows.filter((c) => c.zombi).length;
+  const zombies = rows.filter((c) => c.zombie).length;
   if (zombies > 0) console.log(`\n${zombies} reclamación(es) zombi; usa \`limpiar\` para borrarlas.`);
   return EX_OK;
 }
@@ -619,7 +619,7 @@ function cmdRun(options) {
     outcome = tryClaim(routes, {
       agent: options.agent,
       ttl: options.ttl,
-      forzar: options.forzar,
+      force: options.force,
       note: options.note,
       pid: process.pid,
     });
@@ -738,9 +738,9 @@ function parseArgs(argv) {
     agent: defaultAgent(),
     ttl: DEFAULT_TTL,
     wait: 0,
-    forzar: false,
+    force: false,
     noPid: false,
-    todo: false,
+    all: false,
     json: false,
     note: undefined,
     command: execution,
@@ -763,11 +763,11 @@ function parseArgs(argv) {
         if (!Number.isFinite(n) || n < 0) throw new Error(`--espera inválido: ${value}`);
         options.wait = n;
       }
-    } else if (arg === "--forzar") options.forzar = true;
+    } else if (arg === "--forzar") options.force = true;
     else if (arg === "--sin-pid") options.noPid = true;
-    else if (arg === "--todo") options.todo = true;
+    else if (arg === "--todo") options.all = true;
     else if (arg === "--json") options.json = true;
-    else if (arg === "--help" || arg === "-h") options.ayuda = true;
+    else if (arg === "--help" || arg === "-h") options.help = true;
     else if (arg.startsWith("-")) throw new Error(`opción desconocida: ${arg}`);
     else options.routes.push(arg);
   }
@@ -791,7 +791,7 @@ function main(argv) {
   } catch (err) {
     return usageError(err.message);
   }
-  if (options.ayuda) return help();
+  if (options.help) return help();
 
   switch (command) {
     case "reclamar":

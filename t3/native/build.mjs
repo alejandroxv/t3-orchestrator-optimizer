@@ -98,7 +98,7 @@ function step(t) {
   console.log(`\n== ${t}`);
 }
 
-function run(cmd, args, { cwd, env, silencioso: silent = false } = {}) {
+function run(cmd, args, { cwd, env, quiet: silent = false } = {}) {
   const r = spawnSync(cmd, args, {
     cwd,
     env: env ? { ...process.env, ...env } : process.env,
@@ -162,14 +162,14 @@ function applyChanges(cache) {
   const patch = path.resolve(PATCH_FILE);
   let adapted = false;
   try {
-    git(cache, ["apply", "--whitespace=nowarn", patch], { silencioso: true });
+    git(cache, ["apply", "--whitespace=nowarn", patch], { quiet: true });
   } catch {
     console.log("  el parche no entra limpio; probando fusión a 3 bandas");
     adapted = true;
     try {
       git(cache, ["apply", "--3way", "--whitespace=nowarn", patch]);
     } catch (e) {
-      const conflicts = git(cache, ["diff", "--name-only", "--diff-filter=U"], { silencioso: true })
+      const conflicts = git(cache, ["diff", "--name-only", "--diff-filter=U"], { quiet: true })
         .split(/\r?\n/)
         .filter(Boolean);
       if (!conflicts.length) throw e;
@@ -181,8 +181,8 @@ function applyChanges(cache) {
         );
       }
       for (const f of conflicts) {
-        const t3 = git(cache, ["show", `:2:${f}`], { silencioso: true });
-        const panel = git(cache, ["show", `:3:${f}`], { silencioso: true });
+        const t3 = git(cache, ["show", `:2:${f}`], { quiet: true });
+        const panel = git(cache, ["show", `:3:${f}`], { quiet: true });
         const mergeResult = mergeTranslations(t3, panel);
         if (mergeResult === null) throw new Error(`no pude fusionar las traducciones de ${f}`);
         fs.writeFileSync(path.join(cache, ...f.split("/")), mergeResult);
@@ -217,7 +217,7 @@ function prepareEnv(cache) {
   fs.writeFileSync(env, `# Generado por build.mjs desde .env.example (identificadores públicos)\n${lines.join("\n")}\n`);
 }
 
-function compile(cache, pm, { mapas: maps }) {
+function compile(cache, pm, { maps: maps }) {
   const web = path.join(cache, "apps", "web");
   const dist = path.join(web, "dist");
   run("corepack", [pm, "run", "build"], {
@@ -298,10 +298,10 @@ function publish(dist, destination) {
 }
 
 function savePatch(cache) {
-  const label = git(cache, ["describe", "--tags", "--exact-match", "HEAD"], { silencioso: true }).trim();
+  const label = git(cache, ["describe", "--tags", "--exact-match", "HEAD"], { quiet: true }).trim();
   git(cache, ["add", "-A", "--", "apps/web/src"]);
   try {
-    const diff = git(cache, ["diff", "--cached", "HEAD", "--", ".", `:(exclude)${PANEL_IN_T3}`], { silencioso: true });
+    const diff = git(cache, ["diff", "--cached", "HEAD", "--", ".", `:(exclude)${PANEL_IN_T3}`], { quiet: true });
     fs.writeFileSync(PATCH_FILE, diff);
     fs.copyFileSync(path.join(cache, ...PANEL_IN_T3.split("/")), PANEL);
   } finally {
@@ -339,7 +339,7 @@ async function main() {
   install(cache, pm);
   step("4/5 compilación");
   prepareEnv(cache);
-  const dist = compile(cache, pm, { mapas: a.flags.has("--mapas") });
+  const dist = compile(cache, pm, { maps: a.flags.has("--mapas") });
   step("5/5 comprobación y copia");
   if (fs.existsSync(asar)) verify(dist, asar);
   publish(dist, destination);
@@ -387,7 +387,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
       try {
         previous = JSON.parse(fs.readFileSync(job, "utf8"));
       } catch {}
-      writeJobAt(job, { start: start, ...previous, ...data, fin: new Date().toISOString() });
+      writeJobAt(job, { start: start, ...previous, ...data, end: new Date().toISOString() });
     } catch {}
   };
   main()
@@ -404,7 +404,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     .catch((e) => {
       const hint = errorHint(String(e?.message ?? e));
       console.error(`\nerror: ${e.message}\n${hint}`);
-      record({ status: "error", error: String(e?.message ?? e), pista: hint });
+      record({ status: "error", error: String(e?.message ?? e), hint: hint });
       if (a.flags.has("--avisar")) {
         notifyUser(
           "Delegaciones · no se pudo reconstruir",

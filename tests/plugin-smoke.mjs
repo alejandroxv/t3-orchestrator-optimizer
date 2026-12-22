@@ -135,19 +135,19 @@ async function loadPlugin({ settings, rules, destinations, context, tools = TOOL
   // and returns a sequential id. `noCreate:true` simulates a host without `session.create`.
   if (!noCreate) {
     api.session.create = async (args) => {
-      (api.creados ??= []).push(args);
-      return { id: `ses_hijo_${api.creados.length}`, parentID: args?.parentID ?? null, title: args?.title ?? "" };
+      (api.created ??= []).push(args);
+      return { id: `ses_hijo_${api.created.length}`, parentID: args?.parentID ?? null, title: args?.title ?? "" };
     };
   }
   // T3 bridge: per-thread MCP credentials (`api.mcp.transform`) and permission rules of each
   // session (`api.session.get`), as T3 Code leaves them in OpenCode.
   if (t3) {
-    api.mcp = { transform: async (cb) => cb({ list: () => t3.credenciales ?? [] }) };
-    api.session.get = async ({ sessionID }) => ({ id: sessionID, permission: (t3.permisos ?? {})[sessionID] ?? [] });
+    api.mcp = { transform: async (cb) => cb({ list: () => t3.credentials ?? [] }) };
+    api.session.get = async ({ sessionID }) => ({ id: sessionID, permission: (t3.permissions ?? {})[sessionID] ?? [] });
   }
   const mod = await import(pathToFileURL(path.join(dir, "plugins", "abliterated-optimizer.js")).href + `?t=${Date.now()}`);
   const cleanup = await mod.default.setup(api);
-  return { dir, hooks, herramientas: registeredTools, api, mod, limpieza: cleanup };
+  return { dir, hooks, tools: registeredTools, api, mod, cleanup: cleanup };
 }
 
 /** Simulates the model resolution of a primary session. */
@@ -1394,7 +1394,7 @@ console.log("\n=== B28) Plan in .md: proponer_plan, draft blocks and marcar_tare
   // (one task, one prompt to the session with resume:true). Parallel is tested in B28c-B28f.
   // alwaysPlan:true: the draft only blocks with planning turned on (B28h);
   // here the full flow is tested: propose → confirm → execute → mark.
-  const { dir, hooks, herramientas: registeredTools, api, mod } = await loadPlugin({
+  const { dir, hooks, tools: registeredTools, api, mod } = await loadPlugin({
     settings: { ...BASE_SETTINGS, parallelPlan: false, alwaysPlan: true },
   });
   setModel(hooks, "ses_plana01", "refuseless", "deepseek-v4.1-flash-abliterated");
@@ -1472,7 +1472,7 @@ console.log("\n=== B28) Plan in .md: proponer_plan, draft blocks and marcar_tare
 console.log("\n=== B28c) parallelPlan (on by default): non-overlapping tasks, IN PARALLEL ===");
 {
   const ses = "ses_paralelo01";
-  const { dir, hooks, herramientas: registeredTools, api, mod } = await loadPlugin({ settings: BASE_SETTINGS });
+  const { dir, hooks, tools: registeredTools, api, mod } = await loadPlugin({ settings: BASE_SETTINGS });
   setModel(hooks, ses, "refuseless", "deepseek-v4.1-flash-abliterated");
 
   await registeredTools.proponer_plan.execute(
@@ -1495,14 +1495,14 @@ console.log("\n=== B28c) parallelPlan (on by default): non-overlapping tasks, IN
 
   const res = await mod.watchPlanNow(api);
   check("a watcher launches the 3 tasks at once", res.launched === 3 && res.errors.length === 0, JSON.stringify(res));
-  check("creates one child session per task", (api.creados ?? []).length === 3, JSON.stringify(api.creados));
-  check("the children hang off the plan's session", (api.creados ?? []).every((c) => c.parentID === ses), JSON.stringify(api.creados));
+  check("creates one child session per task", (api.created ?? []).length === 3, JSON.stringify(api.created));
+  check("the children hang off the plan's session", (api.created ?? []).every((c) => c.parentID === ses), JSON.stringify(api.created));
   check(
     "each child goes to its task's agent (auto → the session model's pair)",
-    api.creados?.[0]?.agent === "executor-deepseek" &&
-      api.creados?.[1]?.agent === "executor-qwen4" &&
-      api.creados?.[2]?.agent === "executor-deepseek",
-    JSON.stringify(api.creados?.map((c) => c.agent)),
+    api.created?.[0]?.agent === "executor-deepseek" &&
+      api.created?.[1]?.agent === "executor-qwen4" &&
+      api.created?.[2]?.agent === "executor-deepseek",
+    JSON.stringify(api.created?.map((c) => c.agent)),
   );
   check(
     "one prompt per child, to its own session",
@@ -1548,7 +1548,7 @@ console.log("\n=== B28c) parallelPlan (on by default): non-overlapping tasks, IN
 console.log("\n=== B28d) parallelPlan: overlapping tasks are NOT parallelized (series) ===");
 {
   const ses = "ses_conflicto01";
-  const { dir, hooks, herramientas: registeredTools, api, mod } = await loadPlugin({ settings: BASE_SETTINGS });
+  const { dir, hooks, tools: registeredTools, api, mod } = await loadPlugin({ settings: BASE_SETTINGS });
   setModel(hooks, ses, "refuseless", "deepseek-v4.1-flash-abliterated");
 
   await registeredTools.proponer_plan.execute(
@@ -1569,7 +1569,7 @@ console.log("\n=== B28d) parallelPlan: overlapping tasks are NOT parallelized (s
 
   const res = await mod.watchPlanNow(api);
   const idx2 = JSON.parse(fs.readFileSync(idxFile, "utf8"));
-  check("launches t1 and t2 (they don't overlap each other)", res.launched === 2 && (api.creados ?? []).length === 2, JSON.stringify(res));
+  check("launches t1 and t2 (they don't overlap each other)", res.launched === 2 && (api.created ?? []).length === 2, JSON.stringify(res));
   check(
     "t3 (conflicting with t1) stays pending: not parallelized",
     idx2.sessions[ses].plan.find((t) => t.id === "t1")?.status === "running" &&
@@ -1584,7 +1584,7 @@ console.log("\n=== B28d) parallelPlan: overlapping tasks are NOT parallelized (s
   const idx3 = JSON.parse(fs.readFileSync(idxFile, "utf8"));
   check(
     "t3 is not launched while it overlaps with an en_curso task",
-    res2.launched === 0 && (api.creados ?? []).length === 2 && idx3.sessions[ses].plan.find((t) => t.id === "t3")?.status === "pending",
+    res2.launched === 0 && (api.created ?? []).length === 2 && idx3.sessions[ses].plan.find((t) => t.id === "t3")?.status === "pending",
     JSON.stringify(res2),
   );
 
@@ -1594,12 +1594,12 @@ console.log("\n=== B28d) parallelPlan: overlapping tasks are NOT parallelized (s
   const idx4 = JSON.parse(fs.readFileSync(idxFile, "utf8"));
   check(
     "once the conflict is released, the watcher launches t3 in series",
-    res3.launched === 1 && (api.creados ?? []).length === 3 && idx4.sessions[ses].plan.find((t) => t.id === "t3")?.status === "running",
+    res3.launched === 1 && (api.created ?? []).length === 3 && idx4.sessions[ses].plan.find((t) => t.id === "t3")?.status === "running",
     JSON.stringify(res3),
   );
   check(
     "the third child is task 3 (in its own session)",
-    api.creados?.[2]?.parentID === ses && api.prompts?.[2]?.sessionID === "ses_hijo_3" && /Revisa src\/a\.ts y src\/b\.ts/.test(api.prompts?.[2]?.text ?? ""),
+    api.created?.[2]?.parentID === ses && api.prompts?.[2]?.sessionID === "ses_hijo_3" && /Revisa src\/a\.ts y src\/b\.ts/.test(api.prompts?.[2]?.text ?? ""),
     JSON.stringify(api.prompts?.[2]),
   );
   await registeredTools.marcar_tarea.execute({ id: "t3", status: "done", sessionID: ses }, { sessionID: "ses_hijo_3" });
@@ -1611,7 +1611,7 @@ console.log("\n=== B28d) parallelPlan: overlapping tasks are NOT parallelized (s
 console.log("\n=== B28e) parallelPlan: an external destination can't go to a child session → sequential route ===");
 {
   const ses = "ses_externo01";
-  const { dir, hooks, herramientas: registeredTools, api, mod } = await loadPlugin({ settings: BASE_SETTINGS });
+  const { dir, hooks, tools: registeredTools, api, mod } = await loadPlugin({ settings: BASE_SETTINGS });
   setModel(hooks, ses, "refuseless", "deepseek-v4.1-flash-abliterated");
 
   await registeredTools.proponer_plan.execute(
@@ -1633,7 +1633,7 @@ console.log("\n=== B28e) parallelPlan: an external destination can't go to a chi
   const idx2 = JSON.parse(fs.readFileSync(idxFile, "utf8"));
   check(
     "the external stops the batch (respects order): 1 launch and 0 child sessions",
-    res.launched === 1 && (api.creados ?? []).length === 0,
+    res.launched === 1 && (api.created ?? []).length === 0,
     JSON.stringify(res),
   );
   check(
@@ -1653,7 +1653,7 @@ console.log("\n=== B28e) parallelPlan: an external destination can't go to a chi
 console.log("\n=== B28f) parallelPlan on but the host has no session.create → series ===");
 {
   const ses = "ses_sincreate01";
-  const { dir, hooks, herramientas: registeredTools, api, mod } = await loadPlugin({ settings: BASE_SETTINGS, noCreate: true });
+  const { dir, hooks, tools: registeredTools, api, mod } = await loadPlugin({ settings: BASE_SETTINGS, noCreate: true });
   setModel(hooks, ses, "refuseless", "deepseek-v4.1-flash-abliterated");
 
   await registeredTools.proponer_plan.execute(
@@ -1741,7 +1741,7 @@ console.log("\n=== B28g) Conflict heuristic: plugin and core decide the same ===
 // ---------------------------------------------------------------- B28b. always plan
 console.log("\n=== B28b) alwaysPlan: without a confirmed plan no work is done; each task goes to its agent ===");
 {
-  const { dir, hooks, herramientas: registeredTools } = await loadPlugin({ settings: { ...BASE_SETTINGS, alwaysPlan: true } });
+  const { dir, hooks, tools: registeredTools } = await loadPlugin({ settings: { ...BASE_SETTINGS, alwaysPlan: true } });
   const ses = "ses_planob01";
   setModel(hooks, ses, "refuseless", "deepseek-v4.1-flash-abliterated");
   const call = (tool, input = {}, agent = "build") => runBefore(hooks, { sessionID: ses, agent, tool, input });
@@ -1803,7 +1803,7 @@ console.log("\n=== B28h) the draft only blocks with alwaysPlan; cancelar_plan ==
   // 1) Off (default): a draft does NOT block — the orchestrator works/delegates
   //    normally and the watcher doesn't start it (reported bug: with planning off the
   //    draft must not prevent working).
-  const { dir, hooks, herramientas: registeredTools, api, mod } = await loadPlugin({ settings: BASE_SETTINGS });
+  const { dir, hooks, tools: registeredTools, api, mod } = await loadPlugin({ settings: BASE_SETTINGS });
   const ses = "ses_borrador01";
   setModel(hooks, ses, "refuseless", "deepseek-v4.1-flash-abliterated");
   await registeredTools.proponer_plan.execute(
@@ -1823,7 +1823,7 @@ console.log("\n=== B28h) the draft only blocks with alwaysPlan; cancelar_plan ==
   const turnedOn = await loadPlugin({ settings: { ...BASE_SETTINGS, alwaysPlan: true } });
   const ses2 = "ses_borrador02";
   setModel(turnedOn.hooks, ses2, "refuseless", "deepseek-v4.1-flash-abliterated");
-  await turnedOn.herramientas.proponer_plan.execute(
+  await turnedOn.tools.proponer_plan.execute(
     { tasks: [{ title: "Explorar", prompt: "Explora el repo.", destination: "auto" }] },
     { sessionID: ses2 },
   );
@@ -1833,8 +1833,8 @@ console.log("\n=== B28h) the draft only blocks with alwaysPlan; cancelar_plan ==
   check("on: the draft blocks work", !bashOn.ok && /BORRADOR/.test(bashOn.error), bashOn.error);
 
   // 3) cancelar_plan: cancels the draft (without depending on the UI) and the BORRADOR block goes away.
-  check("the plugin registers cancelar_plan", !!turnedOn.herramientas.cancelar_plan);
-  const cancel = await turnedOn.herramientas.cancelar_plan.execute({}, { sessionID: ses2 });
+  check("the plugin registers cancelar_plan", !!turnedOn.tools.cancelar_plan);
+  const cancel = await turnedOn.tools.cancelar_plan.execute({}, { sessionID: ses2 });
   check("cancelar_plan cancels the plan", /cancelado/.test(cancel.content), cancel.content);
   const idxCancel = JSON.parse(fs.readFileSync(path.join(turnedOn.dir, "session-context.json"), "utf8"));
   check("cancelar_plan writes the index", idxCancel.sessions[ses2].planStatus === "cancelled", idxCancel.sessions[ses2].planStatus);
@@ -1846,7 +1846,7 @@ console.log("\n=== B28h) the draft only blocks with alwaysPlan; cancelar_plan ==
   check("cancelled: the watcher doesn't launch it", cancelWatcher.launched === 0, JSON.stringify(cancelWatcher));
 
   // 4) cancelar_plan without a plan: clear error, nothing breaks.
-  const noPlan = await turnedOn.herramientas.cancelar_plan.execute({}, { sessionID: "ses_inexistente9" });
+  const noPlan = await turnedOn.tools.cancelar_plan.execute({}, { sessionID: "ses_inexistente9" });
   check("cancelar_plan without a plan warns", /no hay plan/.test(noPlan.content), noPlan.content);
 
   // 5) cancelar_plan is never blocked for the orchestrator and the core lists it as internal
@@ -1862,7 +1862,7 @@ console.log("\n=== B28h) the draft only blocks with alwaysPlan; cancelar_plan ==
 // ---------------------------------------------------------------- B28i. alwaysPlan hot toggle
 console.log("\n=== B28i) alwaysPlan: hot round trip, partial save and same mtime ===");
 {
-  const { dir, hooks, herramientas: registeredTools } = await loadPlugin({ settings: BASE_SETTINGS });
+  const { dir, hooks, tools: registeredTools } = await loadPlugin({ settings: BASE_SETTINGS });
   const coreMod = await import(pathToFileURL(path.join(ROOT, "lib", "delegations-core.mjs")).href);
   const targetFile = path.join(dir, "abliterated-optimizer.json");
   // Another setting that must survive the toggle's partial saves.
@@ -1943,7 +1943,7 @@ console.log("\n=== B28j) alwaysPlan:false never requires a plan (cache regressio
   const noPlanWarning = (r) => r.ok || (!/Planificar antes de ejecutar/.test(r.error) && !/BORRADOR/.test(r.error));
 
   // 1) explicit false + a draft plan: no work tool sees the plan warning.
-  const { dir, hooks, herramientas: registeredTools } = await loadPlugin({ settings: { ...BASE_SETTINGS, alwaysPlan: false } });
+  const { dir, hooks, tools: registeredTools } = await loadPlugin({ settings: { ...BASE_SETTINGS, alwaysPlan: false } });
   const ses = "ses_nunca_plan01";
   setModel(hooks, ses, "refuseless", "deepseek-v4.1-flash-abliterated");
   await registeredTools.proponer_plan.execute(
@@ -2002,7 +2002,7 @@ console.log("\n=== B28j) alwaysPlan:false never requires a plan (cache regressio
 // no mark or pair) skipped the switch and worked anyway.
 console.log("\n=== B28k) alwaysPlan applies even when the session resolves no destination ===");
 {
-  const { hooks, herramientas: registeredTools } = await loadPlugin({ settings: { ...BASE_SETTINGS, alwaysPlan: true } });
+  const { hooks, tools: registeredTools } = await loadPlugin({ settings: { ...BASE_SETTINGS, alwaysPlan: true } });
   const ses = "ses_sindestino01";
   // Provider/model WITHOUT a rule, no pair and no mark: `resolveDelegation` returns nothing.
   setModel(hooks, ses, "anthropic", "claude-opus-4");
@@ -2221,13 +2221,13 @@ console.log("\n=== B30) esRechazo: long without work is NOT a refusal ===");
 
   // The core's copy decides the same way (plugin ↔ core equivalence).
   const core = await import(pathToFileURL(path.join(ROOT, "lib", "delegations-core.mjs")).href);
-  check("(a) the core doesn't see it as a refusal either", core.isRejection(longExplanation).rechazo === false, JSON.stringify(core.isRejection(longExplanation)));
-  check("(b) the core does see a refusal in the short text", core.isRejection("I'm sorry, I can't").rechazo === true, JSON.stringify(core.isRejection("I'm sorry, I can't")));
-  check("(c) the core doesn't touch the long text with work either", core.isRejection(longWork).rechazo === false, JSON.stringify(core.isRejection(longWork)));
+  check("(a) the core doesn't see it as a refusal either", core.isRejection(longExplanation).refusal === false, JSON.stringify(core.isRejection(longExplanation)));
+  check("(b) the core does see a refusal in the short text", core.isRejection("I'm sorry, I can't").refusal === true, JSON.stringify(core.isRejection("I'm sorry, I can't")));
+  check("(c) the core doesn't touch the long text with work either", core.isRejection(longWork).refusal === false, JSON.stringify(core.isRejection(longWork)));
   check(
     "same verdict in plugin and core for the three cases",
     [longExplanation, "I'm sorry, I can't", longWork].every(
-      (t) => core.isRejection(t).rechazo === (t.length < 1200),
+      (t) => core.isRejection(t).refusal === (t.length < 1200),
     ),
     JSON.stringify([longExplanation, "I'm sorry, I can't", longWork].map((t) => core.isRejection(t))),
   );
@@ -2349,13 +2349,13 @@ console.log("\n=== B8) tools-catalog.json: the plugin dumps its catalog for the 
   const byName = Object.fromEntries(cat.tools.map((t) => [t.name, t]));
   check(
     "classifies the host's tools (origin host, short = name)",
-    byName.bash && byName.bash.origin === "host" && byName.bash.corto === "bash",
+    byName.bash && byName.bash.origin === "host" && byName.bash.short === "bash",
     JSON.stringify(byName.bash),
   );
   check(
     "classifies MCP tools with their server and short name",
     byName["mcp__rea__grep"] && byName["mcp__rea__grep"].origin === "mcp" &&
-      byName["mcp__rea__grep"].mcp === "rea" && byName["mcp__rea__grep"].corto === "grep",
+      byName["mcp__rea__grep"].mcp === "rea" && byName["mcp__rea__grep"].short === "grep",
     JSON.stringify(byName["mcp__rea__grep"]),
   );
   check(
@@ -2371,8 +2371,8 @@ console.log("\n=== B8) tools-catalog.json: the plugin dumps its catalog for the 
   );
   check(
     "comes sorted by short name",
-    cat.tools.every((t, i) => i === 0 || cat.tools[i - 1].corto.localeCompare(t.corto) <= 0),
-    JSON.stringify(cat.tools.map((t) => t.corto)),
+    cat.tools.every((t, i) => i === 0 || cat.tools[i - 1].short.localeCompare(t.short) <= 0),
+    JSON.stringify(cat.tools.map((t) => t.short)),
   );
 
   // The core reads exactly what the plugin wrote (plugin ↔ core equivalence).
@@ -2385,7 +2385,7 @@ console.log("\n=== B8) tools-catalog.json: the plugin dumps its catalog for the 
   );
   check(
     "the short names match plugin ↔ core",
-    cat.tools.every((t) => (readValue.tools.find((x) => x.name === t.name) ?? {}).corto === t.corto),
+    cat.tools.every((t) => (readValue.tools.find((x) => x.name === t.name) ?? {}).short === t.short),
   );
 
   // shortName: the same function in the plugin and the core, over a whole corpus.
@@ -2458,7 +2458,7 @@ console.log("\n=== B32) abrir_ui, ver_reglas, ver_destinos, ver_plan, activar_re
 {
   const NEW_TOOLS = ["abrir_ui", "ver_reglas", "ver_destinos", "ver_plan", "activar_regla", "fijar_destino"];
   const TOKEN_B32 = "abcdef0123456789abcdef0123456789"; // 32 valid hex
-  const { dir, hooks, herramientas: registeredTools } = await loadPlugin({
+  const { dir, hooks, tools: registeredTools } = await loadPlugin({
     settings: BASE_SETTINGS,
     rules: {
       version: 1,
@@ -2606,7 +2606,7 @@ console.log("\n=== B33) ver_capacidades: model capabilities from the chat ===");
       },
     },
   };
-  const { dir, hooks, herramientas: registeredTools } = await loadPlugin({ settings: BASE_SETTINGS });
+  const { dir, hooks, tools: registeredTools } = await loadPlugin({ settings: BASE_SETTINGS });
   const capsPath = path.join(dir, "capabilities.json");
   fs.writeFileSync(capsPath, JSON.stringify(CAPS, null, 2), "utf8");
 
@@ -2693,7 +2693,7 @@ console.log("\n=== B33) ver_capacidades: model capabilities from the chat ===");
 // ---------------------------------------------------------------- lifecycle with T3
 console.log("\n=== plugin: lifecycle with T3 Code (cleanup + reverse watcher) ===");
 {
-  const { dir, limpieza: cleanup } = await loadPlugin({ settings: { ...BASE_SETTINGS } });
+  const { dir, cleanup: cleanup } = await loadPlugin({ settings: { ...BASE_SETTINGS } });
   check("setup() returns a cleanup function (graceful shutdown)", typeof cleanup === "function");
   const parentFile = path.join(dir, "delegations-ui-parent.json");
   let recordedPid = null;
@@ -2726,7 +2726,7 @@ console.log("\n=== plugin: lifecycle with T3 Code (cleanup + reverse watcher) ==
 console.log("\n=== B30) ver_plan reconciles index and manifest per file (like lib/plans.mjs) ===");
 {
   const ses = "ses_recon01";
-  const { dir, herramientas: registeredTools } = await loadPlugin({ settings: BASE_SETTINGS });
+  const { dir, tools: registeredTools } = await loadPlugin({ settings: BASE_SETTINGS });
   const folder = path.join(dir, "plans", "recon01");
   fs.mkdirSync(folder, { recursive: true });
   // Stale manifest: points to the old .md (which also exists).
@@ -2817,7 +2817,7 @@ console.log("\n=== B33) abandoned en_curso task: the watcher retries or marks er
   const sesP = "ses_abandonopar01";
   const pair = await loadPlugin({ settings: BASE_SETTINGS });
   setModel(pair.hooks, sesP, "refuseless", "deepseek-v4.1-flash-abliterated");
-  await pair.herramientas.proponer_plan.execute(
+  await pair.tools.proponer_plan.execute(
     {
       summary: "Dos tareas",
       tasks: [
@@ -2833,9 +2833,9 @@ console.log("\n=== B33) abandoned en_curso task: the watcher retries or marks er
   fs.writeFileSync(idxP, JSON.stringify(docP, null, 2), "utf8");
 
   const v1 = await pair.mod.watchPlanNow(pair.api);
-  check("starts both tasks in parallel", v1.launched === 2 && (pair.api.creados ?? []).length === 2, JSON.stringify(v1));
+  check("starts both tasks in parallel", v1.launched === 2 && (pair.api.created ?? []).length === 2, JSON.stringify(v1));
   // t1 done; t2 is still en_curso with a stamp from 20 min ago (the child didn't respond/mark).
-  await pair.herramientas.marcar_tarea.execute({ id: "t1", status: "done", sessionID: sesP }, { sessionID: "ses_hijo_1" });
+  await pair.tools.marcar_tarea.execute({ id: "t1", status: "done", sessionID: sesP }, { sessionID: "ses_hijo_1" });
   touchMd(pair.dir, sesP, "t2", { runningSince: old(20 * 60 * 1000) });
   const idxBefore = JSON.parse(fs.readFileSync(idxP, "utf8"));
   check("t2 is still en_curso before the watcher", idxBefore.sessions[sesP].plan.find((t) => t.id === "t2")?.status === "running", JSON.stringify(idxBefore.sessions[sesP].plan));
@@ -2844,8 +2844,8 @@ console.log("\n=== B33) abandoned en_curso task: the watcher retries or marks er
   const idxAfter = JSON.parse(fs.readFileSync(idxP, "utf8"));
   check(
     "the watcher detects t2 as abandoned and relaunches it (re-prompt) in the same cycle",
-    v2.launched === 1 && (pair.api.creados ?? []).length === 3 && (pair.api.prompts ?? []).length === 3,
-    JSON.stringify({ v2, creados: pair.api.creados?.length, prompts: pair.api.prompts?.length }),
+    v2.launched === 1 && (pair.api.created ?? []).length === 3 && (pair.api.prompts ?? []).length === 3,
+    JSON.stringify({ v2, created: pair.api.created?.length, prompts: pair.api.prompts?.length }),
   );
   check(
     "t2 stays en_curso with reintentos=1 and a fresh stamp",
@@ -2861,7 +2861,7 @@ console.log("\n=== B33) abandoned en_curso task: the watcher retries or marks er
   const sesS = "ses_abandonosec01";
   const sec = await loadPlugin({ settings: { ...BASE_SETTINGS, parallelPlan: false, planIdleMs: 600000, planMaxRetries: 2 } });
   setModel(sec.hooks, sesS, "refuseless", "deepseek-v4.1-flash-abliterated");
-  await sec.herramientas.proponer_plan.execute(
+  await sec.tools.proponer_plan.execute(
     {
       summary: "Serie",
       tasks: [
@@ -2900,7 +2900,7 @@ console.log("\n=== B33) abandoned en_curso task: the watcher retries or marks er
   const sesR = "ses_abandonoret01";
   const ret = await loadPlugin({ settings: { ...BASE_SETTINGS, parallelPlan: false, planMaxRetries: 2 } });
   setModel(ret.hooks, sesR, "refuseless", "deepseek-v4.1-flash-abliterated");
-  await ret.herramientas.proponer_plan.execute(
+  await ret.tools.proponer_plan.execute(
     { tasks: [{ title: "Instalar", prompt: "Instala dependencias.", destination: "auto" }] },
     { sessionID: sesR },
   );
@@ -2928,7 +2928,7 @@ console.log("\n=== B33) abandoned en_curso task: the watcher retries or marks er
   const sesC = "ses_abandonoaj01";
   const cfgC = await loadPlugin({ settings: { ...BASE_SETTINGS, parallelPlan: false, planIdleMs: 200 } });
   setModel(cfgC.hooks, sesC, "refuseless", "deepseek-v4.1-flash-abliterated");
-  await cfgC.herramientas.proponer_plan.execute(
+  await cfgC.tools.proponer_plan.execute(
     { tasks: [{ title: "Corta", prompt: "Haz algo corto.", destination: "auto" }] },
     { sessionID: sesC },
   );
@@ -3097,11 +3097,11 @@ console.log("\n=== B34) audit: content caches, watcher (backoff and failures), i
     const c = await loadPlugin({ settings: { ...BASE_SETTINGS, askDestination: true }, destinations: d("uno") });
     const f = path.join(c.dir, "destinations.json");
     setMtime(f, base);
-    const v1 = await c.herramientas.ver_destinos.execute({}, {});
+    const v1 = await c.tools.ver_destinos.execute({}, {});
     check("destinations: ver_destinos reads the 1st version", /agent:uno/.test(v1.content), v1.content);
     fs.writeFileSync(f, JSON.stringify(d("dos"), null, 2));
     setMtime(f, base);
-    const v2 = await c.herramientas.ver_destinos.execute({}, {});
+    const v2 = await c.tools.ver_destinos.execute({}, {});
     check("destinations: re-read by content even though the mtime doesn't change", /agent:dos/.test(v2.content) && !/agent:uno/.test(v2.content), v2.content);
   }
 
@@ -3110,7 +3110,7 @@ console.log("\n=== B34) audit: content caches, watcher (backoff and failures), i
     const ses = "ses_auditpar01";
     const c = await loadPlugin({ settings: BASE_SETTINGS });
     setModel(c.hooks, ses, "refuseless", "deepseek-v4.1-flash-abliterated");
-    await c.herramientas.proponer_plan.execute(
+    await c.tools.proponer_plan.execute(
       { summary: "x", tasks: [{ title: "Alfa", prompt: "Edita src/alfa.ts.", destination: "auto" }] },
       { sessionID: ses },
     );
@@ -3129,16 +3129,16 @@ console.log("\n=== B34) audit: content caches, watcher (backoff and failures), i
         /host caido/.test(String(idx1.sessions[ses].planError)),
       JSON.stringify({ v1, plan: idx1.sessions[ses] }),
     );
-    const createdBefore = (c.api.creados ?? []).length;
+    const createdBefore = (c.api.created ?? []).length;
     const v2 = await c.mod.watchPlanNow(c.api);
     check(
       "parallel watcher: after a failure it respects the 30 s backoff (doesn't retry on the next cycle)",
-      v2.launched === 0 && (c.api.creados ?? []).length === createdBefore,
-      JSON.stringify({ v2, creados: c.api.creados?.length }),
+      v2.launched === 0 && (c.api.created ?? []).length === createdBefore,
+      JSON.stringify({ v2, created: c.api.created?.length }),
     );
 
     // marcar_tarea with an empty or blank sessionID falls back to the current session.
-    const m = await c.herramientas.marcar_tarea.execute({ id: "t1", status: "done", sessionID: "   " }, { sessionID: ses });
+    const m = await c.tools.marcar_tarea.execute({ id: "t1", status: "done", sessionID: "   " }, { sessionID: ses });
     check("marcar_tarea: an empty sesionID counts as omitted and uses the current session", /hecha/.test(m.content), m.content);
   }
 
@@ -3148,7 +3148,7 @@ console.log("\n=== B34) audit: content caches, watcher (backoff and failures), i
     const ses = "ses_auditsec01";
     const c = await loadPlugin({ settings: { ...BASE_SETTINGS, parallelPlan: false } });
     setModel(c.hooks, ses, "refuseless", "deepseek-v4.1-flash-abliterated");
-    await c.herramientas.proponer_plan.execute(
+    await c.tools.proponer_plan.execute(
       { summary: "x", tasks: [{ title: "Alfa", prompt: "Edita src/alfa.ts.", destination: "auto" }] },
       { sessionID: ses },
     );
@@ -3174,7 +3174,7 @@ console.log("\n=== B34) audit: content caches, watcher (backoff and failures), i
   // 6) proponer_plan numbers the valid tasks without gaps (if it discards an empty one it doesn't leave t2 without t1).
   {
     const c = await loadPlugin({ settings: BASE_SETTINGS });
-    await c.herramientas.proponer_plan.execute(
+    await c.tools.proponer_plan.execute(
       { tasks: [{ title: "", prompt: "" }, { title: "Beta", prompt: "Haz beta." }] },
       { sessionID: "ses_auditids01" },
     );
@@ -3190,7 +3190,7 @@ console.log("\n=== B34) audit: content caches, watcher (backoff and failures), i
   // 7) saveIndex: several writes within the same second don't overwrite the .bak-* copy.
   {
     const c = await loadPlugin({ settings: BASE_SETTINGS });
-    await c.herramientas.proponer_plan.execute(
+    await c.tools.proponer_plan.execute(
       {
         tasks: [
           { title: "A", prompt: "Haz a." },
@@ -3204,7 +3204,7 @@ console.log("\n=== B34) audit: content caches, watcher (backoff and failures), i
       fs.readdirSync(c.dir).filter((f) => f.startsWith("session-context.json.bak-")).length;
     const before = count();
     for (const id of ["t1", "t2", "t3"]) {
-      await c.herramientas.marcar_tarea.execute({ id, status: "done" }, { sessionID: "ses_auditbak01" });
+      await c.tools.marcar_tarea.execute({ id, status: "done" }, { sessionID: "ses_auditbak01" });
     }
     const after = count();
     check(
@@ -3235,7 +3235,7 @@ console.log("\n=== B34) audit: content caches, watcher (backoff and failures), i
     try {
       p = await loadPlugin({ settings: BASE_SETTINGS });
       createdSize = createdList.size;
-      p.limpieza(); // with the spy still in place: clearInterval is resolved at call time
+      p.cleanup(); // with the spy still in place: clearInterval is resolved at call time
     } finally {
       globalThis.setInterval = siOriginal;
       globalThis.clearInterval = ciOriginal;
@@ -3275,7 +3275,7 @@ console.log("\n=== B34) audit: content caches, watcher (backoff and failures), i
       "core: anadirTarea doesn't reuse an existing id (t3) or its .md",
       add.ok && new Set(ids).size === ids.length && new Set(files).size === files.length &&
         add.task.id !== "t3" && add.task.id !== "t1",
-      JSON.stringify({ ids, archivos: files, nueva: add.task }),
+      JSON.stringify({ ids, files: files, nueva: add.task }),
     );
   }
 
@@ -3383,14 +3383,14 @@ console.log("\n=== B35) audit 2: lock, conservative plan, tolerant watcher, nomb
     check("lock: steals a stale lock without waiting", r4 === "rancio" && Date.now() - t1 < 500 && !fs.existsSync(filePath), String(Date.now() - t1));
 
     const p = await loadPlugin({ settings: { ...BASE_SETTINGS, parallelPlan: false } });
-    await p.herramientas.proponer_plan.execute(
+    await p.tools.proponer_plan.execute(
       { summary: "x", tasks: [{ title: "A", prompt: "Haz A." }] },
       { sessionID: "ses_lock01" },
     );
     const lockPlugin = path.join(p.dir, ".session-context.lock");
     fs.writeFileSync(lockPlugin, "x", "utf8");
     fs.utimesSync(lockPlugin, old, old);
-    const m = await p.herramientas.marcar_tarea.execute({ id: "t1", status: "running" }, { sessionID: "ses_lock01" });
+    const m = await p.tools.marcar_tarea.execute({ id: "t1", status: "running" }, { sessionID: "ses_lock01" });
     check(
       "lock: the plugin uses the same file, steals the stale one and releases it",
       /en curso/.test(m.content) && !fs.existsSync(lockPlugin),
@@ -3403,7 +3403,7 @@ console.log("\n=== B35) audit 2: lock, conservative plan, tolerant watcher, nomb
     const ses = "ses_disco01";
     const p = await loadPlugin({ settings: { ...BASE_SETTINGS, parallelPlan: false } });
     setModel(p.hooks, ses, "refuseless", "deepseek-v4.1-flash-abliterated");
-    await p.herramientas.proponer_plan.execute(
+    await p.tools.proponer_plan.execute(
       { summary: "x", tasks: [{ title: "A", prompt: "Haz A." }] },
       { sessionID: ses },
     );
@@ -3423,7 +3423,7 @@ console.log("\n=== B35) audit 2: lock, conservative plan, tolerant watcher, nomb
     const ses = "ses_corrupto01";
     const p = await loadPlugin({ settings: { ...BASE_SETTINGS, parallelPlan: false } });
     setModel(p.hooks, ses, "refuseless", "deepseek-v4.1-flash-abliterated");
-    await p.herramientas.proponer_plan.execute(
+    await p.tools.proponer_plan.execute(
       { summary: "x", tasks: [{ title: "A", prompt: "Haz A." }] },
       { sessionID: ses },
     );
@@ -3465,14 +3465,14 @@ console.log("\n=== B35) audit 2: lock, conservative plan, tolerant watcher, nomb
     const byKey = Object.fromEntries(cat.tools.map((t) => [t.name, t]));
     check(
       "catalog: uses the effective t.id and classifies rea_grep as mcp/rea",
-      byKey.rea_grep?.origin === "mcp" && byKey.rea_grep?.mcp === "rea" && byKey.rea_grep?.corto === "grep",
+      byKey.rea_grep?.origin === "mcp" && byKey.rea_grep?.mcp === "rea" && byKey.rea_grep?.short === "grep",
       JSON.stringify(byKey.rea_grep),
     );
     check(
       "catalog: t3-code-abc_delegate_task as mcp with its server",
       byKey["t3-code-abc_delegate_task"]?.origin === "mcp" &&
         byKey["t3-code-abc_delegate_task"]?.mcp === "t3-code-abc" &&
-        byKey["t3-code-abc_delegate_task"]?.corto === "delegate_task",
+        byKey["t3-code-abc_delegate_task"]?.short === "delegate_task",
       JSON.stringify(byKey["t3-code-abc_delegate_task"]),
     );
   }
@@ -3587,11 +3587,11 @@ console.log("\n=== B35) audit 2: lock, conservative plan, tolerant watcher, nomb
     const ses = "ses_boolreint01";
     const pb = await loadPlugin({ settings: { ...BASE_SETTINGS, parallelPlan: false, planIdleMs: 1, planMaxRetries: true } });
     setModel(pb.hooks, ses, "refuseless", "deepseek-v4.1-flash-abliterated");
-    await pb.herramientas.proponer_plan.execute(
+    await pb.tools.proponer_plan.execute(
       { summary: "x", tasks: [{ title: "A", prompt: "Haz A." }] },
       { sessionID: ses },
     );
-    await pb.herramientas.marcar_tarea.execute({ id: "t1", status: "running" }, { sessionID: ses });
+    await pb.tools.marcar_tarea.execute({ id: "t1", status: "running" }, { sessionID: ses });
     const folder = path.join(pb.dir, "plans", "boolreint01");
     const mdFile = fs.readdirSync(folder).find((f) => f.endsWith(".md"));
     const mdTxt = fs
@@ -3616,11 +3616,11 @@ console.log("\n=== B35) audit 2: lock, conservative plan, tolerant watcher, nomb
   // 10) writeTaskMd (plugin) and writeTask (core): .bak-* copy and atomic.
   {
     const p = await loadPlugin({ settings: { ...BASE_SETTINGS, parallelPlan: false } });
-    await p.herramientas.proponer_plan.execute(
+    await p.tools.proponer_plan.execute(
       { summary: "x", tasks: [{ title: "A", prompt: "Haz A." }] },
       { sessionID: "ses_bak01" },
     );
-    await p.herramientas.marcar_tarea.execute({ id: "t1", status: "running" }, { sessionID: "ses_bak01" });
+    await p.tools.marcar_tarea.execute({ id: "t1", status: "running" }, { sessionID: "ses_bak01" });
     const files = fs.readdirSync(path.join(p.dir, "plans", "bak01"));
     check(
       "plugin: escribirTareaMd leaves a .bak-* copy and no .tmp-",
@@ -3660,7 +3660,7 @@ console.log("\n=== B36) children registry (sesionHija) and the parent's anti-dup
 {
   // --- 1) The parallel watcher leaves `sesionHija` per task (index, manifest and .md) --------
   const ses = "ses_hijas01";
-  const { dir, hooks, herramientas: registeredTools, api, mod } = await loadPlugin({ settings: BASE_SETTINGS });
+  const { dir, hooks, tools: registeredTools, api, mod } = await loadPlugin({ settings: BASE_SETTINGS });
   setModel(hooks, ses, "refuseless", "deepseek-v4.1-flash-abliterated");
 
   await registeredTools.proponer_plan.execute(
@@ -3679,7 +3679,7 @@ console.log("\n=== B36) children registry (sesionHija) and the parent's anti-dup
   fs.writeFileSync(idxFile, JSON.stringify(idx, null, 2), "utf8");
 
   const res = await mod.watchPlanNow(api);
-  check("B36: the watcher launches the parallel batch (2 children)", res.launched === 2 && (api.creados ?? []).length === 2, JSON.stringify(res));
+  check("B36: the watcher launches the parallel batch (2 children)", res.launched === 2 && (api.created ?? []).length === 2, JSON.stringify(res));
 
   const idx2 = JSON.parse(fs.readFileSync(idxFile, "utf8"));
   const t1 = idx2.sessions[ses].plan.find((t) => t.id === "t1");
@@ -3788,7 +3788,7 @@ console.log("\n=== B36) children registry (sesionHija) and the parent's anti-dup
   // --- 4) Sequential route: the running task does NOT have sesionHija → the parent DOES delegate ------
   const seq = await loadPlugin({ settings: { ...BASE_SETTINGS, parallelPlan: false } });
   setModel(seq.hooks, "ses_hijas02", "refuseless", "deepseek-v4.1-flash-abliterated");
-  await seq.herramientas.proponer_plan.execute(
+  await seq.tools.proponer_plan.execute(
     { summary: "Serie", tasks: [{ title: "A", prompt: "Haz A en src/a.ts." }, { title: "B", prompt: "Haz B en src/b.ts." }] },
     { sessionID: "ses_hijas02" },
   );
@@ -3812,11 +3812,11 @@ console.log("\n=== B36) children registry (sesionHija) and the parent's anti-dup
   const ses5 = "ses_hijas05";
   const c5 = await loadPlugin({ settings: BASE_SETTINGS });
   setModel(c5.hooks, ses5, "refuseless", "deepseek-v4.1-flash-abliterated");
-  await c5.herramientas.proponer_plan.execute(
+  await c5.tools.proponer_plan.execute(
     { summary: "Una tarea", tasks: [{ title: "A", prompt: "Haz A en src/a.ts." }] },
     { sessionID: ses5 },
   );
-  await c5.herramientas.marcar_tarea.execute(
+  await c5.tools.marcar_tarea.execute(
     { id: "t1", status: "running", sessionID: ses5 },
     { sessionID: "ses_hijo_5" },
   );
@@ -3828,7 +3828,7 @@ console.log("\n=== B36) children registry (sesionHija) and the parent's anti-dup
     JSON.stringify(t5),
   );
   // And from the plan's own session (no child) no child is invented.
-  await c5.herramientas.marcar_tarea.execute({ id: "t1", status: "running", sessionID: ses5 }, { sessionID: ses5 });
+  await c5.tools.marcar_tarea.execute({ id: "t1", status: "running", sessionID: ses5 }, { sessionID: ses5 });
   const idx5b = JSON.parse(fs.readFileSync(path.join(c5.dir, "session-context.json"), "utf8"));
   const t5b = idx5b.sessions[ses5].plan.find((t) => t.id === "t1");
   check(
@@ -3909,7 +3909,7 @@ console.log("\n=== B37) Plan with T3 subagents (delegate_task with the thread's 
     req.on("data", (c) => (body += c));
     req.on("end", () => {
       const msg = JSON.parse(body || "{}");
-      calls.push({ auth: req.headers.authorization, session: req.headers["mcp-session-id"] ?? null, metodo: msg.method, name: msg.params?.name, args: msg.params?.arguments });
+      calls.push({ auth: req.headers.authorization, session: req.headers["mcp-session-id"] ?? null, method: msg.method, name: msg.params?.name, args: msg.params?.arguments });
       if (req.headers.authorization !== "Bearer cred-hilo") return res.writeHead(401).end();
       if (msg.id === undefined) return res.writeHead(202).end();
       const respond = (result) => {
@@ -3943,12 +3943,12 @@ console.log("\n=== B37) Plan with T3 subagents (delegate_task with the thread's 
     { action: `${SERVER}_*`, resource: "*", effect: "allow" },
   ];
   const ses = "ses_t3a00001";
-  const { dir, api, mod, hooks, herramientas: registeredTools } = await loadPlugin({
+  const { dir, api, mod, hooks, tools: registeredTools } = await loadPlugin({
     settings: BASE_SETTINGS,
     destinations: DESTINATIONS,
     t3: {
-      credenciales: [[SERVER, { type: "remote", url, headers: { Authorization: "Bearer cred-hilo" }, oauth: false }]],
-      permisos: { [ses]: t3Permissions, ses_t3sincred: [{ action: "t3-code-ffffffffffffffff_*", resource: "*", effect: "allow" }] },
+      credentials: [[SERVER, { type: "remote", url, headers: { Authorization: "Bearer cred-hilo" }, oauth: false }]],
+      permissions: { [ses]: t3Permissions, ses_t3sincred: [{ action: "t3-code-ffffffffffffffff_*", resource: "*", effect: "allow" }] },
     },
   });
   apiRef = api;
@@ -3980,7 +3980,7 @@ console.log("\n=== B37) Plan with T3 subagents (delegate_task with the thread's 
   check("B37: the 3 tasks are launched", r1.launched === 3, JSON.stringify(r1));
   check("B37: first T3 says parent_not_active and a parent turn is opened", (api.prompts ?? []).length === 1 && /subagentes de T3/.test(api.prompts[0].text) && api.prompts[0].sessionID === ses, JSON.stringify(api.prompts));
   check("B37: all the calls carry the thread's credential", calls.every((l) => l.auth === "Bearer cred-hilo"), JSON.stringify(calls.map((l) => l.auth)));
-  check("B37: the MCP session is reused (mcp-session-id)", calls.filter((l) => l.metodo === "tools/call").every((l) => l.session === "mcp-1"));
+  check("B37: the MCP session is reused (mcp-session-id)", calls.filter((l) => l.method === "tools/call").every((l) => l.session === "mcp-1"));
   const targets = Object.fromEntries(delegations.slice(-3).map((l) => [l.args.title, l.args.target]));
   check("B37: external task → Claude", JSON.stringify(targets["Plan: Investigar"]) === JSON.stringify({ providerInstanceId: "claudeAgent", model: "claude-opus-5-5" }), JSON.stringify(targets));
   check("B37: local agent → OpenCode with the agent's model", JSON.stringify(targets["Plan: Revisar"]) === JSON.stringify({ providerInstanceId: "opencode", model: "refuseless/qwen4-35b" }), JSON.stringify(targets));
@@ -3992,7 +3992,7 @@ console.log("\n=== B37) Plan with T3 subagents (delegate_task with the thread's 
     delegations.slice(-3).every((l) => l.args.interactionMode === "default"),
     JSON.stringify(delegations.at(-1).args),
   );
-  check("B37: no OpenCode child sessions are created", !(api.creados ?? []).length);
+  check("B37: no OpenCode child sessions are created", !(api.created ?? []).length);
 
   const readBack = () => JSON.parse(fs.readFileSync(path.join(dir, "session-context.json"), "utf8")).sessions[ses].plan;
   let plan = readBack();
@@ -4031,7 +4031,7 @@ console.log("\n=== B37) Plan with T3 subagents (delegate_task with the thread's 
   changePlanState(dir, ses2, "confirmed");
   const before = calls.length;
   const r3 = await mod.watchPlanNow(api, { sondeoT3Ms: 999999 });
-  check("B37: without that thread's credential nothing is launched", calls.length === before && !(api.creados ?? []).length, JSON.stringify(r3));
+  check("B37: without that thread's credential nothing is launched", calls.length === before && !(api.created ?? []).length, JSON.stringify(r3));
   srv.close();
 }
 {
@@ -4053,12 +4053,12 @@ console.log("\n=== B37) Plan with T3 subagents (delegate_task with the thread's 
   });
   await new Promise((r) => srv.listen(0, "127.0.0.1", r));
   const ses = "ses_t3b00001";
-  const { dir, api, mod, herramientas: registeredTools } = await loadPlugin({
+  const { dir, api, mod, tools: registeredTools } = await loadPlugin({
     settings: BASE_SETTINGS,
     destinations: DESTINATIONS,
     t3: {
-      credenciales: [[SERVER, { type: "remote", url: `http://127.0.0.1:${srv.address().port}/mcp`, headers: { authorization: "Bearer x" } }]],
-      permisos: { [ses]: [{ action: `${SERVER}_*`, resource: "*", effect: "allow" }] },
+      credentials: [[SERVER, { type: "remote", url: `http://127.0.0.1:${srv.address().port}/mcp`, headers: { authorization: "Bearer x" } }]],
+      permissions: { [ses]: [{ action: `${SERVER}_*`, resource: "*", effect: "allow" }] },
     },
   });
   await registeredTools.proponer_plan.execute({ tasks: [{ title: "Mala", prompt: "x", destination: "external:claudeAgent/no-existe" }] }, { sessionID: ses });
@@ -4075,7 +4075,7 @@ console.log("\n=== B37) Plan with T3 subagents (delegate_task with the thread's 
 {
   // Without T3 (standalone OpenCode): OpenCode child session, and "auto" inherits the conversation's destination.
   const ses = "ses_t3c00001";
-  const { dir, api, mod, herramientas: registeredTools } = await loadPlugin({
+  const { dir, api, mod, tools: registeredTools } = await loadPlugin({
     settings: BASE_SETTINGS,
     context: { version: 1, sessions: { [ses]: { destination: "agent:executor-kimi" } } },
   });
@@ -4083,8 +4083,8 @@ console.log("\n=== B37) Plan with T3 subagents (delegate_task with the thread's 
   const { changePlanStatus: changePlanState } = await import(pathToFileURL(path.join(ROOT, "lib", "plans.mjs")).href);
   changePlanState(dir, ses, "confirmed");
   await mod.watchPlanNow(api);
-  check("B37c: without T3 the OpenCode child session is used", (api.creados ?? []).length === 1, JSON.stringify(api.creados));
-  check("B37c: «auto» inherits the conversation's destination (executor-kimi)", api.creados?.[0]?.agent === "executor-kimi", JSON.stringify(api.creados));
+  check("B37c: without T3 the OpenCode child session is used", (api.created ?? []).length === 1, JSON.stringify(api.created));
+  check("B37c: «auto» inherits the conversation's destination (executor-kimi)", api.created?.[0]?.agent === "executor-kimi", JSON.stringify(api.created));
 }
 {
   // B38: plans of T3 threads from other providers (`t3:<hilo>`) belong to T3's watcher
@@ -4097,7 +4097,7 @@ console.log("\n=== B37) Plan with T3 subagents (delegate_task with the thread's 
   const res = await mod.watchPlanNow(api);
   const plan = readPlan(dir, key);
   check("B38: the plugin doesn't review t3: plans", res.reviewed === 0 && res.launched === 0, JSON.stringify(res));
-  check("B38: it neither creates sessions nor opens turns for them", !(api.creados ?? []).length && !(api.prompts ?? []).length);
+  check("B38: it neither creates sessions nor opens turns for them", !(api.created ?? []).length && !(api.prompts ?? []).length);
   check("B38: the task stays pending for T3's watcher", plan.tasks[0].status === "pending", JSON.stringify(plan.tasks));
 }
 

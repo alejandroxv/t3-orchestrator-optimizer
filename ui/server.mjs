@@ -261,12 +261,12 @@ export async function start({
   dir,
   port = 0,
   idleMin = 0,
-  raizUi: uiRoot = defaultUiRoot(),
+  uiRoot: uiRoot = defaultUiRoot(),
   log = () => {},
   noToken = false,
   resetState: resetState = false,
   preferredPort: preferredPort = core.UI_DEFAULT_PORT,
-  archivoEstado: stateFileOption,
+  stateFile: stateFileOption,
   exitOnClose = true,
   // T3 plan watchdog (threads from any provider, key `t3:<thread>`). The tests
   // turn it off or inject fake dependencies: { subagentes, enviar, canReceive, intervalMs }.
@@ -547,7 +547,7 @@ export async function start({
           ok: true,
           exists: capState.exists,
           file: capState.file,
-          corrupto: capState.corrupto === true,
+          corrupt: capState.corrupt === true,
           error: capState.error ?? null,
           version: doc.version ?? null,
           updatedAt: doc.updatedAt ?? null,
@@ -563,9 +563,9 @@ export async function start({
         const doc = await capacidades.buildCapabilities({ dir: folder, opencodeDir: folder });
         const g = capacidades.saveCapabilities(folder, doc);
         if (!g.ok) {
-          return error(res, g.corrupto ? 409 : 500, g.error ?? "no se pudo guardar capabilities.json", {
+          return error(res, g.corrupt ? 409 : 500, g.error ?? "no se pudo guardar capabilities.json", {
             file: g.file,
-            corrupto: g.corrupto === true,
+            corrupt: g.corrupt === true,
           });
         }
         return json(res, 200, {
@@ -653,12 +653,12 @@ export async function start({
       return json(res, 200, {
         ok: true,
         tree: tree,
-        session: tree.sesOpenCode || (tree.sessionId && !plans.isThreadKey(tree.sessionId))
-          ? threads.sessionDetail(tree.sesOpenCode || tree.sessionId)
+        session: tree.openCodeSession || (tree.sessionId && !plans.isThreadKey(tree.sessionId))
+          ? threads.sessionDetail(tree.openCodeSession || tree.sessionId)
           : null,
         context: tree.sessionId ? context.sessionOf(ctx.doc, tree.sessionId) : null,
         plan: tree.sessionId ? plans.readPlan(folder, tree.sessionId) : null,
-        errorContexto: ctx.error,
+        contextError: ctx.error,
       });
     }
 
@@ -683,7 +683,7 @@ export async function start({
           session: detail,
           context: context.sessionOf(ctx.doc, sessionId),
           plan: plans.readPlan(folder, sessionId),
-          errorContexto: ctx.error,
+          contextError: ctx.error,
         });
       }
 
@@ -842,7 +842,7 @@ export async function start({
           fallback: body.fallback ?? body["respaldo"],
           note: body.note ?? body["nota"],
           id: body.id,
-          force: body.force === true || body.forzar === true,
+          force: body.force === true || body["forzar"] === true,
           enabled: (body.enabled ?? body["habilitada"]) !== false,
         },
         { dryRun: body.dryRun === true },
@@ -1034,10 +1034,10 @@ export async function start({
     const dep = typeof t3Watchdog === "object" ? t3Watchdog : {};
     watchdog = planT3.startWatchdog({
       dir: folder,
-      intervaloMs: dep.intervaloMs ?? 8000,
+      intervalMs: dep.intervalMs ?? 8000,
       subagents: dep.subagents ?? threads.threadSubagents,
-      ...(dep.enviar ? { enviar: dep.enviar } : {}),
-      ...(dep.puedeRecibir ? { puedeRecibir: dep.puedeRecibir } : {}),
+      ...(dep.send ? { send: dep.send } : {}),
+      ...(dep.canReceive ? { canReceive: dep.canReceive } : {}),
       enabled: () => {
         try {
           return core.loadSettings(folder).settings.planT3Threads !== false;
@@ -1075,7 +1075,7 @@ export async function start({
         log(`delegations-ui.json cambió (puerto ${e.port}${e.token !== token ? ", token nuevo" : ""}); me reinicio para aplicarlo`);
         if (poll) clearInterval(poll);
         poll = null;
-        if (typeof dep.reiniciar === "function") dep.reiniciar(e);
+        if (typeof dep.restart === "function") dep.restart(e);
         else shutdown({ relaunch: true });
         return;
       }
@@ -1091,14 +1091,14 @@ export async function start({
         log(`aviso: no pude atender la petición del panel de T3: ${err?.message ?? err}`);
       }
       // 3) Snapshot of the native panel state (every minute; only writes if it changed).
-      if (dep.publicar !== false && Date.now() - lastSnapshot > 60_000) {
+      if (dep.publish !== false && Date.now() - lastSnapshot > 60_000) {
         lastSnapshot = Date.now();
         try {
           t3Native.publishState(folder);
         } catch {}
       }
     };
-    poll = setInterval(tick, dep.intervaloMs ?? 2000);
+    poll = setInterval(tick, dep.intervalMs ?? 2000);
     poll.unref?.();
     setImmediate(tick);
   }
@@ -1108,7 +1108,7 @@ export async function start({
     if (isClosed) return;
     isClosed = true;
     if (timer) clearTimeout(timer);
-    if (watchdog) watchdog.parar();
+    if (watchdog) watchdog.stop();
     if (poll) clearInterval(poll);
     let relaunched = false;
     const relaunchOnce = () => {
@@ -1140,7 +1140,7 @@ export async function start({
     stateFile: stateFile,
     noToken,
     close: shutdown,
-    vigia: watchdog,
+    watchdog: watchdog,
   };
 }
 

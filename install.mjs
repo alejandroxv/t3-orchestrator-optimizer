@@ -515,7 +515,7 @@ function cleanOrchestratorAgent(dir) {
     return; // unreadable config: not the migration's concern
   }
   if (!parsed.exists) return;
-  const cfg = parsed.datos;
+  const cfg = parsed.data;
   const orchestrator = cfg.agent?.orchestrator;
   const isFromV1 =
     orchestrator && orchestrator.mode === "primary" && typeof orchestrator.prompt === "string" && /Eres un orquestador/.test(orchestrator.prompt);
@@ -679,9 +679,9 @@ function printStatus(label, dir, pluginFile) {
   const cfg = readJson(cfgPath, {});
   console.log(`  activo:    ${cfg.enabled === false ? "NO (desactivado)" : "SÍ"}`);
   console.log(`  marca:     "${cfg.mark ?? "abliterated"}"`);
-  console.log(`  defecto:   ${cfg.subagenteDefecto ?? "executor"}`);
-  if (Array.isArray(cfg.respetarAgentes) && cfg.respetarAgentes.length) {
-    console.log(`  respeta:   ${cfg.respetarAgentes.join(", ")}`);
+  console.log(`  defecto:   ${cfg.defaultSubagent ?? "executor"}`);
+  if (Array.isArray(cfg.respectedAgents) && cfg.respectedAgents.length) {
+    console.log(`  respeta:   ${cfg.respectedAgents.join(", ")}`);
   }
   if (cfg.pairs && typeof cfg.pairs === "object") {
     for (const [m, a] of Object.entries(cfg.pairs)) {
@@ -877,7 +877,7 @@ async function prepareT3Frontend(dir) {
   }
   console.log(
     r.changes
-      ? `  preparado ${r.destination} (${r.escritos} ficheros escritos, ${r.removed} borrados)`
+      ? `  preparado ${r.destination} (${r.written} ficheros escritos, ${r.removed} borrados)`
       : `  sin cambios ${r.destination}`,
   );
   if (r.active === true) {
@@ -1159,7 +1159,7 @@ async function saveKey(rawKey) {
     console.log(`  aviso: no se pudo guardar la clave (${r.error})`);
     return false;
   }
-  for (const f of r.archivos) console.log(`  clave guardada en ${f}`);
+  for (const f of r.files) console.log(`  clave guardada en ${f}`);
   persistEnv(apiKey);
   console.log("  (no se guarda en opencode.json: sigue usando {env:REFUSELESS_API_KEY})");
   return true;
@@ -1697,7 +1697,7 @@ function verifyInstallation() {
       console.log(`  FALTA     ${cap.file} (capacidades de modelos)`);
       continue;
     }
-    if (cap.corrupto) {
+    if (cap.corrupt) {
       failures++;
       console.log(`  ERROR     ${cap.file}: ${cap.error}`);
       continue;

@@ -32,8 +32,8 @@
 
   function applyT3Theme(data) {
     var root = document.documentElement;
-    root.setAttribute("data-theme", data.modo === "oscuro" ? "oscuro" : "claro");
-    var colors = data.colores && typeof data.colores === "object" ? data.colores : {};
+    root.setAttribute("data-theme", data.mode === "oscuro" ? "oscuro" : "claro");
+    var colors = data.colors && typeof data.colors === "object" ? data.colors : {};
     THEME_VARIABLES.forEach(function (itemName) {
       if (safeCssValue(colors[itemName])) root.style.setProperty("--" + itemName, colors[itemName]);
       else root.style.removeProperty("--" + itemName);
@@ -78,7 +78,7 @@
 
     function attempt(retries) {
       return fetch(path, {
-        method: opt.metodo || "GET",
+        method: opt.method || "GET",
         headers: headers,
         body: body,
         cache: "no-store",
@@ -97,7 +97,7 @@
           if (!r.ok) {
             var err = new Error((data && data.error) || "Error " + r.status);
             err.status = r.status;
-            err.datos = data;
+            err.data = data;
             err.payload = data;
             throw err;
           }
@@ -199,7 +199,7 @@
 
   /** List of problems the server sent in the error body (or null if there are none). */
   function problemsOf(e) {
-    var body = e && (e.payload || e.datos);
+    var body = e && (e.payload || e.data);
     var list = body && body.problems;
     return Array.isArray(list) && list.length ? list : null;
   }
@@ -603,7 +603,7 @@
         mono: true,
         destination: a.pairs[modelId],
         note: agentNote(a.pairs[modelId], "Su pareja."),
-        sustituta: overridingRule(provider, modelId),
+        substitute: overridingRule(provider, modelId),
       });
     });
     if (mark) {
@@ -613,12 +613,12 @@
         mono: false,
         destination: fallbackAgent,
         note: agentNote(fallbackAgent, "Reserva genérica, para quien no tiene pareja."),
-        sustituta: null,
+        substitute: null,
       });
     }
 
     rows.forEach(function (f) {
-      var tr = create("tr", "default" + (f.sustituta ? " replaced" : "") + (off ? " off" : ""));
+      var tr = create("tr", "default" + (f.substitute ? " replaced" : "") + (off ? " off" : ""));
 
       var tdStatus = create("td");
       tdStatus.appendChild(create("span", "label-default", "por defecto"));
@@ -636,8 +636,8 @@
       tr.appendChild(planBCell(planBOf("agent", f.destination, "")));
 
       var tdNote = create("td", "note");
-      if (f.sustituta) {
-        compose(tdNote, [["strong", null, "Sustituida por tu regla " + f.sustituta.id + "."]]);
+      if (f.substitute) {
+        compose(tdNote, [["strong", null, "Sustituida por tu regla " + f.substitute.id + "."]]);
       }
       else tdNote.appendChild(document.createTextNode(f.note));
       tr.appendChild(tdNote);
@@ -661,7 +661,7 @@
 
   function toggle(rule, control) {
     api("/api/regla/" + encodeURIComponent(rule.id) + "/estado", {
-      metodo: "POST",
+      method: "POST",
       body: { enabled: control.checked },
     })
       .then(function () {
@@ -681,7 +681,7 @@
       "Después, cuando uses " + rule.model + " volverá a aplicarse el comportamiento por defecto.",
     );
     if (!ok) return;
-    api("/api/regla/" + encodeURIComponent(rule.id), { metodo: "DELETE" })
+    api("/api/regla/" + encodeURIComponent(rule.id), { method: "DELETE" })
       .then(function () {
         notify("ok", "Regla " + rule.id + " borrada.");
         return reload(true);
@@ -710,25 +710,25 @@
       type: "Delega en un agente ya preparado: trae su propio modelo, sus instrucciones y sus " +
         "herramientas. Solo escribes su nombre.",
       destination: "Nombre del agente, sin barra.",
-      ejemplo: "executor-qwen4",
+      example: "executor-qwen4",
       note: "",
-      frase: "usando un perfil (un agente ya preparado, con su propio modelo y herramientas)",
+      phrase: "usando un perfil (un agente ya preparado, con su propio modelo y herramientas)",
     },
     model: {
       type: "Delega igual que siempre, pero tú eliges el modelo. Útil para enviar el trabajo a " +
         "otro modelo sin crear un perfil nuevo.",
       destination: "proveedor/modelo.",
-      ejemplo: "refuseless/deepseek-v4.1-flash-1017",
+      example: "refuseless/deepseek-v4.1-flash-1017",
       note: "",
-      frase: "cambiando solo el modelo",
+      phrase: "cambiando solo el modelo",
     },
     external: {
       type: "Sale a otro programa (Claude, Gemini, Codex…) en un hilo aparte, sin el contexto de " +
         "esta conversación.",
       destination: "providerInstanceId/modelo (en T3 Code).",
-      ejemplo: "claudeAgent/claude-opus-5-5",
+      example: "claudeAgent/claude-opus-5-5",
       note: "deja solo claudeAgent/ para el modelo por defecto; los alias legacy (opus, sonnet, haiku, fable) se resuelven al slug del manifiesto",
-      frase: "saliendo a otro proveedor (un hilo aparte que no ve el historial)",
+      phrase: "saliendo a otro proveedor (un hilo aparte que no ve el historial)",
     },
   };
 
@@ -738,9 +738,9 @@
 
   // Pairs known by model name. If Settings has an exact pair, that one wins.
   var PAIRS_BY_NAME = [
-    { trozo: "qwen4", agent: "executor-qwen4", name: "Qwen4" },
-    { trozo: "kimi", agent: "executor-kimi", name: "Kimi" },
-    { trozo: "deepseek", agent: "executor-deepseek", name: "DeepSeek" },
+    { fragment: "qwen4", agent: "executor-qwen4", name: "Qwen4" },
+    { fragment: "kimi", agent: "executor-kimi", name: "Kimi" },
+    { fragment: "deepseek", agent: "executor-deepseek", name: "DeepSeek" },
   ];
 
   /**
@@ -761,7 +761,7 @@
     }
     for (var j = 0; j < PAIRS_BY_NAME.length; j++) {
       var p = PAIRS_BY_NAME[j];
-      if (m.indexOf(p.trozo) >= 0) {
+      if (m.indexOf(p.fragment) >= 0) {
         return { value: p.agent, why: "es la pareja de " + p.name + ": el mismo modelo sin abliterated" };
       }
     }
@@ -1106,7 +1106,7 @@
       ", el trabajo irá a ",
       destination ? ["strong", null, chosenTargetLabel()] : ["em", null, "(elige el destino)"],
       " ",
-      ["strong", null, t.frase],
+      ["strong", null, t.phrase],
       ".",
     ]);
     if (type === "external") {
@@ -1268,9 +1268,9 @@
     $("row-external").style.display = type === "external" ? "" : "none";
     // Target help: format, example and (if there is one) note. The placeholder follows the example.
     $("r-destination-help-text").textContent = t.destination;
-    $("r-destination-example").textContent = t.ejemplo;
+    $("r-destination-example").textContent = t.example;
     $("r-destination-note").textContent = t.note ? "(" + t.note + ")" : "";
-    $("r-destination").placeholder = "p. ej. " + t.ejemplo;
+    $("r-destination").placeholder = "p. ej. " + t.example;
     // Target suggestions according to the type.
     var list = $("list-destinations");
     clear(list);
@@ -1325,8 +1325,8 @@
 
     var wasEdit = !!editingId;
     var request = wasEdit
-      ? api("/api/regla/" + encodeURIComponent(editingId), { metodo: "PUT", body: data })
-      : api("/api/regla", { metodo: "POST", body: data });
+      ? api("/api/regla/" + encodeURIComponent(editingId), { method: "PUT", body: data })
+      : api("/api/regla", { method: "POST", body: data });
 
     request
       .then(function () {
@@ -1545,7 +1545,7 @@
   function catalogShorts() {
     var set = {};
     ((toolsCatalog && toolsCatalog.tools) || []).forEach(function (t) {
-      set[String(t.corto)] = true;
+      set[String(t.short)] = true;
     });
     return set;
   }
@@ -1703,7 +1703,7 @@
     data[key] = el.checked === true;
     savingSettings = true;
     lockSettingsSwitches(true);
-    api("/api/ajustes", { metodo: "PUT", body: data })
+    api("/api/ajustes", { method: "PUT", body: data })
       .then(function (r) {
         if (status) status.settings = r.settings;
         if (r && r.settings) originalSettings = JSON.parse(JSON.stringify(r.settings));
@@ -1729,7 +1729,7 @@
     savingSettings = true;
     lockSettingsSwitches(true);
     var data = readSettingsForm();
-    api("/api/ajustes", { metodo: "PUT", body: data })
+    api("/api/ajustes", { method: "PUT", body: data })
       .then(function (r) {
         notify("ok", "Ajustes guardados. El plugin los usará en la próxima delegación.");
         if (status) status.settings = r.settings;
@@ -1768,7 +1768,7 @@
       cat.agents.forEach(function (a) {
         var li = create("li");
         li.appendChild(document.createTextNode(a.name));
-        li.appendChild(create("span", null, a.model || a.modo || ""));
+        li.appendChild(create("span", null, a.model || a.mode || ""));
         agentsContainer.appendChild(li);
       });
       $("count-agents").textContent = String(cat.agents.length);
@@ -1940,7 +1940,7 @@
     var notice = $("notice-capabilities");
     if (c.error) {
       notice.hidden = false;
-      notice.textContent = c.corrupto
+      notice.textContent = c.corrupt
         ? "capabilities.json está corrupto y no se pisa: " + c.error +
           " Corrígelo o bórralo y pulsa «Refrescar» para reconstruirlo."
         : "No se pueden leer las capacidades: " + c.error;
@@ -1989,7 +1989,7 @@
     list: [],
     selection: null, // threadId of the open conversation
     tree: null,
-    nodo: null, // selected node within the tree
+    node: null, // selected node within the tree
     detail: null, // { sesion, contexto } of the selected node
     options: null, // target catalog (once)
     plan: [], // editable copy of the node's plan
@@ -2047,7 +2047,7 @@
 
   function canRunPlan() {
     var status = conv.planStatus || "draft";
-    return !!(conv.nodo && conv.nodo.sessionId) && conv.plan.length > 0 && status !== "confirmed" && status !== "running";
+    return !!(conv.node && conv.node.sessionId) && conv.plan.length > 0 && status !== "confirmed" && status !== "running";
   }
 
   // Step 2 cards. They are created once and polling only updates their text (does not steal focus).
@@ -2083,7 +2083,7 @@
   }
 
   function renderActions() {
-    var hasSession = !!(conv.nodo && conv.nodo.sessionId);
+    var hasSession = !!(conv.node && conv.node.sessionId);
     var detailRow = conv.detail || {};
     var session = detailRow.session || null;
     var ctx = detailRow.context || {};
@@ -2109,7 +2109,7 @@
       b.querySelector(".action-card__desc").textContent = description[a.id];
       b.disabled = a.id === "detail" ? false : a.id === "run" ? !canRunPlan() : !hasSession;
     });
-    $("conv-without-session").hidden = !conv.nodo || hasSession;
+    $("conv-without-session").hidden = !conv.node || hasSession;
   }
 
   var TASK_STATES = [
@@ -2317,7 +2317,7 @@
       if (n.model) parts.push(n.model);
       if (n.status && n.status !== "active") parts.push(n.status);
       op.textContent = (level ? "\u00a0\u00a0".repeat(level - 1) + "└ " : "") + parts.join(" · ");
-      if (conv.nodo && conv.nodo.threadId === n.threadId) op.selected = true;
+      if (conv.node && conv.node.threadId === n.threadId) op.selected = true;
       sel.appendChild(op);
       (n.children || []).forEach(function (h) { paint(h, level + 1); });
     })(conv.tree, 0);
@@ -2365,7 +2365,7 @@
     $("conv-plan-without-save").hidden = !conv.planEdited;
     $("conv-barra-changes").hidden = !conv.planEdited;
 
-    var hasSession = !!(conv.nodo && conv.nodo.sessionId);
+    var hasSession = !!(conv.node && conv.node.sessionId);
     $("conv-confirm-plan").disabled = !canRunPlan();
     // Only shown when they apply: an empty or draft plan is neither reopened nor cancelled.
     $("conv-cancel-plan").hidden = !conv.plan.length || status === "cancelled";
@@ -2499,7 +2499,7 @@
   }
 
   function renderConvNode() {
-    var node = conv.nodo;
+    var node = conv.node;
     if (!node) return;
     var detailRow = conv.detail || {};
     var session = detailRow.session || null;
@@ -2586,7 +2586,7 @@
    * of /api/conversaciones/:threadId for the root node (one request fewer).
    */
   function convSelectedNode(node, pre) {
-    conv.nodo = node;
+    conv.node = node;
     renderConvTree();
     if (!node.sessionId) {
       conv.detail = null;
@@ -2678,7 +2678,7 @@
         return api("/api/conversaciones/" + encodeURIComponent(conv.selection)).then(function (r) {
           conv.tree = r.tree || null;
           if (!conv.tree) return;
-          var id = conv.nodo && conv.nodo.threadId;
+          var id = conv.node && conv.node.threadId;
           var found = id ? findNode(conv.tree, id) : null;
           if (found) {
             var pre = found.threadId === conv.tree.threadId
@@ -2697,12 +2697,12 @@
   }
 
   function saveSession() {
-    if (!conv.nodo || !conv.nodo.sessionId) return;
+    if (!conv.node || !conv.node.sessionId) return;
     var body = {
       destination: $("conv-destination").value,
       note: $("conv-note").value.trim(),
     };
-    api("/api/sesion/" + encodeURIComponent(conv.nodo.sessionId), { metodo: "PUT", body: body })
+    api("/api/sesion/" + encodeURIComponent(conv.node.sessionId), { method: "PUT", body: body })
       .then(function (r) {
         notify("ok", "Guardado. Se aplicará en la siguiente delegación de esta conversación.");
         conv.detail = { session: (conv.detail && conv.detail.session) || null, context: r.context || null, plan: r.plan || null };
@@ -2715,7 +2715,7 @@
 
   /** Saves the whole plan (title, prompt, target and Plan B of each task). Promise: saved? */
   function savePlan(quiet) {
-    if (!conv.nodo || !conv.nodo.sessionId) return Promise.resolve(false);
+    if (!conv.node || !conv.node.sessionId) return Promise.resolve(false);
     var tasks = conv.plan
       .filter(function (t) { return String(t.title || t.prompt || "").trim(); })
       .map(function (t) {
@@ -2724,7 +2724,7 @@
         if (t.fallback) item.fallback = t.fallback;
         return item;
       });
-    return api("/api/sesion/" + encodeURIComponent(conv.nodo.sessionId) + "/plan", { metodo: "PUT", body: { tasks: tasks } })
+    return api("/api/sesion/" + encodeURIComponent(conv.node.sessionId) + "/plan", { method: "PUT", body: { tasks: tasks } })
       .then(function (r) {
         if (!quiet) notify("ok", "Plan guardado. Cada tarea es un .md editable a mano.");
         conv.planEdited = false; // already saved: the server is the source of truth again
@@ -2758,7 +2758,7 @@
   // ---- «Nueva tarea» form: it can be cancelled without leaving a trace in the plan.
 
   function openNewTask() {
-    if (!conv.nodo || !conv.nodo.sessionId) return;
+    if (!conv.node || !conv.node.sessionId) return;
     var form = $("conv-new-task");
     form.reset();
     fillSelect($("conv-nt-destination"), targetOptions("auto"), "auto");
@@ -2773,7 +2773,7 @@
     if (!form || form.hidden) return;
     form.hidden = true;
     form.reset();
-    $("conv-add-task").disabled = !(conv.nodo && conv.nodo.sessionId);
+    $("conv-add-task").disabled = !(conv.node && conv.node.sessionId);
   }
 
   /** With no pending edits it is saved immediately (POST); with them, it joins the local edit. */
@@ -2793,7 +2793,7 @@
     }
     var btn = $("conv-nt-add");
     btn.disabled = true;
-    api("/api/sesion/" + encodeURIComponent(conv.nodo.sessionId) + "/plan", { metodo: "POST", body: task })
+    api("/api/sesion/" + encodeURIComponent(conv.node.sessionId) + "/plan", { method: "POST", body: task })
       .then(function (r) {
         closeNewTask();
         applyPlan(r.plan);
@@ -2809,9 +2809,9 @@
 
   /** Confirms / cancels / reopens the plan and refreshes its state. */
   function changePlanStateUI(action) {
-    if (!conv.nodo || !conv.nodo.sessionId) return;
-    var path = "/api/sesion/" + encodeURIComponent(conv.nodo.sessionId) + "/plan/" + action;
-    api(path, { metodo: "PUT", body: {} })
+    if (!conv.node || !conv.node.sessionId) return;
+    var path = "/api/sesion/" + encodeURIComponent(conv.node.sessionId) + "/plan/" + action;
+    api(path, { method: "PUT", body: {} })
       .then(function (r) {
         conv.planEdited = false; // explicit action: reloads the plan from the server
         applyPlan(r.plan);
@@ -2896,10 +2896,10 @@
     var job = e.job || null;
     var running = job && job.status === "running";
     // The last job only counts if it is later than the installed build.
-    var recent = job && job.fin && (!e.builtAt || job.fin >= e.builtAt);
+    var recent = job && job.end && (!e.builtAt || job.end >= e.builtAt);
     var failure = !running && recent && job.status === "error";
-    var finished = !running && job && job.status === "ok" && job.fin &&
-      Date.now() - Date.parse(job.fin) < 10 * 60 * 1000;
+    var finished = !running && job && job.status === "ok" && job.end &&
+      Date.now() - Date.parse(job.end) < 10 * 60 * 1000;
 
     window.clearTimeout(t3Native.timer);
     if (running) t3Native.timer = window.setTimeout(loadT3Native, 4000);
@@ -2919,7 +2919,7 @@
       text = "Reconstruyendo el panel para T3 Code v" + (job.t3Version || e.t3Version || "?") +
         "… Tarda uno o dos minutos; al terminar, T3 recarga la ventana sola.";
     } else if (failure) {
-      text = "No se pudo reconstruir: " + (job.pista || job.error || "error desconocido") +
+      text = "No se pudo reconstruir: " + (job.hint || job.error || "error desconocido") +
         " El panel anterior sigue instalado. Si T3 falla con él: Ctrl+K → Custom frontend → Restore bundled frontend.";
     } else if (finished && !e.needsRebuild) {
       text = "Panel reconstruido para T3 Code v" + (job.t3Version || e.t3Version) + ".";
@@ -2940,7 +2940,7 @@
       "Si algo falla, el panel actual se queda como está.");
     if (!ok) return;
     $("btn-t3-rebuild").disabled = true;
-    api("/api/t3-native/rebuild", { metodo: "POST", body: { confirmar: true } })
+    api("/api/t3-native/rebuild", { method: "POST", body: { confirmar: true } })
       .then(function () { return loadT3Native(); })
       .catch(function (e) {
         notify("error", "No se pudo empezar la reconstrucción.", problemsOf(e) || [explainError(e)]);
@@ -3005,7 +3005,7 @@
     if (!file) return;
     var reader = new FileReader();
     reader.onload = function () {
-      api("/api/importar", { metodo: "POST", body: { content: String(reader.result), name: file.name } })
+      api("/api/importar", { method: "POST", body: { content: String(reader.result), name: file.name } })
         .then(function (r) {
           var detail = (r.conflicts || []).slice(0, 20);
           if (r.ok) notify("ok", importedPhrase(r.added.length), detail);
@@ -3015,7 +3015,7 @@
         .catch(function (e) {
           // The server sends 409 with {ok:false, conflictos:[...]}. api() throws an enriched
           // Error (e.payload/e.datos), so the detail can be rendered here.
-          var body = e.payload || e.datos || {};
+          var body = e.payload || e.data || {};
           var conflicts = (body.conflicts || []).slice(0, 20);
           if (conflicts.length) {
             notify("notice", "No se importó nada: estas reglas chocan con las que ya tienes. Bórralas o edítalas y vuelve a importar.", conflicts);
@@ -3038,7 +3038,7 @@
   });
 
   $("btn-folder").addEventListener("click", function () {
-    api("/api/abrir-carpeta", { metodo: "POST" }).catch(function (e) {
+    api("/api/abrir-carpeta", { method: "POST" }).catch(function (e) {
       notify("error", "No se pudo abrir la carpeta.", [
         explainError(e),
         "La ruta está bajo el título: puedes copiarla y abrirla a mano.",
@@ -3051,7 +3051,7 @@
   $("btn-go-settings").addEventListener("click", function () { activatePanel("settings", true); });
   $("btn-refresh-destinations").addEventListener("click", function () {
     clearMessages();
-    api("/api/destinos/refrescar", { metodo: "POST" })
+    api("/api/destinos/refrescar", { method: "POST" })
       .then(function (r) {
         notify(
           "ok",
@@ -3069,7 +3069,7 @@
     clearMessages();
     var b = $("btn-refresh-capabilities");
     b.disabled = true;
-    api("/api/capacidades/refrescar", { metodo: "POST" })
+    api("/api/capacidades/refrescar", { method: "POST" })
       .then(function (r) {
         capabilities = r;
         renderCapabilities();
@@ -3194,16 +3194,16 @@
     conv.planEdited = false;
     conv.selection = null;
     conv.tree = null;
-    conv.nodo = null;
+    conv.node = null;
     conv.action = null;
     convGo("list");
     convLoadList(false);
   });
   $("conv-branch").addEventListener("change", function () {
     var n = findNode(conv.tree, this.value);
-    if (!n || (conv.nodo && conv.nodo.threadId === n.threadId)) return;
+    if (!n || (conv.node && conv.node.threadId === n.threadId)) return;
     if (!canDiscardPlan("cambias de rama")) {
-      this.value = conv.nodo ? conv.nodo.threadId : "";
+      this.value = conv.node ? conv.node.threadId : "";
       return;
     }
     conv.planEdited = false;

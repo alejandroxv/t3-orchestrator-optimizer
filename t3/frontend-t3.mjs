@@ -285,9 +285,9 @@ export async function sync({
   dir,
   asar = defaultAsarPath(),
   destination,
-  forzar: force = false,
+  force: force = false,
   statusOnly: statusOnly = false,
-  rutaAjustesT3: t3SettingsPath = t3DesktopSettingsPath(),
+  t3SettingsPath: t3SettingsPath = t3DesktopSettingsPath(),
 } = {}) {
   const config = path.resolve(dir ?? (await loadCore()).defaultDir());
   const folder = path.resolve(destination ?? path.join(config, "t3-frontend"));
@@ -360,7 +360,7 @@ export async function sync({
       written++;
     }
     writeAtomic(path.join(folder, FINGERPRINT_NAME), JSON.stringify(newFingerprint, null, 2) + "\n");
-    return { ok: true, ...base, changes: true, escritos: written, removed: deleted, active, port: ui.port };
+    return { ok: true, ...base, changes: true, written: written, removed: deleted, active, port: ui.port };
   } catch (e) {
     return { ok: false, ...base, reason: String(e?.message ?? e), active };
   } finally {
@@ -396,7 +396,7 @@ async function main(argv) {
     if (a === "--dir") opt.dir = argv[++i];
     else if (a === "--asar") opt.asar = argv[++i];
     else if (a === "--destino") opt.destination = argv[++i];
-    else if (a === "--forzar") opt.forzar = true;
+    else if (a === "--forzar") opt.force = true;
     else if (a === "--estado") opt.statusOnly = true;
     else if (a === "--quiet") quiet = true;
     else if (a === "--json") asJson = true;
@@ -419,7 +419,7 @@ async function main(argv) {
   }
   if (quiet) return 0;
   const lines = [];
-  if (r.changes) lines.push(`Frontend de T3 con Delegaciones preparado (${r.escritos} ficheros escritos, ${r.removed} borrados).`);
+  if (r.changes) lines.push(`Frontend de T3 con Delegaciones preparado (${r.written} ficheros escritos, ${r.removed} borrados).`);
   else lines.push(r.reason ? `Sin cambios: ${r.reason}.` : "El frontend de T3 con Delegaciones ya estaba al día.");
   lines.push(`  carpeta: ${r.destination}`);
   if (r.active === true) {

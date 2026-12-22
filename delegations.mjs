@@ -538,7 +538,7 @@ Ejemplos:
 `;
 
 function main(argv) {
-  const opts = { json: false, dryRun: false, forzar: false };
+  const opts = { json: false, dryRun: false, force: false };
   const positionals = [];
   let command = "";
 

@@ -169,7 +169,7 @@ export function buildZip(entries) {
   const localParts = [];
   const centralParts = [];
   let offset = 0;
-  for (const { name: itemName, datos: data } of entries) {
+  for (const { name: itemName, data: data } of entries) {
     const nameBuf = Buffer.from(itemName, "utf8");
     const compressed = zlib.deflateRawSync(data, { level: 9 });
     // If compressing does not help, store as is (method 0).
@@ -262,7 +262,7 @@ export function readZip(buf) {
     const data = method === 0 ? Buffer.from(raw) : zlib.inflateRawSync(raw);
     if (data.length !== rawLen) throw new Error(`tamaño distinto en ${itemName}`);
     if (crc32(data) !== crc) throw new Error(`CRC distinto en ${itemName}`);
-    entries.push({ name: itemName, datos: data });
+    entries.push({ name: itemName, data: data });
   }
   return entries;
 }
@@ -281,7 +281,7 @@ function readVersion() {
  * Generates folder + ZIP.
  * @returns {{carpeta:string, zip:string|null, ficheros:number, bytes:number, comprobado:boolean}}
  */
-export function packageArchive({ output: outDir = path.join(ROOT_DIR, "dist"), noZip: noZip = false, forzar: force = false, log = console.log } = {}) {
+export function packageArchive({ output: outDir = path.join(ROOT_DIR, "dist"), noZip: noZip = false, force: force = false, log = console.log } = {}) {
   const version = readVersion();
   const itemName = `t3-orchestrator-optimizer-${version}`;
   const folder = path.join(outDir, itemName);
@@ -311,14 +311,14 @@ export function packageArchive({ output: outDir = path.join(ROOT_DIR, "dist"), n
         fs.chmodSync(destination, 0o755);
       } catch {}
     }
-    entries.push({ name: rel, datos: data });
+    entries.push({ name: rel, data: data });
     bytes += data.length;
   }
   log(`  ${files.length} ficheros (${(bytes / 1024).toFixed(1)} KB) -> ${folder}`);
 
   // Warning if a path from THIS machine slips in (package privacy).
   const homeDir = os.homedir();
-  for (const { name: rel, datos: data } of entries) {
+  for (const { name: rel, data: data } of entries) {
     if (!/\.(mjs|js|json|md|cmd|sh|ts|tsx|txt)$/i.test(rel)) continue;
     const text = data.toString("utf8");
     if (text.includes(homeDir)) log(`  aviso: ${rel} contiene la ruta de esta máquina (${homeDir})`);
@@ -333,7 +333,7 @@ export function packageArchive({ output: outDir = path.join(ROOT_DIR, "dist"), n
   let zipSize = null;
   if (!noZip) {
     // Inside the ZIP the folder is prefixed: extracting does not scatter the files.
-    const zipEntries = entries.map((e) => ({ name: `${itemName}/${e.name}`, datos: e.datos }));
+    const zipEntries = entries.map((e) => ({ name: `${itemName}/${e.name}`, data: e.data }));
     const buf = buildZip(zipEntries);
     fs.writeFileSync(zip, buf);
     // Real verification: the ZIP is re-read and names and bytes are compared.
@@ -344,7 +344,7 @@ export function packageArchive({ output: outDir = path.join(ROOT_DIR, "dist"), n
     for (const original of zipEntries) {
       const readEntry = readEntries.find((e) => e.name === original.name);
       if (!readEntry) throw new Error(`el ZIP no contiene ${original.name}`);
-      if (!readEntry.datos.equals(original.datos)) throw new Error(`el ZIP difiere en ${original.name}`);
+      if (!readEntry.data.equals(original.data)) throw new Error(`el ZIP difiere en ${original.name}`);
     }
     zipSize = buf.length;
     log(`  ZIP verificado: ${(zipSize / 1024).toFixed(1)} KB -> ${zip}`);
@@ -394,7 +394,7 @@ async function main(argv) {
     const r = packageArchive({
       output: outDir,
       noZip: args.includes("--sin-zip"),
-      forzar: args.includes("--forzar"),
+      force: args.includes("--forzar"),
     });
     console.log(`\nListo:\n  carpeta: ${r.folder}${r.zip ? `\n  zip:     ${r.zip}` : ""}`);
     console.log("  Instalar en otro PC: descomprime el ZIP y ejecuta install.cmd (Windows) o ./install.sh.");

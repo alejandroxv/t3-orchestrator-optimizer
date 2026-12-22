@@ -51,12 +51,12 @@ console.log("\n=== t3-native: state ===");
   check("T3 changed version: outdated", e.outdated && e.builtVersion === "0.1.17" && /v0\.1\.18/.test(e.reason), e.reason);
 
   e = m.nativeState({ dir, t3Version: "0.1.17" });
-  check("same version and same sources: up to date", !e.needsRebuild && !e.mejoras, JSON.stringify(e));
+  check("same version and same sources: up to date", !e.needsRebuild && !e.improvements, JSON.stringify(e));
 
   const fingerprint = m.readFingerprint(destination);
   fs.writeFileSync(path.join(destination, m.NATIVE_FINGERPRINT), JSON.stringify({ ...fingerprint, sources: "otro-hash" }));
   e = m.nativeState({ dir, t3Version: "0.1.17" });
-  check("different panel sources: improvements (not urgent)", e.mejoras && !e.outdated && e.needsRebuild);
+  check("different panel sources: improvements (not urgent)", e.improvements && !e.outdated && e.needsRebuild);
   m.writeFingerprint(destination, { t3Version: "0.1.17", packageDir: e.packageDir });
 }
 
@@ -171,7 +171,7 @@ console.log("\n=== web interface: watches the T3 panel's files ===");
     idleMin: 0,
     exitOnClose: false,
     vigiaT3: false,
-    watchFiles: { intervaloMs: 40, reiniciar: (e) => restarts.push(e), launch: () => (launches++, { ok: true }), publicar: false },
+    watchFiles: { intervalMs: 40, restart: (e) => restarts.push(e), launch: () => (launches++, { ok: true }), publish: false },
   });
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const uiPath = path.join(d, "delegations-ui.json");
@@ -193,7 +193,7 @@ console.log("\n=== web interface: watches the T3 panel's files ===");
     idleMin: 0,
     exitOnClose: false,
     vigiaT3: false,
-    watchFiles: { intervaloMs: 40, reiniciar: (e) => restarts.push(e), publicar: false },
+    watchFiles: { intervalMs: 40, restart: (e) => restarts.push(e), publish: false },
   });
   const a2 = JSON.parse(fs.readFileSync(uiPath, "utf8"));
   fs.writeFileSync(uiPath, JSON.stringify({ port: a2.port, token: "e".repeat(32) }));

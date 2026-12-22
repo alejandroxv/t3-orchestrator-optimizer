@@ -233,7 +233,7 @@
       if (v) colors[ours] = v;
     }
     const dark = document.documentElement.classList.contains("dark");
-    return { type: "delegaciones:tema", modo: dark ? "oscuro" : "claro", colores: colors };
+    return { type: "delegaciones:tema", mode: dark ? "oscuro" : "claro", colors: colors };
   }
 
   function sendTheme() {

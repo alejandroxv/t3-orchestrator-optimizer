@@ -131,7 +131,7 @@ console.log("\n=== T3 frontend: T3 not installed -> wait fingerprint (no retry e
   // T3 "will be installed" at t3Root/Programs/t3code/resources/server.asar; t3Root is the existing ancestor.
   const asar = path.join(t3Root, "Programs", "t3code", "resources", "server.asar");
 
-  const r1 = await t3.sync({ dir: config, asar, destination, rutaAjustesT3: path.join(root, "no.json") });
+  const r1 = await t3.sync({ dir: config, asar, destination, t3SettingsPath: path.join(root, "no.json") });
   check("without T3: ok=false and espera=true", !r1.ok && r1.wait === true && /no encuentro T3/.test(r1.reason ?? ""), JSON.stringify(r1));
   const fingerprintPath = path.join(destination, t3.FINGERPRINT_NAME);
   check("leaves a wait fingerprint in the frontend folder", fs.existsSync(fingerprintPath));
@@ -146,7 +146,7 @@ console.log("\n=== T3 frontend: T3 not installed -> wait fingerprint (no retry e
   // Second call without changes: it does not rewrite the fingerprint.
   const fingerprintMtime = fs.statSync(fingerprintPath).mtimeMs;
   await new Promise((r) => setTimeout(r, 30));
-  const r2 = await t3.sync({ dir: config, asar, destination, rutaAjustesT3: path.join(root, "no.json") });
+  const r2 = await t3.sync({ dir: config, asar, destination, t3SettingsPath: path.join(root, "no.json") });
   check("second call without changes: does not rewrite the fingerprint", r2.wait === true && fs.statSync(fingerprintPath).mtimeMs === fingerprintMtime);
 
   // T3 appears (Programs is created inside raiz): the ancestor's mtime changes -> the plugin
@@ -159,7 +159,7 @@ console.log("\n=== T3 frontend: T3 not installed -> wait fingerprint (no retry e
 
   // --estado does not write the wait fingerprint.
   const target2 = path.join(root, "frontend2");
-  await t3.sync({ dir: config, asar, destination: target2, statusOnly: true, rutaAjustesT3: path.join(root, "no.json") });
+  await t3.sync({ dir: config, asar, destination: target2, statusOnly: true, t3SettingsPath: path.join(root, "no.json") });
   check("soloEstado does not create a wait fingerprint", !fs.existsSync(path.join(target2, t3.FINGERPRINT_NAME)));
 
   fs.rmSync(root, { recursive: true, force: true });

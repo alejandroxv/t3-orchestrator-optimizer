@@ -1536,7 +1536,7 @@ const RE_AGENT_DESTINATION = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
 const RE_MODEL_DESTINATION = /^[^/\s]+\/[^/\s]+$/;
 const RE_EXTERNAL_DESTINATION = /^[^/\s]+\/[^/\s]*$/;
 
-type CatalogAgent = { name: string; model: string; modo: string };
+type CatalogAgent = { name: string; model: string; mode: string };
 type CatalogData = { models: string[]; agents: CatalogAgent[] };
 
 type ModelCapability = {
@@ -1553,7 +1553,7 @@ type ModelCapability = {
 
 type CapabilitiesState = {
   exists: boolean;
-  corrupto: boolean;
+  corrupt: boolean;
   error: string | null;
   updatedAt: string;
   models: ModelCapability[];
@@ -1562,17 +1562,17 @@ type CapabilitiesState = {
 const EMPTY_CATALOG: CatalogData = { models: [], agents: [] };
 const EMPTY_CAPABILITIES: CapabilitiesState = {
   exists: false,
-  corrupto: false,
+  corrupt: false,
   error: null,
   updatedAt: "",
   models: [],
 };
 
 /** Minimal frontmatter of an agent (same extraction as readFrontmatter in the core). */
-function readAgentFrontmatter(content: string): { model: string; modo: string } {
+function readAgentFrontmatter(content: string): { model: string; mode: string } {
   const rawValue = content.replace(/^\uFEFF/, "").replace(/\r\n/g, "\n");
   const m = rawValue.match(/^---\n([\s\S]*?)\n---/);
-  if (!m) return { model: "", modo: "" };
+  if (!m) return { model: "", mode: "" };
   let model = "";
   let modo = "";
   for (const line of (m[1] ?? "").split("\n")) {
@@ -1585,14 +1585,14 @@ function readAgentFrontmatter(content: string): { model: string; modo: string } 
     if (clave === "model") model = valor;
     else if (clave === "mode") modo = valor;
   }
-  return { model, modo };
+  return { model, mode: modo };
 }
 
 /** Reads opencode.json/opencode.jsonc and agents/ (and agent/) from the config folder. */
 async function readCatalogPanel(
   environmentId: EnvironmentId,
   configDir: string | null,
-): Promise<{ datos: CatalogData; error: string | null }> {
+): Promise<{ data: CatalogData; error: string | null }> {
   const readCfg = (nombre: string): Promise<ReadResult> =>
     configDir === null
       ? readRelative(environmentId, `${CONFIG_RELATIVE}/${nombre}`)
@@ -1639,12 +1639,12 @@ async function readCatalogPanel(
         const nombre = fileName.replace(/\.md$/i, "");
         if (agentes.some((a) => a.name === nombre)) continue; // agents/ wins over agent/
         const md = await readFromConfig(environmentId, configDir, `${sub}/${fileName}`);
-        const info = md.ok && md.exists ? readAgentFrontmatter(md.content) : { model: "", modo: "" };
-        agentes.push({ name: nombre, model: info.model, modo: info.modo });
+        const info = md.ok && md.exists ? readAgentFrontmatter(md.content) : { model: "", mode: "" };
+        agentes.push({ name: nombre, model: info.model, mode: info.mode });
       }
     }
   }
-  return { datos: { models, agents: agentes }, error };
+  return { data: { models, agents: agentes }, error };
 }
 
 /** Normalizes a Plan B like normalizePlanB in the core (null if invalid). */
@@ -2313,12 +2313,12 @@ export function DelegationsPanel() {
     else if (capacidades.exists) {
       const parsed = parseJson(capacidades.content);
       if (!parsed.ok) {
-        capData = { ...EMPTY_CAPABILITIES, exists: true, corrupto: true, error: parsed.error };
+        capData = { ...EMPTY_CAPABILITIES, exists: true, corrupt: true, error: parsed.error };
       } else if (!isObject(parsed.value)) {
         capData = {
           ...EMPTY_CAPABILITIES,
           exists: true,
-          corrupto: true,
+          corrupt: true,
           error: t("notJsonObject"),
         };
       } else {
@@ -2330,7 +2330,7 @@ export function DelegationsPanel() {
           : [];
         capData = {
           exists: true,
-          corrupto: false,
+          corrupt: false,
           error: null,
           updatedAt: text(doc.updatedAt),
           models,
@@ -2354,7 +2354,7 @@ export function DelegationsPanel() {
           const shortNames = new Set<string>();
           for (const entry of valor.tools) {
             if (!isObject(entry)) continue;
-            const short = text(entry.corto) || shortToolNamePanel(entry.name);
+            const short = text(entry.short) || shortToolNamePanel(entry.name);
             if (short) shortNames.add(short);
           }
           shortTools = shortNames.size > 0 ? [...shortNames] : null;
@@ -2386,7 +2386,7 @@ export function DelegationsPanel() {
       rawSettings,
       destinationsError,
       destinations: destinationsData,
-      catalog: catalogRead.datos,
+      catalog: catalogRead.data,
       catalogError: catalogRead.error,
       capabilities: capData,
       toolsError,
@@ -2821,7 +2821,7 @@ export function DelegationsPanel() {
       if (text(e.label)) output.label = text(e.label);
       return output;
     });
-    for (const ag of currentCatalog.datos.agents) {
+    for (const ag of currentCatalog.data.agents) {
       const clave = ag.name.toLowerCase();
       if (localKeys.has(clave)) continue;
       localKeys.add(clave);
@@ -2917,7 +2917,7 @@ export function DelegationsPanel() {
       setNotice({ type: "error", text: t("capabilitiesRequireWriting") });
       return;
     }
-    if (status.capabilities.corrupto) {
+    if (status.capabilities.corrupt) {
       setNotice({ type: "error", text: `${t("capabilitiesCorrupt")} ${status.capabilities.error ?? ""}` });
       return;
     }
@@ -3289,7 +3289,7 @@ export function DelegationsPanel() {
   const runningT3Version = serverAppVersion || text(nativePanel.nativeSnapshot?.t3Version);
   const nativeOutdated =
     runningT3Version !== "" && compiledPanelVersion !== "" && runningT3Version !== compiledPanelVersion;
-  const nativeImprovements = !nativeOutdated && nativePanel.nativeSnapshot?.mejoras === true;
+  const nativeImprovements = !nativeOutdated && nativePanel.nativeSnapshot?.improvements === true;
   const nativeNoFingerprint =
     !nativeOutdated && !nativeImprovements && nativePanel.wasRead > 0 && nativePanel.fingerprint === null && nativePanel.nativeSnapshot?.noFingerprint === true;
   const nativeNoPackage = nativePanel.nativeSnapshot?.canRebuild === false;
@@ -4983,7 +4983,7 @@ export function DelegationsPanel() {
                 {status.catalog.agents.map((a) => (
                   <li key={a.name} className="flex items-center justify-between gap-2 text-[11px]">
                     <span className="truncate text-foreground">{a.name}</span>
-                    <span className="truncate font-mono text-muted-foreground">{a.model || a.modo}</span>
+                    <span className="truncate font-mono text-muted-foreground">{a.model || a.mode}</span>
                   </li>
                 ))}
               </ul>
@@ -5099,7 +5099,7 @@ export function DelegationsPanel() {
         </div>
         {status.capabilities.error ? (
           <div className="rounded-md border border-destructive/40 bg-destructive/10 px-2 py-1 text-[11px] text-foreground">
-            {status.capabilities.corrupto
+            {status.capabilities.corrupt
               ? `${t("capabilitiesCorrupt")} ${status.capabilities.error}`
               : `${t("capabilitiesErrorPrefix")} ${status.capabilities.error}`}
           </div>
@@ -5857,9 +5857,9 @@ export function DelegationsPanel() {
           ) : jobStatus === "error" ? (
             <div className="flex flex-col gap-1">
               <Note>{t("t3Failed").replace("{error}", text(nativeJob?.error) || "?")}</Note>
-              {text(nativeJob?.pista) ? (
+              {text(nativeJob?.hint) ? (
                 <p className="text-xs text-muted-foreground">
-                  {`${t("t3WhatToDo")} ${text(nativeJob?.pista)}`}
+                  {`${t("t3WhatToDo")} ${text(nativeJob?.hint)}`}
                 </p>
               ) : null}
             </div>
@@ -6073,7 +6073,7 @@ export function DelegationsPanel() {
       </datalist>
       <datalist id="delegar-lista-agentes">
         {status.catalog.agents.map((a) => (
-          <option key={a.name} value={a.name} label={a.model || a.modo} />
+          <option key={a.name} value={a.name} label={a.model || a.mode} />
         ))}
       </datalist>
       <datalist id="delegar-lista-destinos">

@@ -211,12 +211,12 @@ console.log("\n=== C2) atomic write, .bak-* and corrupt JSON ===");
   // Corrupt: never overwritten.
   fs.writeFileSync(file, "{ esto no es json", "utf8");
   const r4 = cap.saveCapabilities(dir, { version: 1, updatedAt: "c", models: {} });
-  check("corrupt JSON returns an error", r4.ok === false && r4.corrupto === true, JSON.stringify(r4));
+  check("corrupt JSON returns an error", r4.ok === false && r4.corrupt === true, JSON.stringify(r4));
   check("corrupt JSON is left intact", fs.readFileSync(file, "utf8") === "{ esto no es json");
 
   const emptyDir = tmpDir("cap-vacio");
   fs.writeFileSync(path.join(emptyDir, "capabilities.json"), "   ", "utf8");
-  const r5 = await cap.updateCapabilities({ dir: emptyDir, soloSiFalta: true, t3Dir: dirT3, dbPaths: [dbPath] });
+  const r5 = await cap.updateCapabilities({ dir: emptyDir, onlyIfMissing: true, t3Dir: dirT3, dbPaths: [dbPath] });
   check("soloSiFalta with corrupt JSON does not overwrite it", r5.ok === false && fs.readFileSync(path.join(emptyDir, "capabilities.json"), "utf8") === "   ", JSON.stringify(r5));
 }
 

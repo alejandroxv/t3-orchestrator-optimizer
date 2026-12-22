@@ -201,7 +201,7 @@ function modelFamily(id) {
  * family; if that fails too, the cheapest of the available normal ones. Same rule as
  * `elegirGemeloNormal` in lib/delegations-core.mjs (the tests compare a corpus).
  */
-export function pickNormalTwin({ id, disponibles: available = [], precios: prices = {} } = {}) {
+export function pickNormalTwin({ id, available: available = [], prices: prices = {} } = {}) {
   const base = baseWithoutAbliterated(id);
   if (!base) return null;
   const normalModels = (available || [])
@@ -303,11 +303,11 @@ function normalizeSettings(rawInput) {
     provider: String(raw.provider ?? "refuseless").trim().toLowerCase(),
     mark: String(raw.mark ?? "abliterated").trim().toLowerCase(),
     pairs: pairs,
-    subagenteDefecto: String(raw.defaultSubagent ?? raw.subagent ?? "executor").trim() || "executor",
+    defaultSubagent: String(raw.defaultSubagent ?? raw.subagent ?? "executor").trim() || "executor",
     // They are compared by short name (without the MCP namespace).
     allowed: new Set(rawAllowed.map((t) => shortName(t))),
     // Agents that are not overwritten on rewrite: reviewer, general-fast, etc.
-    respetarAgentes: new Set(rawRespect.map((t) => String(t).trim().toLowerCase()).filter(Boolean)),
+    respectedAgents: new Set(rawRespect.map((t) => String(t).trim().toLowerCase()).filter(Boolean)),
     // Per-conversation destination selector (asks on the first block of each session).
     askDestination: raw.askDestination === true,
     alwaysPlan: raw.alwaysPlan === true,
@@ -344,7 +344,7 @@ function normalizeSettings(rawInput) {
       ? raw.refusalFallback
       : "auto",
     // Extra refusal patterns (regex or text), in addition to the built-in ones.
-    patronesRechazo: Array.isArray(raw.refusalPatterns)
+    refusalPatterns: Array.isArray(raw.refusalPatterns)
       ? raw.refusalPatterns.filter((p) => typeof p === "string" && p.trim())
       : [],
     // UI auto-start from this plugin (health-check on the persisted port and,
@@ -481,7 +481,7 @@ function loadAliasIndex() {
   return indexes;
 }
 
-let aliasIndexCache = { clave: "", indice: new Map() };
+let aliasIndexCache = { key: "", index: new Map() };
 
 function aliasIndex() {
   const folder = t3Dir();
@@ -491,10 +491,10 @@ function aliasIndex() {
   ]
     .map((f) => `${f}:${safeMtime(f)}`)
     .join("|");
-  if (aliasIndexCache.clave === key) return aliasIndexCache.indice;
-  aliasIndexCache = { clave: key, indice: loadAliasIndex() };
-  log("alias.t3", { folder: folder, entries: aliasIndexCache.indice.size });
-  return aliasIndexCache.indice;
+  if (aliasIndexCache.key === key) return aliasIndexCache.index;
+  aliasIndexCache = { key: key, index: loadAliasIndex() };
+  log("alias.t3", { folder: folder, entries: aliasIndexCache.index.size });
+  return aliasIndexCache.index;
 }
 
 export function slugByAlias(indexes, provider, model) {
@@ -565,7 +565,7 @@ function settings() {
       ...cfg,
       pairs: Object.fromEntries(cfg.pairs),
       allowed: [...cfg.allowed],
-      respetarAgentes: [...cfg.respetarAgentes],
+      respectedAgents: [...cfg.respectedAgents],
     });
   } catch (e) {
     // A corrupt file must NOT block the whole session: it is disabled and a warning is shown.
@@ -659,7 +659,7 @@ function toolSource(itemName) {
 
 /** Catalog entry built from the real name: {nombre, corto, origen, mcp?}. */
 function catalogEntry(itemName) {
-  const entry = { name: itemName, corto: shortName(itemName), origin: toolSource(itemName) };
+  const entry = { name: itemName, short: shortName(itemName), origin: toolSource(itemName) };
   if (entry.origin === "mcp") {
     if (itemName.startsWith("mcp__")) {
       const parts = itemName.split("__");
@@ -699,7 +699,7 @@ async function dumpToolsCatalog(api) {
       seen.add(internal);
       tools.push(catalogEntry(internal));
     }
-    tools.sort((a, b) => a.corto.localeCompare(b.corto) || a.name.localeCompare(b.name));
+    tools.sort((a, b) => a.short.localeCompare(b.short) || a.name.localeCompare(b.name));
     const doc = { version: 1, updatedAt: new Date().toISOString(), tools };
     const tmp = `${TOOLS_CATALOG}.tmp-${process.pid}`;
     fs.writeFileSync(tmp, JSON.stringify(doc, null, 2) + "\n", "utf8");
@@ -1197,7 +1197,7 @@ function t3AsarChanged() {
   }
 }
 
-function syncT3Frontend(reason, { siempre: always = false } = {}) {
+function syncT3Frontend(reason, { always: always = false } = {}) {
   try {
     if (settings().frontendT3 === false) return false;
     if (!fs.existsSync(T3_SYNC)) return false;
@@ -1275,7 +1275,7 @@ function refreshModelsOnStartup(reason) {
  * `forzar: true` starts it even if `autoUi` is false (used by `abrir_ui`: it is an explicit
  * request from the user in the chat, not the setup's auto-start).
  */
-function launchUi(port, { forzar: force = false } = {}) {
+function launchUi(port, { force: force = false } = {}) {
   const cfg = settings();
   if (cfg.autoUi === false && !force) {
     log("ui.autostart", { skipped: "autoUi:false" });
@@ -1384,7 +1384,7 @@ function normalizeText(text) {
 
 /** Is it a guardrail refusal? Returns { rechazo, motivo }. */
 function isRejection(text, patterns = [], maxShort = 1200) {
-  if (typeof text !== "string" || !text.trim()) return { rechazo: false, reason: "sin texto" };
+  if (typeof text !== "string" || !text.trim()) return { refusal: false, reason: "sin texto" };
   const clean = normalizeText(text);
   const short = text.trim().length < maxShort;
   const signal = WORK_SIGNALS.find((re) => re.test(text));
@@ -1398,18 +1398,18 @@ function isRejection(text, patterns = [], maxShort = 1200) {
     })
     .filter(Boolean);
   const matches = [...REFUSAL_PATTERNS, ...extras].find((re) => re.test(clean));
-  if (!matches) return { rechazo: false, reason: "sin frase de rechazo" };
+  if (!matches) return { refusal: false, reason: "sin frase de rechazo" };
   // RULE: only a SHORT text with a refusal phrase counts as a refusal. A long text (>=
   // maxShort) is an explanation or a report, not a flat refusal: if it also carries signs of
   // work, it is discarded; and if it does not, it is left alone too, because it may be a
   // legitimate explanation ("lo siento, la función X hace Y y por eso...").
   if (!short) {
     return {
-      rechazo: false,
+      refusal: false,
       reason: signal ? `texto largo con trabajo hecho (${signal.source})` : "texto largo sin señales de trabajo",
     };
   }
-  return { rechazo: true, reason: `coincide ${matches.source}` };
+  return { refusal: true, reason: `coincide ${matches.source}` };
 }
 
 // ------------------------------------------------------------------ model down (provider)
@@ -1506,7 +1506,7 @@ export function fallbackForOutage(delegation, entry, cfg) {
   if (planB) {
     const norm = normalizePlanB(planB) ?? planB;
     const planBModel = modelOfPlanB(planB);
-    const planBAgent = planBIsOfType(norm, "agent") ? planBParts(norm).resto : null;
+    const planBAgent = planBIsOfType(norm, "agent") ? planBParts(norm).rest : null;
     const planBHealthy = planBModel ? healthy(planBModel) : planBAgent ? healthy(modelOfAgent(planBAgent)) : true;
     if (planBHealthy && !(planBModel && downed.has(modelKey(planBModel)))) {
       return { planB, origin: "plan-b" };
@@ -1514,7 +1514,7 @@ export function fallbackForOutage(delegation, entry, cfg) {
   }
 
   const agents = agentsWithModel();
-  const preferred = [cfg?.subagenteDefecto, "executor-deepseek", "executor", ...Object.keys(agents)];
+  const preferred = [cfg?.defaultSubagent, "executor-deepseek", "executor", ...Object.keys(agents)];
   const seen = new Set();
   for (const itemName of preferred) {
     if (!itemName || seen.has(itemName)) continue;
@@ -1573,15 +1573,15 @@ function planBIsOfType(planB, type) {
 function planBParts(planB) {
   const v = String(planB ?? "");
   const i = v.indexOf(":");
-  if (i <= 0) return { type: "", resto: v };
-  return { type: internalType(v.slice(0, i)), resto: v.slice(i + 1) };
+  if (i <= 0) return { type: "", rest: v };
+  return { type: internalType(v.slice(0, i)), rest: v.slice(i + 1) };
 }
 
 /** Model id inside a Plan B (to pass it as `model:`), or null if it is not a model one. */
 function modelOfPlanB(planB) {
   const d = normalizePlanB(planB);
   if (!d) return null;
-  const { type, resto: rest } = planBParts(d);
+  const { type, rest: rest } = planBParts(d);
   return type === "model" ? rest : null;
 }
 
@@ -1684,7 +1684,7 @@ function dynamicPair(info, cfg) {
   // as is (it may be an agent). It is consulted before recomputing, to respect the refresh.
   try {
     const auto = JSON.parse(fs.readFileSync(AUTO_PAIRS_FILE, "utf8").replace(/^\uFEFF/, ""));
-    const pairs = auto?.pairs ?? auto?.paresPorDefecto ?? {};
+    const pairs = auto?.pairs ?? auto?.defaultPairs ?? {};
     const written = Object.entries(pairs).find(([k]) => normalizeModelId(k).toLowerCase() === realId.toLowerCase());
     if (written && typeof written[1] === "string" && written[1].trim()) {
       const value = written[1].trim();
@@ -1703,7 +1703,7 @@ function dynamicPair(info, cfg) {
   const provider = String(info?.providerID || cfg?.provider || "refuseless").toLowerCase();
   const available = [...availableModels()].map((m) => m.replace(/^[^/]+\//, ""));
   const prices = pricesFromCapabilities();
-  const twin = pickNormalTwin({ id: modelID, disponibles: available, precios: prices });
+  const twin = pickNormalTwin({ id: modelID, available: available, prices: prices });
   if (!twin) return null;
 
   const ref = `${provider}/${twin}`;
@@ -1793,7 +1793,7 @@ function rememberDelegation(sessionID, delegation, signature, finalKey) {
   const key = String(finalKey ?? signature ?? "");
   if (!key) return;
   m.delete(key);
-  m.set(key, { delegation: delegation, firma: signature });
+  m.set(key, { delegation: delegation, signature: signature });
   while (m.size > MAX_SESSION_RECORDS) m.delete(m.keys().next().value);
 }
 /** Record of the current call (by its signature); if there is no entry, null. */
@@ -2191,7 +2191,7 @@ function waitSyncPlugin(ms) {
   }
 }
 
-function withLockPlugin(fn, { waitMs: waitMs = 5000, retryMs: retryMs = 25, rancioMs: staleMs = 30000 } = {}) {
+function withLockPlugin(fn, { waitMs: waitMs = 5000, retryMs: retryMs = 25, staleMs: staleMs = 30000 } = {}) {
   const file = LOCK_FILE;
   const already = locksInProgress.get(file) || 0;
   if (already > 0) {
@@ -3244,14 +3244,14 @@ function delegationOfTask(t, cfg, info, rulesList, sessionDestination = "") {
  */
 function spawnOfTask(t, cfg, info, rulesList, sessionDestination = "") {
   const d = delegationOfTask(t, cfg, info, rulesList, sessionDestination);
-  if (!d) return { agent: cfg.subagenteDefecto };
-  if (d.type === "agent") return { agent: d.subagent || cfg.subagenteDefecto };
+  if (!d) return { agent: cfg.defaultSubagent };
+  if (d.type === "agent") return { agent: d.subagent || cfg.defaultSubagent };
   if (d.type === "model") {
     const destination = String(d.destination ?? "");
     const i = destination.indexOf("/");
-    if (i <= 0) return { agent: cfg.subagenteDefecto }; // «modelo:» without a provider: as usual
+    if (i <= 0) return { agent: cfg.defaultSubagent }; // «modelo:» without a provider: as usual
     return {
-      agent: d.subagent || cfg.subagenteDefecto,
+      agent: d.subagent || cfg.defaultSubagent,
       model: { providerID: destination.slice(0, i), id: destination.slice(i + 1) },
     };
   }
@@ -3430,7 +3430,7 @@ async function postMcpT3(cred, status, message) {
     authorization: cred.authorization,
   };
   if (status.session) headers["mcp-session-id"] = status.session;
-  if (status.protocolo) headers["mcp-protocol-version"] = status.protocolo;
+  if (status.protocol) headers["mcp-protocol-version"] = status.protocol;
   const r = await fetch(cred.url, {
     method: "POST",
     headers,
@@ -3480,7 +3480,7 @@ export async function callToolT3(cred, itemName, args) {
     let status = t3McpSessions.get(key);
     try {
       if (!status) {
-        status = { session: null, protocolo: null, id: 0 };
+        status = { session: null, protocol: null, id: 0 };
         const start = await postMcpT3(cred, status, {
           jsonrpc: "2.0",
           id: ++status.id,
@@ -3488,7 +3488,7 @@ export async function callToolT3(cred, itemName, args) {
           params: { protocolVersion: MCP_PROTOCOL, capabilities: {}, clientInfo: { name: "abliterated-optimizer", version: "3" } },
         });
         if (!start || start.error) throw new Error(start?.error?.message || "initialize sin respuesta");
-        status.protocolo = String(start.result?.protocolVersion ?? MCP_PROTOCOL);
+        status.protocol = String(start.result?.protocolVersion ?? MCP_PROTOCOL);
         await postMcpT3(cred, status, { jsonrpc: "2.0", method: "notifications/initialized" });
         t3McpSessions.set(key, status);
       }
@@ -3501,7 +3501,7 @@ export async function callToolT3(cred, itemName, args) {
       if (!r) throw new Error("tools/call sin respuesta");
       if (r.error) {
         const msg = String(r.error.message ?? JSON.stringify(r.error));
-        return { ok: false, codigo: RE_T3_CODE.exec(msg)?.[1] ?? "rpc", error: msg.slice(0, 500) };
+        return { ok: false, code: RE_T3_CODE.exec(msg)?.[1] ?? "rpc", error: msg.slice(0, 500) };
       }
       const res = r.result ?? {};
       const text = mcpContentText(res.content);
@@ -3519,15 +3519,15 @@ export async function callToolT3(cred, itemName, args) {
       if (looksLikeFailure) {
         const msg = String(data?.message ?? text ?? "fallo sin detalle");
         const code = String(data?.code ?? RE_T3_CODE.exec(`${msg} ${text}`)?.[1] ?? "error");
-        return { ok: false, codigo: code, error: msg.slice(0, 500), datos: data };
+        return { ok: false, code: code, error: msg.slice(0, 500), data: data };
       }
-      return { ok: true, datos: data ?? {} };
+      return { ok: true, data: data ?? {} };
     } catch (e) {
       t3McpSessions.delete(key);
       lastError = String(e?.message ?? e);
     }
   }
-  return { ok: false, codigo: "red", error: lastError.slice(0, 500) };
+  return { ok: false, code: "red", error: lastError.slice(0, 500) };
 }
 
 /** Model of the local agent `nombre` for T3: destinations.json and, failing that, its frontmatter. */
@@ -3551,7 +3551,7 @@ function t3ModelOfAgent(itemName) {
  */
 export function t3TargetOfTask(t, cfg, info, rulesList, sessionDestination = "") {
   const d = delegationOfTask(t, cfg, info, rulesList, sessionDestination);
-  const fallbackAgent = cfg?.subagenteDefecto || "executor";
+  const fallbackAgent = cfg?.defaultSubagent || "executor";
   if (!d) {
     const model = t3ModelOfAgent(fallbackAgent);
     return model ? { providerInstanceId: T3_OPENCODE_INSTANCE, model } : null;
@@ -3604,7 +3604,7 @@ function pickT3Batch(plan, cfg, info, sessionDestination) {
     if (inProgress.some((x) => tasksConflict(x, t))) continue;
     batch.push({ t, target });
   }
-  return { lote: batch, noTarget: noTarget };
+  return { batch: batch, noTarget: noTarget };
 }
 
 /** Launches a task with `delegate_task`; records `t3:<taskId>` if it goes well. */
@@ -3624,13 +3624,13 @@ async function delegateTaskT3(cred, sessionId, plan, { t, target }) {
   };
   const r = await callToolT3(cred, "delegate_task", args);
   if (!r.ok) return r;
-  const taskId = String(r.datos?.taskId ?? r.datos?.task?.id ?? "");
-  if (!taskId) return { ok: false, codigo: "sin_task", error: "delegate_task no devolvió taskId" };
+  const taskId = String(r.data?.taskId ?? r.data?.task?.id ?? "");
+  if (!taskId) return { ok: false, code: "sin_task", error: "delegate_task no devolvió taskId" };
   markTaskMd(sessionId, t.id, "running", { childSession: `${T3_PREFIX}${taskId}` });
   // The first status query waits a whole interval: T3 asks not to read a task in
   // progress too early (the end notice to the parent is the normal route).
   t3Polls.set(`${sessionId}|${t.id}`, Date.now());
-  log("t3.lanzada", { sessionId: sessionId, task: t.id, taskId, target, thread: r.datos?.childThreadId ?? null });
+  log("t3.lanzada", { sessionId: sessionId, task: t.id, taskId, target, thread: r.data?.childThreadId ?? null });
   return { ok: true, taskId };
 }
 
@@ -3638,14 +3638,14 @@ async function delegateTaskT3(cred, sessionId, plan, { t, target }) {
 function returnTaskT3(sessionId, t, r) {
   // Configuration failures (model/provider/permissions): `error`, so the user sees it
   // and fixes the destination; relaunching it every 30 s would not fix it. The rest go back to the queue.
-  const permanent = /unavailable|capability_denied|escalation_denied|invalid_request|target_required/.test(String(r.codigo));
+  const permanent = /unavailable|capability_denied|escalation_denied|invalid_request|target_required/.test(String(r.code));
   try {
     markTaskMd(sessionId, t.id, permanent ? "error" : "pending");
     const plan = readPlanFromMd(sessionId);
-    plan.planError = `No se pudo lanzar la tarea "${t.id}" en T3 (${r.codigo}): ${r.error}`;
+    plan.planError = `No se pudo lanzar la tarea "${t.id}" en T3 (${r.code}): ${r.error}`;
     writePlanMd(sessionId, plan);
   } catch {}
-  log("t3.lanzamiento.error", { sessionId: sessionId, task: t.id, codigo: r.codigo, error: r.error, definitivo: permanent });
+  log("t3.lanzamiento.error", { sessionId: sessionId, task: t.id, code: r.code, error: r.error, definitivo: permanent });
 }
 
 /**
@@ -3662,7 +3662,7 @@ async function clearT3Launch(sessionId) {
     for (const item of ent.tasks) {
       const r = await delegateTaskT3(ent.cred, sessionId, ent.plan, item);
       if (r.ok) continue;
-      if (r.codigo === "parent_not_active") remaining.push(item);
+      if (r.code === "parent_not_active") remaining.push(item);
       else returnTaskT3(sessionId, item.t, r);
     }
     ent.tasks = remaining;
@@ -3697,7 +3697,7 @@ async function launchBatchT3(api, sessionId, cred, plan, batch) {
   // Visible and protected against duplicates from now on (UI + parent's block).
   for (const { t } of batch) markTaskMd(sessionId, t.id, "running", { childSession: T3_LAUNCHING });
   t3Launches.set(sessionId, { since: Date.now(), cred, plan, tasks: batch.slice() });
-  if (await clearT3Launch(sessionId)) return { launched: batch.length, turno: false };
+  if (await clearT3Launch(sessionId)) return { launched: batch.length, turn: false };
   log("t3.turno", { sessionId: sessionId, tasks: (t3Launches.get(sessionId)?.tasks ?? []).map((x) => x.t.id) });
   // The turn may take a while to start (or `prompt` may wait for it to finish): it is launched without
   // blocking and, in parallel, retried; the `experimental.model.resolve` hook also launches
@@ -3709,7 +3709,7 @@ async function launchBatchT3(api, sessionId, cred, plan, batch) {
     await sleep(T3_TURN_WAIT_MS);
     if (await clearT3Launch(sessionId)) break;
   }
-  return { launched: batch.length - (t3Launches.get(sessionId)?.tasks.length ?? 0), turno: true };
+  return { launched: batch.length - (t3Launches.get(sessionId)?.tasks.length ?? 0), turn: true };
 }
 
 /** Hung launch (the parent's turn never arrived): its tasks go back to the queue. */
@@ -3718,7 +3718,7 @@ function expireT3Launch(sessionId, now = Date.now()) {
   if (!ent || ent.busy || now - ent.since < T3_LAUNCH_MAX_MS) return false;
   t3Launches.delete(sessionId);
   for (const { t } of ent.tasks) {
-    returnTaskT3(sessionId, t, { codigo: "parent_not_active", error: "el turno del hilo padre no llegó a empezar" });
+    returnTaskT3(sessionId, t, { code: "parent_not_active", error: "el turno del hilo padre no llegó a empezar" });
   }
   return true;
 }
@@ -3738,15 +3738,15 @@ async function reviewTasksT3(sessionId, plan, cred, { sondeoMs: pollMs = T3_POLL
     const taskId = childSessId.slice(T3_PREFIX.length);
     const r = await callToolT3(cred, "task_status", { taskId });
     if (!r.ok) {
-      if (r.codigo === "task_not_found" || r.codigo === "thread_not_found") {
+      if (r.code === "task_not_found" || r.code === "thread_not_found") {
         // The T3 task no longer exists: it is relaunched like an abandonment (counts as a retry).
         recoverAbandonedTaskMd(sessionId, t.id, { action: "reintentar" });
         changes++;
       }
-      log("t3.estado.error", { sessionId: sessionId, task: t.id, taskId, codigo: r.codigo, error: r.error });
+      log("t3.estado.error", { sessionId: sessionId, task: t.id, taskId, code: r.code, error: r.error });
       continue;
     }
-    const d = r.datos ?? {};
+    const d = r.data ?? {};
     if (d.workState !== "result_available") continue;
     const final = String(d.latestTerminalStatus ?? d.status ?? "");
     if (final === "completed") {
@@ -3932,7 +3932,7 @@ export async function watchPlanNow(api = lastApi, { sondeoT3Ms: t3PollMs = T3_PO
         if (await reviewTasksT3(sessionId, plan, bridge.cred, { sondeoMs: t3PollMs })) plan = readPlanFromMd(sessionId);
         if (t3Launches.has(sessionId)) continue; // a launch is in flight
         if (Date.now() - last < PROMPT_WAIT_MS) continue;
-        const { lote: batch, noTarget: noTarget } = pickT3Batch(plan, cfg, info, sessionDestination);
+        const { batch: batch, noTarget: noTarget } = pickT3Batch(plan, cfg, info, sessionDestination);
         if (!batch.length) {
           if (noTarget.length && !plan.tasks.some((t) => t.status === "running")) {
             // Destination that T3 cannot run (e.g. an agent with no known model): a
@@ -3951,7 +3951,7 @@ export async function watchPlanNow(api = lastApi, { sondeoT3Ms: t3PollMs = T3_PO
           if (r.launched < batch.length) lastPrompt.set(sessionId, Date.now());
         } catch (e) {
           t3Launches.delete(sessionId);
-          for (const { t } of batch) returnTaskT3(sessionId, t, { codigo: "error", error: String(e?.message ?? e) });
+          for (const { t } of batch) returnTaskT3(sessionId, t, { code: "error", error: String(e?.message ?? e) });
           lastPrompt.set(sessionId, Date.now());
           res.errors.push({ sessionId: sessionId, error: String(e?.message ?? e) });
         }
@@ -4181,7 +4181,7 @@ function resolveDelegation(info, cfg, list) {
       fallback: "",
       modelID: info.modelID,
       ruleId: "",
-      parejaAuto: auto.ref,
+      autoPair: auto.ref,
     };
   }
 
@@ -4189,8 +4189,8 @@ function resolveDelegation(info, cfg, list) {
   if (cfg.mark && modelIdLower.includes(cfg.mark)) {
     return {
       type: "agent",
-      destination: cfg.subagenteDefecto,
-      subagent: cfg.subagenteDefecto,
+      destination: cfg.defaultSubagent,
+      subagent: cfg.defaultSubagent,
       context: "full",
       fallback: "",
       modelID: info.modelID,
@@ -4305,7 +4305,7 @@ function briefPrefix() {
 }
 
 /** Error message when a work tool is blocked. */
-function blockMessage(toolName, delegation, { delegateDisponible: delegateAvailable = false, reserva: defaultAgent = "executor" } = {}) {
+function blockMessage(toolName, delegation, { delegateAvailable: delegateAvailable = false, reserve: defaultAgent = "executor" } = {}) {
   const base = `Herramienta "${toolName}" bloqueada: esta sesión usa el modelo "${delegation.modelID}", que solo orquesta.`;
 
   if (delegation.type === "external") {
@@ -4580,7 +4580,7 @@ export default {
                 const hasLauncher = fs.existsSync(UI_LAUNCHER);
                 if (!alive && hasLauncher) {
                   // Explicit user request: starts the UI even if `autoUi` is false.
-                  launchUi(port, { forzar: true });
+                  launchUi(port, { force: true });
                   // The spawn is detached: a short wait for the server to listen (never blocks
                   // more than ~3 s; if it does not respond, the URL is returned anyway).
                   for (let i = 0; i < 8 && !alive; i++) {
@@ -5153,7 +5153,7 @@ export default {
           const isRetry =
             (planBModel && requestedModel === planBModel) || (planBAgent && requestedAgent === planBAgent);
           if (isRetry) {
-            log("rechazo.reintento", { sessionID: ev.sessionID, firma: signature, planB: previous.planB, attempt: previous.n });
+            log("rechazo.reintento", { sessionID: ev.sessionID, signature: signature, planB: previous.planB, attempt: previous.n });
             return; // let through without rewriting
           }
         }
@@ -5322,14 +5322,14 @@ export default {
           log("pregunta", {
             sessionID: ev.sessionID,
             options: options.map((o) => o.id),
-            directa: directDelegation,
+            direct: directDelegation,
           });
           throw new Error(hasPlan(questionMessage(ev.tool, delegation, options, { directDelegation: directDelegation })));
         }
         log("pregunta.sin.catalogo", {
           sessionID: ev.sessionID,
           error: cat.error,
-          directa: directDelegation,
+          direct: directDelegation,
         });
         if (withoutCatalog === "seguir") return false;
         throw new Error(
@@ -5382,7 +5382,7 @@ export default {
             // subagent, with the rule's `fallback` or, if there is none, the reserve subagent.
             // If it were not rewritten, the model would be left with no valid route (the external destination
             // does not exist in this catalog).
-            const agent = localFallbackAgent(delegation.fallback, cfg.subagenteDefecto);
+            const agent = localFallbackAgent(delegation.fallback, cfg.defaultSubagent);
             // First delegation of the conversation: if the destination must be asked, it is cut here.
             maybeAskDestination({ noCatalog: "seguir", directDelegation: true });
             const entry = entryOf(ev) ?? {};
@@ -5419,7 +5419,7 @@ export default {
           log("externo.transformado", {
             sessionID: ev.sessionID,
             since: tool,
-            hacia: delegatedTool,
+            to: delegatedTool,
             target: newInput.target,
             context: delegation.context,
             chars: brief.length,
@@ -5441,7 +5441,7 @@ export default {
           target: delegation.destination,
           rule: delegation.ruleId,
         });
-        block({ delegateDisponible: isAvailable, reserva: cfg.subagenteDefecto });
+        block({ delegateAvailable: isAvailable, reserve: cfg.defaultSubagent });
         return;
       }
       // ---- Delegation to a subagent (subagent/task) --------------------------------------
@@ -5462,14 +5462,14 @@ export default {
           const requested = typeof entry[agentKey] === "string" ? entry[agentKey].trim() : "";
           // With an active rule it is ALWAYS applied, except for explicit exceptions (respetarAgentes)
           // or when it is already the destination. With a session override there are no exceptions: the user rules.
-          const exempt = !delegation.override && cfg.respetarAgentes.has(requested.toLowerCase());
+          const exempt = !delegation.override && cfg.respectedAgents.has(requested.toLowerCase());
           if (requested === delegation.subagent) {
             log("rerouted.noop", { agent: requested, sessionID: ev.sessionID });
           } else if (exempt) {
             log("rerouted.respetado", { agent: requested, sessionID: ev.sessionID });
           } else {
             assign(ev, agentKey, delegation.subagent);
-            log("rerouted", { clave: agentKey, from: requested || "(vacío)", to: delegation.subagent, sessionID: ev.sessionID });
+            log("rerouted", { key: agentKey, from: requested || "(vacío)", to: delegation.subagent, sessionID: ev.sessionID });
           }
         } else if (delegation.type === "model") {
           // The agent does not change; the target model is set. `subagent` accepts "providerID/modelID".
@@ -5528,7 +5528,7 @@ export default {
         const record = rawEntry
           ? sessionRecord(ev.sessionID, currentSignature)
           : lastSessionRecord(ev.sessionID);
-        const signature = record?.firma ?? currentSignature;
+        const signature = record?.signature ?? currentSignature;
         const delegation = record?.delegation ?? null;
 
         // ---- Target model down (503 model_unavailable and similar) --------------------
@@ -5555,11 +5555,11 @@ export default {
           }
           log("proveedor.caido", {
             sessionID: ev.sessionID,
-            firma: signature,
+            signature: signature,
             models,
             status: ev.status,
             reason: outage.reason,
-            alternativa: alternative?.planB ?? null,
+            alternative: alternative?.planB ?? null,
           });
           return;
         }
@@ -5567,9 +5567,9 @@ export default {
         // A provider failure is not a refusal: with `off` nothing else is touched.
         if (cfg.refusalFallback === "off") return;
 
-        const verdict = isRejection(text, cfg.patronesRechazo);
+        const verdict = isRejection(text, cfg.refusalPatterns);
 
-        if (!verdict.rechazo) {
+        if (!verdict.refusal) {
           // The task went fine: that signature's counter is cleared.
           if (map && map.has(signature)) map.delete(signature);
           return;
@@ -5577,7 +5577,7 @@ export default {
 
         const planB = planBOf(delegation) || planBOfEntry(entry);
         if (!planB) {
-          log("rechazo.sin.planb", { sessionID: ev.sessionID, firma: signature, reason: verdict.reason });
+          log("rechazo.sin.planb", { sessionID: ev.sessionID, signature: signature, reason: verdict.reason });
           return;
         }
 
@@ -5589,7 +5589,7 @@ export default {
         if (planBModel && isModelDown(planBModel)) {
           const alternative = fallbackForOutage(delegation, entry, cfg);
           if (!alternative || alternative.planB === planB) {
-            log("rechazo.planb.caido", { sessionID: ev.sessionID, firma: signature, planB });
+            log("rechazo.planb.caido", { sessionID: ev.sessionID, signature: signature, planB });
             return;
           }
           effectivePlanB = alternative.planB;
@@ -5608,7 +5608,7 @@ export default {
         rewriteResult(ev, message);
         log("rechazo.detectado", {
           sessionID: ev.sessionID,
-          firma: signature,
+          signature: signature,
           attempt: n,
           status: ev.status,
           reason: verdict.reason,
@@ -5660,7 +5660,7 @@ export default {
       log("ui.autostart.error", { reason: "watchdog", error: String(e) });
     }
     // T3 frontend with «Delegaciones»: kept up to date with the installed T3 version.
-    syncT3Frontend("setup", { siempre: true });
+    syncT3Frontend("setup", { always: true });
     // Models up to date when starting with T3: background refresh (brings new models and
     // recomputes the abliterated -> normal twin pairs). It never blocks startup.
     refreshModelsOnStartup("setup");

@@ -168,7 +168,7 @@ console.log("\n== synchronization ==");
   const asar = asarV1(path.join(root, "server.asar"));
   const destination = path.join(root, "frontend");
   const t3Settings = path.join(root, "desktop-settings.json");
-  const opts = { dir: config, asar, destination, rutaAjustesT3: t3Settings };
+  const opts = { dir: config, asar, destination, t3SettingsPath: t3Settings };
 
   const r1 = await t3.sync(opts);
   check("first synchronization ok and with changes", r1.ok && r1.changes, JSON.stringify(r1));
@@ -188,7 +188,7 @@ console.log("\n== synchronization ==");
   check("second time: up to date, without writing", r2.ok && !r2.changes && r2.alDia, JSON.stringify(r2));
   check("second time it does not rewrite index.html (T3 does not reload for nothing)", fs.statSync(path.join(destination, "index.html")).mtimeMs === mtimeIndex);
 
-  const r3 = await t3.sync({ ...opts, forzar: true });
+  const r3 = await t3.sync({ ...opts, force: true });
   check("--force copies again", r3.ok && r3.changes, JSON.stringify(r3));
 
   // T3 updates itself: files change and one disappears.
@@ -223,7 +223,7 @@ console.log("\n== synchronization ==");
 
   // Lock held by another synchronization in progress.
   fs.writeFileSync(path.join(destination, ".delegations-t3.lock"), "123");
-  const r6 = await t3.sync({ ...opts, forzar: true });
+  const r6 = await t3.sync({ ...opts, force: true });
   check("respects a synchronization in progress", r6.ok && !r6.changes && /en curso/.test(r6.reason ?? ""), JSON.stringify(r6));
   fs.rmSync(path.join(destination, ".delegations-t3.lock"));
 
@@ -244,7 +244,7 @@ console.log("\n== embedded mode and plugin ==");
   check("styles.css: light and dark base can be forced via data-theme", /html\[data-theme="claro"\]/.test(css) && /html\[data-theme="oscuro"\]/.test(css));
   const plugin = readText(ROOT, "opencode", "plugins", "abliterated-optimizer.js");
   check("plugin: does not launch scripts with opencode.exe (execPath)", !/process\.execPath \|\| "node"/.test(plugin) && /function nodeExecutable\(\)/.test(plugin));
-  check("plugin: synchronizes T3's frontend on startup", /syncT3Frontend\("setup", \{ siempre: true \}\)/.test(plugin));
+  check("plugin: synchronizes T3's frontend on startup", /syncT3Frontend\("setup", \{ always: true \}\)/.test(plugin));
   check("plugin: resynchronizes if T3 updates", /syncT3Frontend\("execute\.before"\)/.test(plugin) && /function t3AsarChanged\(\)/.test(plugin));
   check("plugin: can be disabled (frontendT3:false)", /settings\(\)\.frontendT3 === false/.test(plugin));
 }

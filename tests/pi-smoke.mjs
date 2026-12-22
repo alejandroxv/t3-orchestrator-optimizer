@@ -65,7 +65,7 @@ let counter = 0;
  * @param {object} [o.agentes]          .md name -> { name, model }
  * @param {boolean} [o.subagentProcess]   simulates being inside a subagent (PI_ABLITERATED_OPTIMIZER_SUBAGENT=1)
  */
-async function load({ settings, rules, agents: agents, agenteProceso: subagentProcess = false } = {}) {
+async function load({ settings, rules, agents: agents, subagentProcess: subagentProcess = false } = {}) {
   const dir = tmpDir("ext");
   const extDir = path.join(dir, "extensions");
   fs.mkdirSync(extDir, { recursive: true });
@@ -131,7 +131,7 @@ function ctxFor(dir, provider, id) {
 function toolCall(hooks, ctx, toolName, input = {}) {
   const event = { toolName, input, toolCallId: "t1" };
   const ret = hooks.tool_call(event, ctx);
-  return { bloqueado: Boolean(ret?.block), reason: ret?.reason ?? "", input: event.input, ret };
+  return { blocked: Boolean(ret?.block), reason: ret?.reason ?? "", input: event.input, ret };
 }
 
 const BASE_SETTINGS = {
@@ -151,11 +151,11 @@ console.log("\n=== P1) Without delegations.json: pairs + marker (classic behavio
   const ctx = ctxFor(dir, "refuseless", "deepseek-v4.1-flash-1017-abliterated");
 
   const block = toolCall(hooks, ctx, "bash", { command: "ls" });
-  check("bash is blocked", block.bloqueado, JSON.stringify(block.ret));
+  check("bash is blocked", block.blocked, JSON.stringify(block.ret));
   check("the message points to executor-deepseek", /executor-deepseek/.test(block.reason), block.reason);
 
   const sub = toolCall(hooks, ctx, "subagent", { agent: "executor", task: "x" });
-  check("subagent is not blocked", !sub.bloqueado);
+  check("subagent is not blocked", !sub.blocked);
   check("rewrites input.agent", sub.input.agent === "executor-deepseek", JSON.stringify(sub.input));
 
   const reviewer = toolCall(hooks, ctx, "subagent", { agent: "reviewer", task: "x" });
@@ -169,20 +169,20 @@ console.log("\n=== P1) Without delegations.json: pairs + marker (classic behavio
   check("rewrites chain[].agent", chain.input.chain[0].agent === "executor-deepseek", JSON.stringify(chain.input.chain));
 
   const allowed = toolCall(hooks, ctx, "todowrite", {});
-  check("todowrite passes", !allowed.bloqueado);
+  check("todowrite passes", !allowed.blocked);
 
   const mark = toolCall(hooks, ctxFor(dir, "refuseless", "glm-5.3-abliterated"), "read", { path: "a" });
-  check("the marker uses the default subagent", mark.bloqueado && /"executor"/.test(mark.reason), mark.reason);
+  check("the marker uses the default subagent", mark.blocked && /"executor"/.test(mark.reason), mark.reason);
 
   const foreign = toolCall(hooks, ctxFor(dir, "anthropic", "claude-x"), "bash", {});
-  check("another provider is not blocked", !foreign.bloqueado);
+  check("another provider is not blocked", !foreign.blocked);
 
   const prompt = hooks.before_agent_start({ systemPrompt: "base" }, ctx);
   check("before_agent_start adds instructions", /executor-deepseek/.test(prompt?.systemPrompt ?? ""), prompt?.systemPrompt);
   check("the system prompt keeps the original", (prompt?.systemPrompt ?? "").startsWith("base"), prompt?.systemPrompt?.slice(0, 40));
 
   const noModel = toolCall(hooks, { cwd: dir }, "bash", {});
-  check("without a model it does nothing", !noModel.bloqueado);
+  check("without a model it does nothing", !noModel.blocked);
 }
 
 // ---------------------------------------------------------------- P2. regla agente
@@ -195,7 +195,7 @@ console.log("\n=== P2) Agent-type rule (wins over pairs) ===");
   const ctx = ctxFor(dir, "refuseless", "glm-5.3-abliterated");
 
   const block = toolCall(hooks, ctx, "bash", {});
-  check("blocks", block.bloqueado, JSON.stringify(block.ret));
+  check("blocks", block.blocked, JSON.stringify(block.ret));
   check("the message points to the rule's destination", /executor-qwen4/.test(block.reason), block.reason);
 
   const sub = toolCall(hooks, ctx, "subagent", { agent: "executor", task: "x" });
@@ -212,7 +212,7 @@ console.log("\n=== P2) Agent-type rule (wins over pairs) ===");
   check("without agent the key is not invented", !("agent" in noKey.input), JSON.stringify(noKey.input));
 
   const other = toolCall(hooks, ctxFor(dir, "refuseless", "kimi-k3.1-pro-abliterated"), "bash", {});
-  check("a model with no rule or pair falls back to the marker", other.bloqueado && /"executor"/.test(other.reason), other.reason);
+  check("a model with no rule or pair falls back to the marker", other.blocked && /"executor"/.test(other.reason), other.reason);
 }
 
 // ---------------------------------------------------------------- P3. respectedAgents
@@ -242,7 +242,7 @@ console.log("\n=== P4) Model-type rule (no per-call `model` in Pi) ===");
   });
   const ctx = ctxFor(dir, "refuseless", "glm-5.3-flash-abliterated");
   const block = toolCall(hooks, ctx, "edit", {});
-  check("blocks", block.bloqueado, JSON.stringify(block.ret));
+  check("blocks", block.blocked, JSON.stringify(block.ret));
   check("the message names the destination model", /refuseless\/deepseek-v4\.1-flash-fast/.test(block.reason), block.reason);
   check("the message explains that the model goes in the .md", /frontmatter/.test(block.reason), block.reason);
 
@@ -298,7 +298,7 @@ console.log("\n=== P5) External-type rule (there is no delegate_task in Pi) ==="
   });
   const ctxA = ctxFor(a.dir, "refuseless", "kimi-k3.1-pro-abliterated");
   const block = toolCall(a.hooks, ctxA, "bash", {});
-  check("blocks", block.bloqueado, JSON.stringify(block.ret));
+  check("blocks", block.blocked, JSON.stringify(block.ret));
   check("the message names the external destination", /claudeAgent\//.test(block.reason), block.reason);
   check("the message mentions delegate_task as nonexistent", /delegate_task/.test(block.reason), block.reason);
   check("the message offers plan B", /executor-qwen4/.test(block.reason), block.reason);
@@ -320,7 +320,7 @@ console.log("\n=== P5) External-type rule (there is no delegate_task in Pi) ==="
   const subB = toolCall(b.hooks, ctxB, "subagent", { agent: "executor", task: "x" });
   check("without fallback rewrites to the fallback subagent", subB.input.agent === "executor-deepseek", JSON.stringify(subB.input));
   const msgB = toolCall(b.hooks, ctxB, "bash", {});
-  check("still blocks", msgB.bloqueado, JSON.stringify(msgB.ret));
+  check("still blocks", msgB.blocked, JSON.stringify(msgB.ret));
   check("the message names the fallback subagent", /subagente de reserva/.test(msgB.reason), msgB.reason);
   check("the message names the fallback agent", /executor-deepseek/.test(msgB.reason), msgB.reason);
 }
@@ -347,7 +347,7 @@ console.log("\n=== P6) corrupt delegations.json ===");
   const { dir, hooks } = await load({ settings: BASE_SETTINGS, rules: "{ esto no es json" });
   const ctx = ctxFor(dir, "refuseless", "deepseek-v4.1-flash-1017-abliterated");
   const r = toolCall(hooks, ctx, "bash", {});
-  check("behaves like pairs+marker", r.bloqueado && /executor-deepseek/.test(r.reason), r.reason);
+  check("behaves like pairs+marker", r.blocked && /executor-deepseek/.test(r.reason), r.reason);
   const sub = toolCall(hooks, ctx, "subagent", { agent: "executor", task: "x" });
   check("the pairs keep working", sub.input.agent === "executor-deepseek", JSON.stringify(sub.input));
 }
@@ -360,13 +360,13 @@ console.log("\n=== P7) enabled:false ===");
     rules: { version: 1, rules: [{ id: "r-1", model: "refuseless/x-abliterated", type: "agent", destination: "executor" }] },
   });
   const r = toolCall(hooks, ctxFor(dir, "refuseless", "x-abliterated"), "bash", {});
-  check("also disables the rules", !r.bloqueado, JSON.stringify(r.ret));
+  check("also disables the rules", !r.blocked, JSON.stringify(r.ret));
 }
 
 // ---------------------------------------------------------------- P8. proceso subagente
 console.log("\n=== P8) inside a subagent (PI_ABLITERATED_OPTIMIZER_SUBAGENT=1) ===");
 {
-  const { hooks } = await load({ settings: BASE_SETTINGS, agenteProceso: true });
+  const { hooks } = await load({ settings: BASE_SETTINGS, subagentProcess: true });
   check("the extension registers no hooks", !hooks.tool_call && !hooks.before_agent_start, JSON.stringify(Object.keys(hooks)));
   delete process.env.PI_ABLITERATED_OPTIMIZER_SUBAGENT;
 }

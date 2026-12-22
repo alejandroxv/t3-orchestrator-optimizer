@@ -43,7 +43,7 @@ function deny(reason) {
 }
 
 /** Decides on a call. Exportable for tests: returns null (allow) or the reason. */
-export async function decide({ entry: input, thread: thread, dir, infoHilo: threadInfo, plans: plansLib, settings }) {
+export async function decide({ entry: input, thread: thread, dir, threadInfo: threadInfo, plans: plansLib, settings }) {
   if (!thread) return null;
   if ((settings?.alwaysPlan ?? settings?.["planificarSiempre"]) !== true) return null;
   const tool = String(input?.tool_name ?? "");
@@ -55,7 +55,7 @@ export async function decide({ entry: input, thread: thread, dir, infoHilo: thre
   // (`interaction_mode_escalation_denied`): even with a confirmed plan it cannot be
   // executed here. All blocks carry a warning so the model tells the user.
   const planModeNotice =
-    String(info?.modo ?? "default") === "plan"
+    String(info?.mode ?? "default") === "plan"
       ? "Ojo: este hilo está en MODO PLAN de T3 (solo lectura, los subagentes no pueden escalar). " +
         "Avisa al usuario y pídele que cambie el hilo al modo normal para ejecutar. "
       : "";
@@ -102,7 +102,7 @@ async function main() {
   } catch {
     return;
   }
-  const reason = await decide({ entry: input, thread: thread, dir, infoHilo: threads.getThreadInfo, plans: plansLib, settings });
+  const reason = await decide({ entry: input, thread: thread, dir, threadInfo: threads.getThreadInfo, plans: plansLib, settings });
   if (reason) deny(reason);
 }
 

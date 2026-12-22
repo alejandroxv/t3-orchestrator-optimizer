@@ -86,7 +86,7 @@ try {
     dir: args.dir,
     port: args.port,
     idleMin: args.idleMin,
-    raizUi: path.join(ROOT, "ui"),
+    uiRoot: path.join(ROOT, "ui"),
     noToken: args.noToken,
     resetState: args.resetToken,
     // Port/token changes and rebuild requests left by the T3 panel.
@@ -213,7 +213,7 @@ if (args.watchParent) {
   const identityValid = (pid, raw) => {
     const startMark = processStartTime(pid);
     if (startMark == null) return true; // cannot be verified: the UI is not closed by mistake
-    const mark = Number(raw?.arranque ?? raw?.start ?? raw?.startTime);
+    const mark = Number(raw?.startup ?? raw?.start ?? raw?.startTime);
     if (Number.isFinite(mark) && mark > 0) return Math.abs(startMark - mark) <= TOLERANCE_MS;
     const ts = Number(raw?.ts);
     if (!Number.isFinite(ts) || ts <= 0) return true; // without ts there is nothing to compare against

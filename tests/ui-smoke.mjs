@@ -63,12 +63,12 @@ const { start } = await import(pathToFileURL(path.join(ROOT, "ui", "server.mjs")
 const dir = createConfig();
 const file = path.join(dir, "delegations.json");
 
-const session = await start({ dir, port: 0, idleMin: 0, raizUi: path.join(ROOT, "ui") });
+const session = await start({ dir, port: 0, idleMin: 0, uiRoot: path.join(ROOT, "ui") });
 const base = session.urlBase;
 const token = session.token;
 
 /** Authenticated API request. */
-async function api(path, { metodo: method = "GET", body, cabeceras: extraHeaders } = {}) {
+async function api(path, { method: method = "GET", body, headers: extraHeaders } = {}) {
   const headers = { "X-Token": token, ...(extraHeaders ?? {}) };
   if (body !== undefined) headers["content-type"] = "application/json";
   const r = await fetch(base + path, {
@@ -78,7 +78,7 @@ async function api(path, { metodo: method = "GET", body, cabeceras: extraHeaders
   });
   const type = r.headers.get("content-type") ?? "";
   const data = type.includes("application/json") ? await r.json() : await r.text();
-  return { status: r.status, datos: data, cabeceras: r.headers };
+  return { status: r.status, data: data, headers: r.headers };
 }
 
 console.log("\n=== UI: startup and static files ===");
@@ -378,7 +378,7 @@ console.log("\n=== UI: persistent port and token (delegations-ui.json) ===");
   // 1) First start in a new folder: creates the state with the preferred port and a random token.
   const preferredPort = await freePort();
   const d1 = createConfig();
-  const s1 = await start({ dir: d1, port: 0, idleMin: 0, raizUi: UI_ROOT, preferredPort: preferredPort });
+  const s1 = await start({ dir: d1, port: 0, idleMin: 0, uiRoot: UI_ROOT, preferredPort: preferredPort });
   check("the first start creates delegations-ui.json", fs.existsSync(statePath(d1)), statePath(d1));
   const state1 = readJson(statePath(d1));
   check(
@@ -393,7 +393,7 @@ console.log("\n=== UI: persistent port and token (delegations-ui.json) ===");
 
   // 2) Persistencia entre arranques: mismo fichero -> misma URL, token y puerto.
   await closeSession(s1);
-  const s2 = await start({ dir: d1, port: 0, idleMin: 0, raizUi: UI_ROOT });
+  const s2 = await start({ dir: d1, port: 0, idleMin: 0, uiRoot: UI_ROOT });
   check("the second start reuses the persisted port", s2.port === preferredPort, `${s2.port} vs ${preferredPort}`);
   check("the second start reuses the persisted token", s2.token === s1.token);
   check("the URL is identical across starts", s2.url === s1.url, `${s2.url} vs ${s1.url}`);
@@ -401,7 +401,7 @@ console.log("\n=== UI: persistent port and token (delegations-ui.json) ===");
   // 3) Corrupt state: it is regenerated without breaking startup.
   await closeSession(s2);
   fs.writeFileSync(statePath(d1), "{ esto no es json");
-  const s3 = await start({ dir: d1, port: 0, idleMin: 0, raizUi: UI_ROOT, preferredPort: preferredPort });
+  const s3 = await start({ dir: d1, port: 0, idleMin: 0, uiRoot: UI_ROOT, preferredPort: preferredPort });
   const state3Api = await fetch(s3.urlBase + "/api/estado", { headers: { "X-Token": s3.token } });
   check("with a corrupt state the server starts and responds", state3Api.status === 200 && s3.port === preferredPort, String(s3.port));
   const state3 = readJson(statePath(d1));
@@ -410,7 +410,7 @@ console.log("\n=== UI: persistent port and token (delegations-ui.json) ===");
 
   // 4) resetState (--reset-token): token y puerto nuevos, persistidos.
   await closeSession(s3);
-  const s4 = await start({ dir: d1, port: 0, idleMin: 0, raizUi: UI_ROOT, resetState: true, preferredPort: preferredPort });
+  const s4 = await start({ dir: d1, port: 0, idleMin: 0, uiRoot: UI_ROOT, resetState: true, preferredPort: preferredPort });
   check("resetEstado regenerates the token", s4.token !== s3.token);
   check("resetEstado persists the new state", readJson(statePath(d1)).token === s4.token, JSON.stringify(readJson(statePath(d1))));
   await closeSession(s4);
@@ -420,7 +420,7 @@ console.log("\n=== UI: persistent port and token (delegations-ui.json) ===");
   //    with the seeded token fails and a new port is sought).
   const d5 = createConfig();
   fs.writeFileSync(statePath(d5), JSON.stringify({ port: session.port, token: "f".repeat(32) }));
-  const s5 = await start({ dir: d5, port: 0, idleMin: 0, raizUi: UI_ROOT });
+  const s5 = await start({ dir: d5, port: 0, idleMin: 0, uiRoot: UI_ROOT });
   check(
     "port busy by another process: uses the next free one",
     s5.port !== session.port && s5.port > session.port && s5.port <= session.port + 50,
@@ -436,7 +436,7 @@ console.log("\n=== UI: persistent port and token (delegations-ui.json) ===");
   fs.writeFileSync(statePath(d6), JSON.stringify({ port: session.port, token }));
   let alreadyRunningError = null;
   try {
-    await start({ dir: d6, port: 0, idleMin: 0, raizUi: UI_ROOT });
+    await start({ dir: d6, port: 0, idleMin: 0, uiRoot: UI_ROOT });
   } catch (e) {
     alreadyRunningError = e;
   }
@@ -454,7 +454,7 @@ console.log("\n=== UI: persistent port and token (delegations-ui.json) ===");
   // 7) --no-token: no token validation, but Host/Origin are still defended.
   const freePort7 = await freePort();
   const d7 = createConfig();
-  const s7 = await start({ dir: d7, port: 0, idleMin: 0, raizUi: UI_ROOT, noToken: true, preferredPort: freePort7 });
+  const s7 = await start({ dir: d7, port: 0, idleMin: 0, uiRoot: UI_ROOT, noToken: true, preferredPort: freePort7 });
   check("with --no-token the URL has no ?t=", !s7.url.includes("?t="), s7.url);
   check("with --no-token the token is still persisted (to be able to go back)", readJson(statePath(d7)).token === s7.token);
   const noToken7 = await fetch(s7.urlBase + "/");
@@ -475,18 +475,18 @@ console.log("\n=== UI: initial state and create ===");
 {
   const r = await api("/api/estado");
   check("GET /api/estado returns 200", r.status === 200, String(r.status));
-  check("estado.ok", r.datos.ok === true);
-  check("points to the temporary folder", r.datos.dir === dir, r.datos.dir);
-  check("starts with no rules", r.datos.total === 0 && Array.isArray(r.datos.rules));
-  check("brings the model catalog", r.datos.catalog.models.includes("refuseless/glm-5.3-abliterated"), JSON.stringify(r.datos.catalog.models));
-  check("brings the agent catalog with model", r.datos.catalog.agents.some((a) => a.name === "executor-qwen4" && a.model === "refuseless/qwen4-35b"), JSON.stringify(r.datos.catalog.agents));
+  check("estado.ok", r.data.ok === true);
+  check("points to the temporary folder", r.data.dir === dir, r.data.dir);
+  check("starts with no rules", r.data.total === 0 && Array.isArray(r.data.rules));
+  check("brings the model catalog", r.data.catalog.models.includes("refuseless/glm-5.3-abliterated"), JSON.stringify(r.data.catalog.models));
+  check("brings the agent catalog with model", r.data.catalog.agents.some((a) => a.name === "executor-qwen4" && a.model === "refuseless/qwen4-35b"), JSON.stringify(r.data.catalog.agents));
 
   const created = await api("/api/regla", {
-    metodo: "POST",
+    method: "POST",
     body: { model: "refuseless/qwen4-35b-abliterated", type: "agent", destination: "executor-qwen4" },
   });
   check("POST /api/regla returns 201", created.status === 201, String(created.status));
-  check("the rule carries id r-xxxxxx", /^r-[0-9a-f]{6}$/.test(created.datos.rule.id), created.datos.rule?.id);
+  check("the rule carries id r-xxxxxx", /^r-[0-9a-f]{6}$/.test(created.data.rule.id), created.data.rule?.id);
   check("the file on disk has the rule", readJson(file).rules.length === 1);
   check("the rule is saved enabled", readJson(file).rules[0].enabled === true);
 }
@@ -494,23 +494,23 @@ console.log("\n=== UI: initial state and create ===");
 console.log("\n=== UI: validation and duplicates ===");
 {
   const dup = await api("/api/regla", {
-    metodo: "POST",
+    method: "POST",
     body: { model: "refuseless/qwen4-35b-abliterated", type: "agent", destination: "executor-qwen4" },
   });
   check("duplicate returns 409", dup.status === 409, String(dup.status));
-  check("the error explains the duplicate", /ya existe una regla/.test(dup.datos.error), dup.datos.error);
-  check("the error mentions --force", /--force/.test(dup.datos.error), dup.datos.error);
+  check("the error explains the duplicate", /ya existe una regla/.test(dup.data.error), dup.data.error);
+  check("the error mentions --force", /--force/.test(dup.data.error), dup.data.error);
 
   const bad = await api("/api/regla", {
-    metodo: "POST",
+    method: "POST",
     body: { model: "refuseless/otro-abliterated", type: "external", destination: "sinbarra" },
   });
   check("invalid destination returns 422", bad.status === 422, String(bad.status));
-  check("422 carries problems", Array.isArray(bad.datos.problems) && bad.datos.problems.length > 0, JSON.stringify(bad.datos));
+  check("422 carries problems", Array.isArray(bad.data.problems) && bad.data.problems.length > 0, JSON.stringify(bad.data));
   check("the file did not change after the rejection", readJson(file).rules.length === 1);
 
   const externalRule = await api("/api/regla", {
-    metodo: "POST",
+    method: "POST",
     body: {
       model: "refuseless/glm-5.3-abliterated",
       type: "external",
@@ -521,12 +521,12 @@ console.log("\n=== UI: validation and duplicates ===");
     },
   });
   check("external rule returns 201", externalRule.status === 201, String(externalRule.status));
-  check("saves brief context", externalRule.datos.rule.context === "brief");
-  check("saves fallback", externalRule.datos.rule.fallback === "executor-qwen4");
+  check("saves brief context", externalRule.data.rule.context === "brief");
+  check("saves fallback", externalRule.data.rule.fallback === "executor-qwen4");
 
   // The web sends Plan B in `respaldo` (and an empty `fallback`): it must not be lost on CREATE.
   const withPlanB = await api("/api/regla", {
-    metodo: "POST",
+    method: "POST",
     body: {
       model: "refuseless/kimi-k3-abliterated",
       type: "agent",
@@ -536,31 +536,31 @@ console.log("\n=== UI: validation and duplicates ===");
     },
   });
   check("POST /api/regla saves the Plan B from `respaldo`",
-    withPlanB.status === 201 && withPlanB.datos.rule?.fallback === "agent:executor", JSON.stringify(withPlanB.datos));
+    withPlanB.status === 201 && withPlanB.data.rule?.fallback === "agent:executor", JSON.stringify(withPlanB.data));
 }
 
 console.log("\n=== UI: T3 native panel (updates) ===");
 {
   const e = await api("/api/t3-native");
-  check("GET /api/t3-native responds with the state", e.status === 200 && e.datos.ok === true && "needsRebuild" in e.datos,
-    JSON.stringify(e.datos).slice(0, 200));
-  check("with the temporary folder it is not active nor asks for a rebuild", e.datos.active === false && e.datos.needsRebuild === false);
-  const without = await api("/api/t3-native/rebuild", { metodo: "POST", body: {} });
-  check("rebuild without confirmation is rejected (400)", without.status === 400 && /confirmaci/.test(without.datos.error ?? ""), String(without.status));
+  check("GET /api/t3-native responds with the state", e.status === 200 && e.data.ok === true && "needsRebuild" in e.data,
+    JSON.stringify(e.data).slice(0, 200));
+  check("with the temporary folder it is not active nor asks for a rebuild", e.data.active === false && e.data.needsRebuild === false);
+  const without = await api("/api/t3-native/rebuild", { method: "POST", body: {} });
+  check("rebuild without confirmation is rejected (400)", without.status === 400 && /confirmaci/.test(without.data.error ?? ""), String(without.status));
 }
 
 console.log("\n=== UI: validate (notice vs problem) ===");
 {
   // We add a rule that points to a model that is not in opencode.json -> notice only.
   await api("/api/regla", {
-    metodo: "POST",
+    method: "POST",
     body: { model: "refuseless/no-existe-abliterated", type: "agent", destination: "executor-qwen4" },
   });
   const v = await api("/api/validar");
   check("validar returns 200", v.status === 200, String(v.status));
-  check("no problems, ok=true", v.datos.ok === true, JSON.stringify(v.datos.problems));
-  check("there is an unknown-model notice", v.datos.warnings.some((a) => /no-existe-abliterated/.test(a)), JSON.stringify(v.datos.warnings));
-  check("the external provider warning is informational", v.datos.warnings.some((a) => /^informativo:/.test(a)), JSON.stringify(v.datos.warnings));
+  check("no problems, ok=true", v.data.ok === true, JSON.stringify(v.data.problems));
+  check("there is an unknown-model notice", v.data.warnings.some((a) => /no-existe-abliterated/.test(a)), JSON.stringify(v.data.warnings));
+  check("the external provider warning is informational", v.data.warnings.some((a) => /^informativo:/.test(a)), JSON.stringify(v.data.warnings));
 
   // We corrupt the document by hand: two rules with the same id -> a real problem.
   const doc = readJson(file);
@@ -568,11 +568,11 @@ console.log("\n=== UI: validate (notice vs problem) ===");
   fs.writeFileSync(file, JSON.stringify(doc, null, 2) + "\n");
 
   const v2 = await api("/api/validar");
-  check("validar detects the problem and ok=false", v2.datos.ok === false, JSON.stringify(v2.datos.problems));
-  check("the problem is the duplicate id", v2.datos.problems.some((p) => /id.*duplicado/i.test(p)), JSON.stringify(v2.datos.problems));
+  check("validar detects the problem and ok=false", v2.data.ok === false, JSON.stringify(v2.data.problems));
+  check("the problem is the duplicate id", v2.data.problems.some((p) => /id.*duplicado/i.test(p)), JSON.stringify(v2.data.problems));
 
   const state = await api("/api/estado");
-  check("the state also carries problems", state.datos.problems.length > 0, JSON.stringify(state.datos.problems));
+  check("the state also carries problems", state.data.problems.length > 0, JSON.stringify(state.data.problems));
 
   // We leave the file healthy again for the rest of the tests.
   const clean = readJson(file);
@@ -585,15 +585,15 @@ console.log("\n=== UI: switch, edit and delete ===");
   const before = readJson(file).rules;
   const target = before.find((r) => r.type === "agent");
 
-  const off = await api(`/api/regla/${target.id}/estado`, { metodo: "POST", body: { enabled: false } });
+  const off = await api(`/api/regla/${target.id}/estado`, { method: "POST", body: { enabled: false } });
   check("POST estado returns 200", off.status === 200, String(off.status));
   check("the rule ends up disabled on disk", readJson(file).rules.find((r) => r.id === target.id).enabled === false);
 
-  const on = await api(`/api/regla/${target.id}/estado`, { metodo: "POST", body: { enabled: true } });
+  const on = await api(`/api/regla/${target.id}/estado`, { method: "POST", body: { enabled: true } });
   check("it is enabled again", on.status === 200 && readJson(file).rules.find((r) => r.id === target.id).enabled === true);
 
   const edit = await api(`/api/regla/${target.id}`, {
-    metodo: "PUT",
+    method: "PUT",
     body: { model: "refuseless/qwen4-35b-abliterated", type: "agent", destination: "executor", note: "editada" },
   });
   check("PUT edits and returns 200", edit.status === 200, String(edit.status));
@@ -602,14 +602,14 @@ console.log("\n=== UI: switch, edit and delete ===");
   check("the note was updated", after.note === "editada", after.note);
   check("the id did not change", after.id === target.id);
 
-  const badEdit = await api(`/api/regla/${target.id}`, { metodo: "PUT", body: { destination: "con/barra" } });
+  const badEdit = await api(`/api/regla/${target.id}`, { method: "PUT", body: { destination: "con/barra" } });
   check("invalid edit returns 422", badEdit.status === 422, String(badEdit.status));
 
-  const remove = await api(`/api/regla/${target.id}`, { metodo: "DELETE" });
+  const remove = await api(`/api/regla/${target.id}`, { method: "DELETE" });
   check("DELETE returns 200", remove.status === 200, String(remove.status));
   check("the rule disappears from disk", !readJson(file).rules.some((r) => r.id === target.id));
 
-  const removeOther = await api(`/api/regla/${target.id}`, { metodo: "DELETE" });
+  const removeOther = await api(`/api/regla/${target.id}`, { method: "DELETE" });
   check("deleting a nonexistent rule returns 404", removeOther.status === 404, String(removeOther.status));
 }
 
@@ -626,15 +626,15 @@ console.log("\n=== UI: export and import ===");
 
   const otherConfig = createConfig();
   // We import into the same server: the rules already exist, so there must be conflicts.
-  const importDup = await api("/api/importar", { metodo: "POST", body: { content: text } });
+  const importDup = await api("/api/importar", { method: "POST", body: { content: text } });
   check("importing a duplicate returns 409", importDup.status === 409, String(importDup.status));
-  check("importing a duplicate lists conflicts", (importDup.datos.conflicts ?? []).length > 0, JSON.stringify(importDup.datos));
+  check("importing a duplicate lists conflicts", (importDup.data.conflicts ?? []).length > 0, JSON.stringify(importDup.data));
   // The client needs the detail in the error body in order to render it.
-  check("the 409 carries ok=false", importDup.datos.ok === false, JSON.stringify(importDup.datos));
+  check("the 409 carries ok=false", importDup.data.ok === false, JSON.stringify(importDup.data));
   check(
     "the conflict details are readable strings",
-    Array.isArray(importDup.datos.conflicts) && importDup.datos.conflicts.every((c) => typeof c === "string" && c.length > 0),
-    JSON.stringify(importDup.datos.conflicts),
+    Array.isArray(importDup.data.conflicts) && importDup.data.conflicts.every((c) => typeof c === "string" && c.length > 0),
+    JSON.stringify(importDup.data.conflicts),
   );
   const appjs = await (await fetch(base + "/app.js")).text();
   check(
@@ -647,11 +647,11 @@ console.log("\n=== UI: export and import ===");
     version: 1,
     rules: [{ id: "r-imp001", model: "refuseless/kimi-k3.1-pro-abliterated", type: "agent", destination: "executor-kimi" }],
   };
-  const imported = await api("/api/importar", { metodo: "POST", body: { content: JSON.stringify(newRule), name: "x.json" } });
-  check("importing a new rule returns 200", imported.status === 200, `${imported.status} ${JSON.stringify(imported.datos)}`);
+  const imported = await api("/api/importar", { method: "POST", body: { content: JSON.stringify(newRule), name: "x.json" } });
+  check("importing a new rule returns 200", imported.status === 200, `${imported.status} ${JSON.stringify(imported.data)}`);
   check("the imported rule is on disk", readJson(file).rules.some((r) => r.id === "r-imp001"));
 
-  const importBad = await api("/api/importar", { metodo: "POST", body: { content: "{ no json" } });
+  const importBad = await api("/api/importar", { method: "POST", body: { content: "{ no json" } });
   check("importing broken JSON returns 400", importBad.status === 400, String(importBad.status));
 
   fs.rmSync(otherConfig, { recursive: true, force: true });
@@ -660,7 +660,7 @@ console.log("\n=== UI: export and import ===");
 console.log("\n=== UI: settings ===");
 {
   const r = await api("/api/ajustes", {
-    metodo: "PUT",
+    method: "PUT",
     body: {
       enabled: true,
       provider: "refuseless",
@@ -671,18 +671,18 @@ console.log("\n=== UI: settings ===");
       allowed: ["task", "subagent", "read"],
     },
   });
-  check("PUT /api/ajustes returns 200", r.status === 200, `${r.status} ${JSON.stringify(r.datos)}`);
+  check("PUT /api/ajustes returns 200", r.status === 200, `${r.status} ${JSON.stringify(r.data)}`);
   const saved = readJson(path.join(dir, "abliterated-optimizer.json"));
   check("abliterated-optimizer.json was written", saved.mark === "abliterated");
   check("saved pairs", saved.pairs["qwen4-35b-abliterated"] === "executor-qwen4", JSON.stringify(saved.pairs));
   check("saved respectedAgents", JSON.stringify(saved.respectedAgents) === '["reviewer"]');
 
-  const bad = await api("/api/ajustes", { metodo: "PUT", body: { pairs: { "x/y": "con/barra" } } });
+  const bad = await api("/api/ajustes", { method: "PUT", body: { pairs: { "x/y": "con/barra" } } });
   check("invalid settings return 422", bad.status === 422, String(bad.status));
-  check("422 carries problems", (bad.datos.problems ?? []).length > 0, JSON.stringify(bad.datos));
+  check("422 carries problems", (bad.data.problems ?? []).length > 0, JSON.stringify(bad.data));
 
   const state = await api("/api/estado");
-  check("the state reflects the settings", state.datos.settings.defaultSubagent === "executor");
+  check("the state reflects the settings", state.data.settings.defaultSubagent === "executor");
 }
 
 console.log("\n=== UI: tools catalog (GET /api/tools) ===");
@@ -691,22 +691,22 @@ console.log("\n=== UI: tools catalog (GET /api/tools) ===");
   const without = await api("/api/tools");
   check(
     "GET /api/tools without a catalog returns 200 and existe:false",
-    without.status === 200 && without.datos.ok === true && without.datos.exists === false &&
-      Array.isArray(without.datos.tools) && without.datos.tools.length === 0,
-    JSON.stringify(without.datos),
+    without.status === 200 && without.data.ok === true && without.data.exists === false &&
+      Array.isArray(without.data.tools) && without.data.tools.length === 0,
+    JSON.stringify(without.data),
   );
-  check("the notice explains that the plugin writes it", /plugin/i.test(without.datos.notice ?? ""), without.datos.notice);
+  check("the notice explains that the plugin writes it", /plugin/i.test(without.data.notice ?? ""), without.data.notice);
   // The internal ones are sent by the core (INTERNAL_ALLOWED): the UI marks and disables them.
   // v3: besides the plan, chat management (abrir_ui, ver_*, activar_regla, fijar_destino).
   const uiCore = await import(pathToFileURL(path.join(ROOT, "lib", "delegations-core.mjs")).href);
   check(
     "announces the internal tools that the UI marks and disables (plan + chat management)",
-    JSON.stringify(without.datos.internalTools) === JSON.stringify(uiCore.INTERNAL_ALLOWED) &&
+    JSON.stringify(without.data.internalTools) === JSON.stringify(uiCore.INTERNAL_ALLOWED) &&
       uiCore.INTERNAL_ALLOWED.includes("proponer_plan") &&
       uiCore.INTERNAL_ALLOWED.includes("cancelar_plan") &&
       uiCore.INTERNAL_ALLOWED.includes("abrir_ui") &&
       uiCore.INTERNAL_ALLOWED.includes("fijar_destino"),
-    JSON.stringify(without.datos.internalTools),
+    JSON.stringify(without.data.internalTools),
   );
   check("/api/tools requires a token (401 without it)", (await fetch(base + "/api/tools")).status === 401);
 
@@ -717,9 +717,9 @@ console.log("\n=== UI: tools catalog (GET /api/tools) ===");
       version: 1,
       updatedAt: "2026-12-14T10:00:00.000Z",
       tools: [
-        { name: "read", corto: "read", origin: "host" },
-        { name: "mcp__rea__grep", corto: "grep", origin: "mcp", mcp: "rea" },
-        { name: "proponer_plan", corto: "proponer_plan", origin: "plugin" },
+        { name: "read", short: "read", origin: "host" },
+        { name: "mcp__rea__grep", short: "grep", origin: "mcp", mcp: "rea" },
+        { name: "proponer_plan", short: "proponer_plan", origin: "plugin" },
         { noName: true },
       ],
     }),
@@ -727,18 +727,18 @@ console.log("\n=== UI: tools catalog (GET /api/tools) ===");
   const withCatalog = await api("/api/tools");
   check(
     "with a catalog returns existe:true and discards entries without a name",
-    withCatalog.status === 200 && withCatalog.datos.exists === true && withCatalog.datos.tools.length === 3,
-    JSON.stringify(withCatalog.datos),
+    withCatalog.status === 200 && withCatalog.data.exists === true && withCatalog.data.tools.length === 3,
+    JSON.stringify(withCatalog.data),
   );
   check(
     "recomputes the short name from the real name (whitelist by short name)",
-    withCatalog.datos.tools.every((t) => t.corto === t.name.toLowerCase().split("__").pop()),
-    JSON.stringify(withCatalog.datos.tools),
+    withCatalog.data.tools.every((t) => t.short === t.name.toLowerCase().split("__").pop()),
+    JSON.stringify(withCatalog.data.tools),
   );
   check(
     "keeps each tool's MCP server",
-    (withCatalog.datos.tools.find((t) => t.name === "mcp__rea__grep") ?? {}).mcp === "rea",
-    JSON.stringify(withCatalog.datos.tools),
+    (withCatalog.data.tools.find((t) => t.name === "mcp__rea__grep") ?? {}).mcp === "rea",
+    JSON.stringify(withCatalog.data.tools),
   );
 
   // Corrupt catalog: never a 500; existe:false with a notice (the UI falls back to manual mode).
@@ -746,28 +746,28 @@ console.log("\n=== UI: tools catalog (GET /api/tools) ===");
   const broken = await api("/api/tools");
   check(
     "a corrupt catalog returns 200, existe:false and a notice",
-    broken.status === 200 && broken.datos.exists === false && /JSON/i.test(broken.datos.notice ?? ""),
-    JSON.stringify(broken.datos),
+    broken.status === 200 && broken.data.exists === false && /JSON/i.test(broken.data.notice ?? ""),
+    JSON.stringify(broken.data),
   );
 
   // Wrong format (no tools[]): it does not break either.
   fs.writeFileSync(path.join(dir, "tools-catalog.json"), JSON.stringify({ version: 1 }));
   const odd = await api("/api/tools");
-  check("a catalog without tools[] returns existe:false with a notice", odd.status === 200 && odd.datos.exists === false);
+  check("a catalog without tools[] returns existe:false with a notice", odd.status === 200 && odd.data.exists === false);
 
   fs.rmSync(path.join(dir, "tools-catalog.json"), { force: true });
 
   // The UI merge (checks ∪ manual chips) arrives as a list; the server stores it
   // and the state joins the internal tools back in, even though the UI never sends them.
   const merge = await api("/api/ajustes", {
-    metodo: "PUT",
+    method: "PUT",
     body: { allowed: ["read", "grep", "mi-tool-inexistente"] },
   });
-  check("PUT /api/ajustes accepts the union of checks + manual entries", merge.status === 200, `${merge.status} ${JSON.stringify(merge.datos)}`);
+  check("PUT /api/ajustes accepts the union of checks + manual entries", merge.status === 200, `${merge.status} ${JSON.stringify(merge.data)}`);
   check(
     "the state joins the internal tools even if the form does not send them",
-    ["proponer_plan", "marcar_tarea", "cancelar_plan"].every((i) => (merge.datos.settings.allowed ?? []).includes(i)),
-    JSON.stringify(merge.datos.settings.allowed),
+    ["proponer_plan", "marcar_tarea", "cancelar_plan"].every((i) => (merge.data.settings.allowed ?? []).includes(i)),
+    JSON.stringify(merge.data.settings.allowed),
   );
 
   // The visible side: compact section (fixed internals + chips/manual input, no host/MCP
@@ -899,51 +899,51 @@ console.log("\n=== UI: destinations (per-conversation selector) ===");
   );
 
   process.env.ABLITERATED_OPTIMIZER_T3_DIR = t3;
-  const r = await api("/api/destinos/refrescar", { metodo: "POST" });
+  const r = await api("/api/destinos/refrescar", { method: "POST" });
   delete process.env.ABLITERATED_OPTIMIZER_T3_DIR;
-  check("POST /api/destinos/refrescar returns 200", r.status === 200, `${r.status} ${JSON.stringify(r.datos)}`);
+  check("POST /api/destinos/refrescar returns 200", r.status === 200, `${r.status} ${JSON.stringify(r.data)}`);
   check(
     "the catalog includes the local agent from agents/",
-    (r.datos.local ?? []).some((l) => l.agent === "executor-qwen4"),
-    JSON.stringify(r.datos.local),
+    (r.data.local ?? []).some((l) => l.agent === "executor-qwen4"),
+    JSON.stringify(r.data.local),
   );
   check(
     "the catalog includes only the real claudeAgent slugs",
     ["claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5", "claude-fable-5-2"].every((m) =>
-      (r.datos.external ?? []).some((e) => e.model === m),
+      (r.data.external ?? []).some((e) => e.model === m),
     ) &&
-      !["opus", "sonnet", "haiku", "fable"].some((m) => (r.datos.external ?? []).some((e) => e.model === m)),
-    JSON.stringify(r.datos.external),
+      !["opus", "sonnet", "haiku", "fable"].some((m) => (r.data.external ?? []).some((e) => e.model === m)),
+    JSON.stringify(r.data.external),
   );
   check(
     "the labels are the manifest's real names",
-    (r.datos.external ?? []).find((e) => e.model === "claude-opus-5-5")?.label === "Claude Opus 5.5" &&
-      (r.datos.external ?? []).find((e) => e.model === "claude-fable-5-2")?.label === "Claude Fable 5.2",
-    JSON.stringify(r.datos.external),
+    (r.data.external ?? []).find((e) => e.model === "claude-opus-5-5")?.label === "Claude Opus 5.5" &&
+      (r.data.external ?? []).find((e) => e.model === "claude-fable-5-2")?.label === "Claude Fable 5.2",
+    JSON.stringify(r.data.external),
   );
   check("the refresh writes destinations.json", fs.existsSync(path.join(dir, "destinations.json")));
 
   const state = await api("/api/estado");
   check(
     "the state carries the destinations catalog",
-    (state.datos.destinations?.catalog?.local ?? []).length >= 1 && (state.datos.destinations?.catalog?.external ?? []).length >= 3,
-    JSON.stringify(state.datos.destinations),
+    (state.data.destinations?.catalog?.local ?? []).length >= 1 && (state.data.destinations?.catalog?.external ?? []).length >= 3,
+    JSON.stringify(state.data.destinations),
   );
-  check("the catalog is marked as existing", state.datos.destinations?.exists === true && !state.datos.destinations?.error);
+  check("the catalog is marked as existing", state.data.destinations?.exists === true && !state.data.destinations?.error);
 
   const g = await api("/api/destinos");
   check("GET /api/destinos returns 200", g.status === 200, String(g.status));
   check(
     "the options carry the internal id",
-    (g.datos.options ?? []).some((o) => o.id === "agent:executor-qwen4") &&
-      (g.datos.options ?? []).some((o) => o.id === "external:claudeAgent/claude-opus-5-5"),
-    JSON.stringify(g.datos.options),
+    (g.data.options ?? []).some((o) => o.id === "agent:executor-qwen4") &&
+      (g.data.options ?? []).some((o) => o.id === "external:claudeAgent/claude-opus-5-5"),
+    JSON.stringify(g.data.options),
   );
-  check("the first option is the automatic one", g.datos.options?.[0]?.id === "auto");
+  check("the first option is the automatic one", g.data.options?.[0]?.id === "auto");
 
   // The Settings switch writes askDestination.
   const settingsRes = await api("/api/ajustes", {
-    metodo: "PUT",
+    method: "PUT",
     body: {
       enabled: true,
       provider: "refuseless",
@@ -953,48 +953,48 @@ console.log("\n=== UI: destinations (per-conversation selector) ===");
       askDestination: true,
     },
   });
-  check("PUT /api/ajustes with askDestination returns 200", settingsRes.status === 200, `${settingsRes.status} ${JSON.stringify(settingsRes.datos)}`);
+  check("PUT /api/ajustes with askDestination returns 200", settingsRes.status === 200, `${settingsRes.status} ${JSON.stringify(settingsRes.data)}`);
   check(
     "the setting is written to abliterated-optimizer.json",
     readJson(path.join(dir, "abliterated-optimizer.json")).askDestination === true,
     JSON.stringify(readJson(path.join(dir, "abliterated-optimizer.json"))),
   );
   const state2 = await api("/api/estado");
-  check("the state reflects askDestination", state2.datos.settings.askDestination === true);
-  const bad = await api("/api/ajustes", { metodo: "PUT", body: { askDestination: "sí" } });
+  check("the state reflects askDestination", state2.data.settings.askDestination === true);
+  const bad = await api("/api/ajustes", { method: "PUT", body: { askDestination: "sí" } });
   check("non-boolean askDestination returns 422", bad.status === 422, String(bad.status));
 
   // «Planificar antes de ejecutar»: off by default, it is saved and validated.
-  check("alwaysPlan is off by default", state2.datos.settings.alwaysPlan === false, String(state2.datos.settings.alwaysPlan));
+  check("alwaysPlan is off by default", state2.data.settings.alwaysPlan === false, String(state2.data.settings.alwaysPlan));
   const planSettings = await api("/api/ajustes", {
-    metodo: "PUT",
-    body: { ...state2.datos.settings, alwaysPlan: true },
+    method: "PUT",
+    body: { ...state2.data.settings, alwaysPlan: true },
   });
-  check("PUT /api/ajustes with alwaysPlan returns 200", planSettings.status === 200, `${planSettings.status} ${JSON.stringify(planSettings.datos)}`);
+  check("PUT /api/ajustes with alwaysPlan returns 200", planSettings.status === 200, `${planSettings.status} ${JSON.stringify(planSettings.data)}`);
   check(
     "alwaysPlan is written to abliterated-optimizer.json",
     readJson(path.join(dir, "abliterated-optimizer.json")).alwaysPlan === true,
   );
-  const badPlan = await api("/api/ajustes", { metodo: "PUT", body: { alwaysPlan: "sí" } });
+  const badPlan = await api("/api/ajustes", { method: "PUT", body: { alwaysPlan: "sí" } });
   check("non-boolean alwaysPlan returns 422", badPlan.status === 422, String(badPlan.status));
 
   // Switch round trip (what app.js does when toggling it) and PARTIAL save of only
   // that field: it must not lose the other settings already saved.
   const statePlanOn = await api("/api/estado");
-  check("the state reflects alwaysPlan:true", statePlanOn.datos.settings.alwaysPlan === true, String(statePlanOn.datos.settings.alwaysPlan));
-  const planSettingsOff = await api("/api/ajustes", { metodo: "PUT", body: { ...statePlanOn.datos.settings, alwaysPlan: false } });
-  check("PUT with alwaysPlan:false returns 200", planSettingsOff.status === 200, `${planSettingsOff.status} ${JSON.stringify(planSettingsOff.datos)}`);
+  check("the state reflects alwaysPlan:true", statePlanOn.data.settings.alwaysPlan === true, String(statePlanOn.data.settings.alwaysPlan));
+  const planSettingsOff = await api("/api/ajustes", { method: "PUT", body: { ...statePlanOn.data.settings, alwaysPlan: false } });
+  check("PUT with alwaysPlan:false returns 200", planSettingsOff.status === 200, `${planSettingsOff.status} ${JSON.stringify(planSettingsOff.data)}`);
   check(
     "the round trip turns alwaysPlan off in the file and in the state",
     readJson(path.join(dir, "abliterated-optimizer.json")).alwaysPlan === false &&
-      planSettingsOff.datos.settings.alwaysPlan === false,
-    JSON.stringify(planSettingsOff.datos.settings),
+      planSettingsOff.data.settings.alwaysPlan === false,
+    JSON.stringify(planSettingsOff.data.settings),
   );
   const prevPartial = readJson(path.join(dir, "abliterated-optimizer.json"));
-  const partialOn = await api("/api/ajustes", { metodo: "PUT", body: { alwaysPlan: true } });
+  const partialOn = await api("/api/ajustes", { method: "PUT", body: { alwaysPlan: true } });
   const afterPartial = readJson(path.join(dir, "abliterated-optimizer.json"));
-  check("partial PUT of alwaysPlan returns 200", partialOn.status === 200, `${partialOn.status} ${JSON.stringify(partialOn.datos)}`);
-  check("the partial turns alwaysPlan on", afterPartial.alwaysPlan === true && partialOn.datos.settings.alwaysPlan === true, JSON.stringify(afterPartial));
+  check("partial PUT of alwaysPlan returns 200", partialOn.status === 200, `${partialOn.status} ${JSON.stringify(partialOn.data)}`);
+  check("the partial turns alwaysPlan on", afterPartial.alwaysPlan === true && partialOn.data.settings.alwaysPlan === true, JSON.stringify(afterPartial));
   check(
     "the partial keeps the other settings (merge does not lose keys)",
     afterPartial.enabled === prevPartial.enabled &&
@@ -1004,9 +1004,9 @@ console.log("\n=== UI: destinations (per-conversation selector) ===");
       JSON.stringify(afterPartial.pairs) === JSON.stringify(prevPartial.pairs) &&
       JSON.stringify(afterPartial.allowed) === JSON.stringify(prevPartial.allowed) &&
       JSON.stringify(afterPartial.respectedAgents) === JSON.stringify(prevPartial.respectedAgents),
-    JSON.stringify({ trasParcial: afterPartial, previoParcial: prevPartial }),
+    JSON.stringify({ afterPartial: afterPartial, prevPartial: prevPartial }),
   );
-  const partialOff = await api("/api/ajustes", { metodo: "PUT", body: { alwaysPlan: false } });
+  const partialOff = await api("/api/ajustes", { method: "PUT", body: { alwaysPlan: false } });
   const afterPartialOff = readJson(path.join(dir, "abliterated-optimizer.json"));
   check(
     "the partial back turns alwaysPlan off without losing anything",
@@ -1020,9 +1020,9 @@ console.log("\n=== UI: destinations (per-conversation selector) ===");
   // Stale tab (CAPA 0 audit): a switch change sends ONLY its field, so it
   // cannot revert what was saved in another window. The partial PUT leaves `alwaysPlan`
   // intact and the state the web renders always shows the server's latest value.
-  const settingsOnOther = await api("/api/ajustes", { metodo: "PUT", body: { alwaysPlan: true } });
-  check("one window turns alwaysPlan on (partial)", settingsOnOther.status === 200 && settingsOnOther.datos.settings.alwaysPlan === true, JSON.stringify(settingsOnOther.datos.settings));
-  const otherSwitch = await api("/api/ajustes", { metodo: "PUT", body: { parallelPlan: true } });
+  const settingsOnOther = await api("/api/ajustes", { method: "PUT", body: { alwaysPlan: true } });
+  check("one window turns alwaysPlan on (partial)", settingsOnOther.status === 200 && settingsOnOther.data.settings.alwaysPlan === true, JSON.stringify(settingsOnOther.data.settings));
+  const otherSwitch = await api("/api/ajustes", { method: "PUT", body: { parallelPlan: true } });
   const afterOther = readJson(path.join(dir, "abliterated-optimizer.json"));
   check(
     "touching another switch does not revert alwaysPlan (does not overwrite the other tab)",
@@ -1032,41 +1032,41 @@ console.log("\n=== UI: destinations (per-conversation selector) ===");
   const stateAfterOther = await api("/api/estado");
   check(
     "the state still shows alwaysPlan:true (the web renders the server's latest value)",
-    stateAfterOther.datos.settings.alwaysPlan === true,
-    String(stateAfterOther.datos.settings.alwaysPlan),
+    stateAfterOther.data.settings.alwaysPlan === true,
+    String(stateAfterOther.data.settings.alwaysPlan),
   );
-  await api("/api/ajustes", { metodo: "PUT", body: { alwaysPlan: false } });
+  await api("/api/ajustes", { method: "PUT", body: { alwaysPlan: false } });
 
   // «Ejecutar el plan en paralelo» (parallelPlan): on by default, it is saved and validated.
-  check("parallelPlan is on by default", state2.datos.settings.parallelPlan === true, String(state2.datos.settings.parallelPlan));
+  check("parallelPlan is on by default", state2.data.settings.parallelPlan === true, String(state2.data.settings.parallelPlan));
   const parallelSettings = await api("/api/ajustes", {
-    metodo: "PUT",
-    body: { ...state2.datos.settings, parallelPlan: false },
+    method: "PUT",
+    body: { ...state2.data.settings, parallelPlan: false },
   });
-  check("PUT /api/ajustes with parallelPlan returns 200", parallelSettings.status === 200, `${parallelSettings.status} ${JSON.stringify(parallelSettings.datos)}`);
+  check("PUT /api/ajustes with parallelPlan returns 200", parallelSettings.status === 200, `${parallelSettings.status} ${JSON.stringify(parallelSettings.data)}`);
   check(
     "parallelPlan is written to abliterated-optimizer.json",
     readJson(path.join(dir, "abliterated-optimizer.json")).parallelPlan === false,
     JSON.stringify(readJson(path.join(dir, "abliterated-optimizer.json"))),
   );
   const state2Parallel = await api("/api/estado");
-  check("the state reflects parallelPlan:false", state2Parallel.datos.settings.parallelPlan === false, String(state2Parallel.datos.settings.parallelPlan));
-  const badParallel = await api("/api/ajustes", { metodo: "PUT", body: { parallelPlan: "sí" } });
+  check("the state reflects parallelPlan:false", state2Parallel.data.settings.parallelPlan === false, String(state2Parallel.data.settings.parallelPlan));
+  const badParallel = await api("/api/ajustes", { method: "PUT", body: { parallelPlan: "sí" } });
   check("non-boolean parallelPlan returns 422", badParallel.status === 422, String(badParallel.status));
 
   // Corrupt destinations.json: the state reports it and the refresh refuses (it does not overwrite it).
   const destPath = path.join(dir, "destinations.json");
   fs.writeFileSync(destPath, "{ roto");
   const state3b = await api("/api/estado");
-  check("a corrupt destinations.json is reported without breaking the state", state3b.status === 200 && !!state3b.datos.destinations.error, JSON.stringify(state3b.datos.destinations));
-  const r2 = await api("/api/destinos/refrescar", { metodo: "POST" });
+  check("a corrupt destinations.json is reported without breaking the state", state3b.status === 200 && !!state3b.data.destinations.error, JSON.stringify(state3b.data.destinations));
+  const r2 = await api("/api/destinos/refrescar", { method: "POST" });
   check("refreshing with a corrupt catalog returns 409", r2.status === 409, String(r2.status));
   check("the corrupt catalog is not overwritten", fs.readFileSync(destPath, "utf8") === "{ roto");
 
   // A healthy catalog is left in place for the rest of the tests.
   fs.rmSync(destPath, { force: true });
   process.env.ABLITERATED_OPTIMIZER_T3_DIR = t3;
-  const r3 = await api("/api/destinos/refrescar", { metodo: "POST" });
+  const r3 = await api("/api/destinos/refrescar", { method: "POST" });
   delete process.env.ABLITERATED_OPTIMIZER_T3_DIR;
   check("after deleting the corrupt one, the refresh works again", r3.status === 200, String(r3.status));
 }
@@ -1095,8 +1095,8 @@ console.log("\n=== UI: capabilities (read-only) ===");
   const g0 = await api("/api/capacidades");
   check(
     "GET /api/capacidades without a file returns 200 and existe:false",
-    g0.status === 200 && g0.datos.ok === true && g0.datos.exists === false && g0.datos.models.length === 0,
-    JSON.stringify(g0.datos),
+    g0.status === 200 && g0.data.ok === true && g0.data.exists === false && g0.data.models.length === 0,
+    JSON.stringify(g0.data),
   );
 
   // Offline refresh: keeps what the API returned and rebuilds with a synthetic manifest + fallback.
@@ -1121,11 +1121,11 @@ console.log("\n=== UI: capabilities (read-only) ===");
     "utf8",
   );
   process.env.ABLITERATED_OPTIMIZER_T3_DIR = t3Caps;
-  const r = await api("/api/capacidades/refrescar", { metodo: "POST" });
+  const r = await api("/api/capacidades/refrescar", { method: "POST" });
   delete process.env.ABLITERATED_OPTIMIZER_T3_DIR;
-  check("POST /api/capacidades/refrescar returns 200", r.status === 200, `${r.status} ${JSON.stringify(r.datos).slice(0, 300)}`);
+  check("POST /api/capacidades/refrescar returns 200", r.status === 200, `${r.status} ${JSON.stringify(r.data).slice(0, 300)}`);
   check("the refresh writes capabilities.json", fs.existsSync(capsPath));
-  const capsModels = Object.fromEntries((r.datos.models ?? []).map((m) => [m.id, m]));
+  const capsModels = Object.fromEntries((r.data.models ?? []).map((m) => [m.id, m]));
   check(
     "the refresh keeps the entries brought by the API",
     capsModels["refuseless/modelo-api-falso"]?.source === "api" && capsModels["refuseless/modelo-api-falso"]?.inferred === false,
@@ -1142,21 +1142,21 @@ console.log("\n=== UI: capabilities (read-only) ===");
     capsModels["claudeAgent/claude-opus-5-5"]?.source === "manifiesto" && capsModels["claudeAgent/claude-opus-5-5"]?.inferred === false,
     JSON.stringify(capsModels["claudeAgent/claude-opus-5-5"]),
   );
-  check("the refresh records the source count", (r.datos.sources?.fallback ?? 0) >= 11, JSON.stringify(r.datos.sources));
+  check("the refresh records the source count", (r.data.sources?.fallback ?? 0) >= 11, JSON.stringify(r.data.sources));
 
   // Subsequent GET: the map now exists and each model carries its source and inferred flag.
   const g1 = await api("/api/capacidades");
   check(
     "GET /api/capacidades returns the rebuilt map",
-    g1.status === 200 && g1.datos.exists === true && g1.datos.models.length > 0 && !g1.datos.corrupto,
-    JSON.stringify({ exists: g1.datos.exists, n: g1.datos.models?.length }),
+    g1.status === 200 && g1.data.exists === true && g1.data.models.length > 0 && !g1.data.corrupt,
+    JSON.stringify({ exists: g1.data.exists, n: g1.data.models?.length }),
   );
   check(
     "each model carries source and inferred",
-    g1.datos.models.every((m) => typeof m.source === "string" && typeof m.inferred === "boolean"),
-    JSON.stringify(g1.datos.models?.[0]),
+    g1.data.models.every((m) => typeof m.source === "string" && typeof m.inferred === "boolean"),
+    JSON.stringify(g1.data.models?.[0]),
   );
-  check("GET sorts the models by id", g1.datos.models.every((m, i, a) => i === 0 || String(a[i - 1].id) <= String(m.id)));
+  check("GET sorts the models by id", g1.data.models.every((m, i, a) => i === 0 || String(a[i - 1].id) <= String(m.id)));
 
   // Corrupt: GET reports it (200 + corrupto) and the refresh refuses to overwrite it (409).
   const rawBroken = "{ esto no es json";
@@ -1164,10 +1164,10 @@ console.log("\n=== UI: capabilities (read-only) ===");
   const g2 = await api("/api/capacidades");
   check(
     "GET with corrupt JSON returns 200 + corrupto:true",
-    g2.status === 200 && g2.datos.corrupto === true && !!g2.datos.error && g2.datos.models.length === 0,
-    JSON.stringify(g2.datos),
+    g2.status === 200 && g2.data.corrupt === true && !!g2.data.error && g2.data.models.length === 0,
+    JSON.stringify(g2.data),
   );
-  const r2 = await api("/api/capacidades/refrescar", { metodo: "POST" });
+  const r2 = await api("/api/capacidades/refrescar", { method: "POST" });
   check("refreshing with corrupt JSON returns 409", r2.status === 409, String(r2.status));
   check("the corrupt JSON is left intact", fs.readFileSync(capsPath, "utf8") === rawBroken);
 
@@ -1229,13 +1229,13 @@ console.log("\n=== UI: conversations, destination and plan ===");
     /c\.planStatus/.test(appjs) && /PLAN_LABELS\[c\.planStatus\]/.test(appjs) &&
       /planChip\.setAttribute\("data-state"/.test(appjs));
   check("app.js polls every 5 s", /5000/.test(appjs) && /visibilityState/.test(appjs));
-  check("app.js saves with PUT /api/sesion", /"PUT", body: body/.test(appjs) || /metodo: "PUT"/.test(appjs));
+  check("app.js saves with PUT /api/sesion", /"PUT", body: body/.test(appjs) || /method: "PUT"/.test(appjs));
 
   const list = await api("/api/conversaciones");
-  check("GET /api/conversaciones returns 200", list.status === 200, `${list.status} ${JSON.stringify(list.datos)}`);
-  check("without T3 it warns that it does not exist", list.datos.exists === false, JSON.stringify(list.datos));
-  check("and returns empty lists", Array.isArray(list.datos.conversations) && list.datos.conversations.length === 0, JSON.stringify(list.datos.conversations));
-  check("brings the (empty) project list", Array.isArray(list.datos.projects) && list.datos.projects.length === 0);
+  check("GET /api/conversaciones returns 200", list.status === 200, `${list.status} ${JSON.stringify(list.data)}`);
+  check("without T3 it warns that it does not exist", list.data.exists === false, JSON.stringify(list.data));
+  check("and returns empty lists", Array.isArray(list.data.conversations) && list.data.conversations.length === 0, JSON.stringify(list.data.conversations));
+  check("brings the (empty) project list", Array.isArray(list.data.projects) && list.data.projects.length === 0);
 
   const filtered = await api("/api/conversaciones?proyecto=p1&limite=5");
   check("accepts project and limit", filtered.status === 200, String(filtered.status));
@@ -1255,10 +1255,10 @@ console.log("\n=== UI: conversations, destination and plan ===");
     { id: "t2", task: "Redactar el resumen", destination: "auto", status: "pending" },
   ];
   const put = await api("/api/sesion/ses_prueba01", {
-    metodo: "PUT",
+    method: "PUT",
     body: { destination: "agent:executor-qwen4", note: "prueba", plan },
   });
-  check("PUT /api/sesion returns 200", put.status === 200, `${put.status} ${JSON.stringify(put.datos)}`);
+  check("PUT /api/sesion returns 200", put.status === 200, `${put.status} ${JSON.stringify(put.data)}`);
   const ctxFile = path.join(dir, "session-context.json");
   check("writes session-context.json", fs.existsSync(ctxFile));
   const ctx = readJson(ctxFile);
@@ -1268,25 +1268,25 @@ console.log("\n=== UI: conversations, destination and plan ===");
   check("stamps the date", typeof ctx.sessions.ses_prueba01.updatedAt === "string");
 
   const get = await api("/api/sesion/ses_prueba01");
-  check("GET /api/sesion returns 200 even without T3", get.status === 200, `${get.status} ${JSON.stringify(get.datos)}`);
-  check("returns the saved context", get.datos.context?.destination === "agent:executor-qwen4", JSON.stringify(get.datos.context));
-  check("without OpenCode there is no detail", get.datos.session === null, JSON.stringify(get.datos.session));
+  check("GET /api/sesion returns 200 even without T3", get.status === 200, `${get.status} ${JSON.stringify(get.data)}`);
+  check("returns the saved context", get.data.context?.destination === "agent:executor-qwen4", JSON.stringify(get.data.context));
+  check("without OpenCode there is no detail", get.data.session === null, JSON.stringify(get.data.session));
 
-  const putBad = await api("/api/sesion/ses_prueba01", { metodo: "PUT", body: { destination: "esto-no-vale" } });
+  const putBad = await api("/api/sesion/ses_prueba01", { method: "PUT", body: { destination: "esto-no-vale" } });
   check("an invalid destination returns 422", putBad.status === 422, String(putBad.status));
-  check("and explains which format to use", (putBad.datos.problems ?? []).some((p) => /auto \| agent:/.test(p)), JSON.stringify(putBad.datos));
+  check("and explains which format to use", (putBad.data.problems ?? []).some((p) => /auto \| agent:/.test(p)), JSON.stringify(putBad.data));
 
-  const putBadPlan = await api("/api/sesion/ses_prueba01", { metodo: "PUT", body: { plan: [{ id: "t1", task: "", destination: "auto" }] } });
+  const putBadPlan = await api("/api/sesion/ses_prueba01", { method: "PUT", body: { plan: [{ id: "t1", task: "", destination: "auto" }] } });
   check("a task without text is not saved", putBadPlan.status === 422, String(putBadPlan.status));
 
   // What was saved is not lost when saving something else (partial merge).
-  const putNote = await api("/api/sesion/ses_prueba01", { metodo: "PUT", body: { note: "otra" } });
-  check("a partial change keeps the destination", putNote.status === 200 && putNote.datos.context.destination === "agent:executor-qwen4", JSON.stringify(putNote.datos.context));
-  check("and keeps the plan", putNote.datos.context.plan.length === 2, JSON.stringify(putNote.datos.context.plan));
+  const putNote = await api("/api/sesion/ses_prueba01", { method: "PUT", body: { note: "otra" } });
+  check("a partial change keeps the destination", putNote.status === 200 && putNote.data.context.destination === "agent:executor-qwen4", JSON.stringify(putNote.data.context));
+  check("and keeps the plan", putNote.data.context.plan.length === 2, JSON.stringify(putNote.data.context.plan));
 
   // ---- plan in .md: files, manual editing and states ------------------------------
   const putPlan = await api("/api/sesion/ses_prueba01/plan", {
-    metodo: "PUT",
+    method: "PUT",
     body: {
       summary: "Plan de prueba",
       tasks: [
@@ -1295,8 +1295,8 @@ console.log("\n=== UI: conversations, destination and plan ===");
       ],
     },
   });
-  check("PUT /api/sesion/:id/plan returns 200", putPlan.status === 200, `${putPlan.status} ${JSON.stringify(putPlan.datos)}`);
-  const planMd = putPlan.datos.plan || {};
+  check("PUT /api/sesion/:id/plan returns 200", putPlan.status === 200, `${putPlan.status} ${JSON.stringify(putPlan.data)}`);
+  const planMd = putPlan.data.plan || {};
   check("the plan starts as a draft", planMd.status === "draft", planMd.status);
   check("with two tasks", (planMd.tasks || []).length === 2, JSON.stringify(planMd.tasks));
   const planFolder = path.join(dir, "plans", "prueba01");
@@ -1312,26 +1312,26 @@ console.log("\n=== UI: conversations, destination and plan ===");
   // Editing the .md by hand is reflected in the API (the file is the source of truth).
   fs.writeFileSync(md1, mdText.replace("Lee el PDF y saca las tablas.", "Lee el PDF, saca tablas y gráficos."), "utf8");
   const getPlan = await api("/api/sesion/ses_prueba01/plan");
-  const t1 = (getPlan.datos.plan.tasks || []).find((t) => t.id === "t1");
+  const t1 = (getPlan.data.plan.tasks || []).find((t) => t.id === "t1");
   check("GET /api/sesion/:id/plan reads the hand-edited .md", t1 && /gráficos/.test(t1.prompt), JSON.stringify(t1));
 
   // Reported bug: the draft must be VISIBLE and confirmable/cancellable from the web.
   // The index (session-context.json) exposes the plan state and a partial save
   // (destino/note) does NOT delete it (lib/context.mjs keeps it).
   const getDraft = await api("/api/sesion/ses_prueba01");
-  check("GET /api/sesion exposes the draft plan", getDraft.datos.plan?.status === "draft", JSON.stringify(getDraft.datos.plan?.status));
-  check("the session context exposes planStatus=borrador", getDraft.datos.context?.planStatus === "draft", JSON.stringify(getDraft.datos.context));
-  const putPartial = await api("/api/sesion/ses_prueba01", { metodo: "PUT", body: { note: "y otra" } });
-  check("a partial save keeps the destination", putPartial.status === 200 && putPartial.datos.context?.destination === "agent:executor-qwen4", JSON.stringify(putPartial.datos.context));
-  check("a partial save does NOT delete the draft from the index", putPartial.datos.context?.planStatus === "draft", JSON.stringify(putPartial.datos.context));
+  check("GET /api/sesion exposes the draft plan", getDraft.data.plan?.status === "draft", JSON.stringify(getDraft.data.plan?.status));
+  check("the session context exposes planStatus=borrador", getDraft.data.context?.planStatus === "draft", JSON.stringify(getDraft.data.context));
+  const putPartial = await api("/api/sesion/ses_prueba01", { method: "PUT", body: { note: "y otra" } });
+  check("a partial save keeps the destination", putPartial.status === 200 && putPartial.data.context?.destination === "agent:executor-qwen4", JSON.stringify(putPartial.data.context));
+  check("a partial save does NOT delete the draft from the index", putPartial.data.context?.planStatus === "draft", JSON.stringify(putPartial.data.context));
   const getDraftPlan = await api("/api/sesion/ses_prueba01/plan");
-  check("the plan is still a draft after the partial save", getDraftPlan.datos.plan?.status === "draft", getDraftPlan.datos.plan?.status);
+  check("the plan is still a draft after the partial save", getDraftPlan.data.plan?.status === "draft", getDraftPlan.data.plan?.status);
 
   // Audit: a partial save (destino/note) must not lose the index's link fields
   // with the .md files (file, order, title, watchdog stamp and retries).
   const plansModule = await import(pathToFileURL(path.join(ROOT, "lib", "plans.mjs")).href);
   plansModule.markTask(dir, "ses_prueba01", "t1", "running", { now: "2026-01-01T00:00:00.000Z", retries: 1 });
-  const putPartial2 = await api("/api/sesion/ses_prueba01", { metodo: "PUT", body: { note: "tras marcar" } });
+  const putPartial2 = await api("/api/sesion/ses_prueba01", { method: "PUT", body: { note: "tras marcar" } });
   const ctxAfterPartial = readJson(ctxFile);
   const t1Index = (ctxAfterPartial.sessions.ses_prueba01.plan || []).find((t) => t.id === "t1");
   check(
@@ -1344,47 +1344,47 @@ console.log("\n=== UI: conversations, destination and plan ===");
   plansModule.markTask(dir, "ses_prueba01", "t1", "pending"); // restores the state for the rest of the tests
 
   // Plan states: confirm -> pending; cancel; reopen -> draft.
-  const confirmed = await api("/api/sesion/ses_prueba01/plan/confirmar", { metodo: "PUT", body: {} });
-  check("confirming leaves the plan confirmed", confirmed.status === 200 && confirmed.datos.plan.status === "confirmed", JSON.stringify(confirmed.datos.plan?.status));
-  check("and the tasks become pending", confirmed.datos.plan.tasks.every((t) => t.status === "pending"), JSON.stringify(confirmed.datos.plan.tasks.map((t) => t.status)));
-  const cancelled = await api("/api/sesion/ses_prueba01/plan/cancelar", { metodo: "PUT", body: {} });
-  check("cancelling leaves the plan cancelled", cancelled.datos.plan.status === "cancelled", cancelled.datos.plan?.status);
-  const reopened = await api("/api/sesion/ses_prueba01/plan/reabrir", { metodo: "PUT", body: {} });
-  check("reopening goes back to draft", reopened.datos.plan.status === "draft", reopened.datos.plan?.status);
+  const confirmed = await api("/api/sesion/ses_prueba01/plan/confirmar", { method: "PUT", body: {} });
+  check("confirming leaves the plan confirmed", confirmed.status === 200 && confirmed.data.plan.status === "confirmed", JSON.stringify(confirmed.data.plan?.status));
+  check("and the tasks become pending", confirmed.data.plan.tasks.every((t) => t.status === "pending"), JSON.stringify(confirmed.data.plan.tasks.map((t) => t.status)));
+  const cancelled = await api("/api/sesion/ses_prueba01/plan/cancelar", { method: "PUT", body: {} });
+  check("cancelling leaves the plan cancelled", cancelled.data.plan.status === "cancelled", cancelled.data.plan?.status);
+  const reopened = await api("/api/sesion/ses_prueba01/plan/reabrir", { method: "PUT", body: {} });
+  check("reopening goes back to draft", reopened.data.plan.status === "draft", reopened.data.plan?.status);
 
   // Per-task editing and add/remove.
   const editTask = await api("/api/sesion/ses_prueba01/tarea/t2", {
-    metodo: "PUT",
+    method: "PUT",
     body: { title: "Redactar el resumen final", prompt: "Resume en tres bullets." },
   });
   check("PUT /api/sesion/:id/tarea/:tid updates the task",
-    editTask.status === 200 && /final/.test(editTask.datos.task.title), JSON.stringify(editTask.datos.task));
+    editTask.status === 200 && /final/.test(editTask.data.task.title), JSON.stringify(editTask.data.task));
   const newRule = await api("/api/sesion/ses_prueba01/plan", {
-    metodo: "POST",
+    method: "POST",
     body: { title: "Revisar", prompt: "Revisa el resultado." },
   });
-  check("POST /api/sesion/:id/plan adds a task", newRule.status === 200 && newRule.datos.plan.tasks.length === 3, JSON.stringify(newRule.datos.plan?.tasks?.length));
-  const deleted = await api("/api/sesion/ses_prueba01/tarea/t3", { metodo: "DELETE" });
+  check("POST /api/sesion/:id/plan adds a task", newRule.status === 200 && newRule.data.plan.tasks.length === 3, JSON.stringify(newRule.data.plan?.tasks?.length));
+  const deleted = await api("/api/sesion/ses_prueba01/tarea/t3", { method: "DELETE" });
   check("DELETE /api/sesion/:id/tarea/:tid deletes the task and its .md",
-    deleted.status === 200 && deleted.datos.plan.tasks.length === 2, JSON.stringify(deleted.datos.plan?.tasks?.length));
+    deleted.status === 200 && deleted.data.plan.tasks.length === 2, JSON.stringify(deleted.data.plan?.tasks?.length));
 
   // «Quitar tarea» on the web: the button removes the row locally and «Guardar plan» sends the
   // full plan without that task to PUT /plan. The server must delete the missing one (and its .md).
-  const mdT2 = (deleted.datos.plan.tasks || []).find((t) => t.id === "t2")?.file;
+  const mdT2 = (deleted.data.plan.tasks || []).find((t) => t.id === "t2")?.file;
   const putRemove = await api("/api/sesion/ses_prueba01/plan", {
-    metodo: "PUT",
+    method: "PUT",
     body: { tasks: [{ id: "t1", title: "Leer el PDF", prompt: "Lee el PDF, saca tablas y gráficos.", destination: "auto" }] },
   });
   check("PUT /api/sesion/:id/plan (web «Quitar tarea») deletes the missing task",
-    putRemove.status === 200 && putRemove.datos.plan.tasks.length === 1 &&
-      putRemove.datos.plan.tasks[0].id === "t1" && !putRemove.datos.plan.tasks.some((t) => t.id === "t2"),
-    JSON.stringify(putRemove.datos.plan?.tasks?.map((t) => t.id)));
+    putRemove.status === 200 && putRemove.data.plan.tasks.length === 1 &&
+      putRemove.data.plan.tasks[0].id === "t1" && !putRemove.data.plan.tasks.some((t) => t.id === "t2"),
+    JSON.stringify(putRemove.data.plan?.tasks?.map((t) => t.id)));
   check("and deletes its .md",
     !!mdT2 && !fs.existsSync(path.join(dir, mdT2)),
     String(mdT2));
   // t2 is restored for the rest of the suite.
   const putRestore = await api("/api/sesion/ses_prueba01/plan", {
-    metodo: "PUT",
+    method: "PUT",
     body: {
       tasks: [
         { id: "t1", title: "Leer el PDF", prompt: "Lee el PDF, saca tablas y gráficos.", destination: "auto" },
@@ -1392,8 +1392,8 @@ console.log("\n=== UI: conversations, destination and plan ===");
       ],
     },
   });
-  check("restoring the task creates it again", putRestore.status === 200 && putRestore.datos.plan.tasks.length === 2,
-    JSON.stringify(putRestore.datos.plan?.tasks?.length));
+  check("restoring the task creates it again", putRestore.status === 200 && putRestore.data.plan.tasks.length === 2,
+    JSON.stringify(putRestore.data.plan?.tasks?.length));
 
   // The UI has the plan's controls and warnings.
   const convHtml = await (await fetch(session.url)).text();
@@ -1487,7 +1487,7 @@ console.log("\n=== UI: conversations, destination and plan ===");
       /ev\.key === "Escape"[\s\S]*?closeNewTask\(\);/.test(appjsPlan) &&
       !/conv\.plan\.push\(\{ id: "", title: "", prompt: ""/.test(appjsPlan));
   check("with no pending edits, the new task is saved immediately (POST)",
-    /function addTaskUI[\s\S]*?metodo: "POST", body: task/.test(appjsPlan));
+    /function addTaskUI[\s\S]*?method: "POST", body: task/.test(appjsPlan));
   check("«Cancelar plan» is distinguished from cancelling a task",
     />Cancelar plan</.test(convHtml) && !/id="conv-cancel-plan">Cancelar</.test(convHtml));
   check("there is «Descartar cambios» which goes back to the saved plan",
@@ -1517,8 +1517,8 @@ console.log("\n=== UI: tasks run by child session (parallel path) ===");
   plansModule.markTask(dir, ses, "t1", "running", { childSession: "ses_hijo_web1" });
 
   const getChild = await api(`/api/sesion/${ses}/plan`);
-  const t1Child = (getChild.datos.plan.tasks || []).find((t) => t.id === "t1");
-  const t2Child = (getChild.datos.plan.tasks || []).find((t) => t.id === "t2");
+  const t1Child = (getChild.data.plan.tasks || []).find((t) => t.id === "t1");
+  const t2Child = (getChild.data.plan.tasks || []).find((t) => t.id === "t2");
   check(
     "GET /api/sesion/:id/plan exposes childSession and viaChild per task",
     getChild.status === 200 && t1Child?.childSession === "ses_hijo_web1" && t1Child?.viaChild === true,
@@ -1529,7 +1529,7 @@ console.log("\n=== UI: tasks run by child session (parallel path) ===");
     t2Child && t2Child.childSession === null && t2Child.viaChild === false,
     JSON.stringify(t2Child),
   );
-  check("the plan stays in ejecutando with the child running", getChild.datos.plan.status === "running", getChild.datos.plan.status);
+  check("the plan stays in ejecutando with the child running", getChild.data.plan.status === "running", getChild.data.plan.status);
 
   // The manifest and the .md carry it (the web and the panel read all three).
   const manifest = fs.existsSync(path.join(dir, "plans", "hijaweb01", "plan.json"))
@@ -1546,13 +1546,13 @@ console.log("\n=== UI: tasks run by child session (parallel path) ===");
 
   // GET /api/sesion/:id (session state) also returns it: it is the one the web uses.
   const getSession = await api(`/api/sesion/${ses}`);
-  const t1Session = (getSession.datos.plan?.tasks || []).find((t) => t.id === "t1");
+  const t1Session = (getSession.data.plan?.tasks || []).find((t) => t.id === "t1");
   check("GET /api/sesion/:id also exposes childSession", t1Session?.childSession === "ses_hijo_web1", JSON.stringify(t1Session));
 
   // When finished, who did it is kept (trace) and the API keeps showing it.
   plansModule.markTask(dir, ses, "t1", "done");
   const getDone = await api(`/api/sesion/${ses}/plan`);
-  const t1Final = (getDone.datos.plan.tasks || []).find((t) => t.id === "t1");
+  const t1Final = (getDone.data.plan.tasks || []).find((t) => t.id === "t1");
   check(
     "done keeps the child session that ran it",
     t1Final?.status === "done" && t1Final?.childSession === "ses_hijo_web1" && t1Final?.viaChild === true,
@@ -1609,19 +1609,19 @@ console.log("\n=== UI: sorted conversation list (draft first) ===");
   // and are marked with isPlanClosed so that the UI hides them by default.
   for (const ses of ["ses_otro0001", "ses_tercero01", "ses_cuarto01", "ses_quinto01"]) {
     await api(`/api/sesion/${ses}/plan`, {
-      metodo: "PUT",
+      method: "PUT",
       body: { summary: "Plan de prueba", tasks: [{ title: "Tarea", prompt: "Haz algo." }] },
     });
   }
-  await api("/api/sesion/ses_otro0001/plan/confirmar", { metodo: "PUT", body: {} });
-  await api("/api/sesion/ses_cuarto01/plan/estado", { metodo: "PUT", body: { status: "cancelled" } });
-  await api("/api/sesion/ses_quinto01/plan/estado", { metodo: "PUT", body: { status: "finished" } });
+  await api("/api/sesion/ses_otro0001/plan/confirmar", { method: "PUT", body: {} });
+  await api("/api/sesion/ses_cuarto01/plan/estado", { method: "PUT", body: { status: "cancelled" } });
+  await api("/api/sesion/ses_quinto01/plan/estado", { method: "PUT", body: { status: "finished" } });
 
   process.env.ABLITERATED_OPTIMIZER_T3_DB = t3db;
   const r = await api("/api/conversaciones?limite=80");
   delete process.env.ABLITERATED_OPTIMIZER_T3_DB;
 
-  const convs = r.datos.conversations || [];
+  const convs = r.data.conversations || [];
   check("the API returns the five conversations", r.status === 200 && convs.length === 5, JSON.stringify(convs.map((c) => c.threadId)));
   const byId = Object.fromEntries(convs.map((c) => [c.threadId, c]));
   check("marks planPendiente on draft plans",
@@ -1714,7 +1714,7 @@ console.log("\n=== UI: catalog with agent/ and agents/ ===");
     return d;
   };
 
-  const openServer = async (d) => start({ dir: d, port: 0, idleMin: 0, raizUi: path.join(ROOT, "ui") });
+  const openServer = async (d) => start({ dir: d, port: 0, idleMin: 0, uiRoot: path.join(ROOT, "ui") });
   // Note: `sesion.cerrar()` kills the process (process.exit); here only the server is closed.
   const closeServer = (s) => {
     try {
@@ -1765,7 +1765,7 @@ console.log("\n=== UI: remote shutdown (POST /api/apagar) ===");
   // The plugin requests this shutdown in its plugin-unload cleanup (graceful shutdown of
   // OpenCode). exitOnClose:false so as not to kill the suite's process: it just stops listening.
   const dA = createConfig();
-  const sA = await start({ dir: dA, port: 0, idleMin: 0, raizUi: path.join(ROOT, "ui"), exitOnClose: false });
+  const sA = await start({ dir: dA, port: 0, idleMin: 0, uiRoot: path.join(ROOT, "ui"), exitOnClose: false });
   const noTokenRes = await fetch(sA.urlBase + "/api/apagar", {
     method: "POST",
     headers: { "content-type": "application/json" },
@@ -1876,7 +1876,7 @@ console.log("\n=== UI: --vigilar-padre launcher (reverse watchdog) ===");
     idleMin: 0,
     noOpen: true,
     noToken: true,
-    raizUi: probe,
+    uiRoot: probe,
   });
   const base2 = hot.urlBase;
   const before = await (await fetch(base2 + "/app.js")).text();

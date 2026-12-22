@@ -300,15 +300,15 @@ console.log("\n=== D2) The merge adds ALL the template's keys ===");
   // so if a key is added to the template tomorrow, this checks by itself that the
   // installer merges it with its default value without overwriting what the user already had.
   const cases = [
-    { name: "OpenCode", plantilla: path.join(ROOT, "opencode", "abliterated-optimizer.json"), instalar: install },
-    { name: "Pi", plantilla: path.join(ROOT, "pi", "abliterated-optimizer.json"), instalar: installPi },
+    { name: "OpenCode", template: path.join(ROOT, "opencode", "abliterated-optimizer.json"), install: install },
+    { name: "Pi", template: path.join(ROOT, "pi", "abliterated-optimizer.json"), install: installPi },
   ];
 
   // And the OpenCode template must know every key the core uses by default.
   const { DEFAULT_SETTINGS } = await import(
     pathToFileURL(path.join(ROOT, "lib", "delegations-core.mjs")).href
   );
-  const openCodeTemplate = readJson(cases[0].plantilla);
+  const openCodeTemplate = readJson(cases[0].template);
   const withoutKey = Object.keys(DEFAULT_SETTINGS).filter((k) => !(k in openCodeTemplate));
   check(
     "the OpenCode template covers the core's AJUSTES_POR_DEFECTO",
@@ -317,7 +317,7 @@ console.log("\n=== D2) The merge adds ALL the template's keys ===");
   );
 
   for (const testCase of cases) {
-    const template = readJson(testCase.plantilla);
+    const template = readJson(testCase.template);
     const keys = Object.keys(template);
     check(`${testCase.name}: the template carries refusalFallback`, "refusalFallback" in template, keys.join(", "));
 
@@ -326,7 +326,7 @@ console.log("\n=== D2) The merge adds ALL the template's keys ===");
     const old = { enabled: false, mark: "mi-mark" };
     writeFile(path.join(dir, "abliterated-optimizer.json"), JSON.stringify(old, null, 2));
 
-    const r = testCase.instalar(dir, "--no-auto");
+    const r = testCase.install(dir, "--no-auto");
     check(`${testCase.name}: install over an old config exits 0`, r.code === 0, `${r.code} ${r.err}`);
 
     const doc = readJson(path.join(dir, "abliterated-optimizer.json"));
