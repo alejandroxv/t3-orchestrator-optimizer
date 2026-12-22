@@ -18,10 +18,11 @@
 //
 // Usage:
 //   node package.mjs                 generates folder and ZIP in dist/
-//   node package.mjs --sin-zip       folder only
-//   node package.mjs --salida DIR    another output folder
-//   node package.mjs --forzar        deletes the destination if it already exists
+//   node package.mjs --no-zip        folder only
+//   node package.mjs --out DIR       another output folder
+//   node package.mjs --force         deletes the destination if it already exists
 //   node package.mjs -h              help
+//   (the old Spanish flags --sin-zip, --salida and --forzar are still accepted)
 
 import fs from "node:fs";
 import os from "node:os";
@@ -32,6 +33,59 @@ import { fileURLToPath } from "node:url";
 
 const ROOT_DIR = path.dirname(fileURLToPath(import.meta.url));
 
+// ------------------------------------------------------------------ interface language
+// Same rules as uiLanguage() in lib/delegations-core.mjs.
+
+const LANGUAGE_ENV = "ABLITERATED_OPTIMIZER_LANG";
+
+function pickLanguage(locale) {
+  return /^es(?:[-_]|$)/i.test(String(locale ?? "").trim()) ? "es" : "en";
+}
+
+let languageCache = { file: "", mtimeMs: -1, lang: "" };
+
+function uiLanguage() {
+  const forced = process.env[LANGUAGE_ENV];
+  if (forced && String(forced).trim()) return pickLanguage(forced);
+  const t3DirEnv = String(process.env.ABLITERATED_OPTIMIZER_T3_DIR ?? "").trim();
+  const t3Dir = t3DirEnv ? path.resolve(t3DirEnv) : path.join(os.homedir(), ".t3", "userdata");
+  const file = path.join(t3Dir, "client-settings.json");
+  let mtimeMs = -2;
+  try {
+    mtimeMs = fs.statSync(file).mtimeMs;
+  } catch {
+    // no T3 settings: fall back to the system locale
+  }
+  if (languageCache.file === file && languageCache.mtimeMs === mtimeMs && languageCache.lang) return languageCache.lang;
+  let chosen = "";
+  if (mtimeMs >= 0) {
+    try {
+      const doc = JSON.parse(fs.readFileSync(file, "utf8").replace(/^\uFEFF/, ""));
+      const value = doc && typeof doc === "object" ? String(doc.language ?? "").trim() : "";
+      if (value && value.toLowerCase() !== "auto") chosen = pickLanguage(value);
+    } catch {
+      // unreadable settings: fall back to the system locale
+    }
+  }
+  if (!chosen) {
+    let locale = "";
+    try {
+      locale = Intl.DateTimeFormat().resolvedOptions().locale || "";
+    } catch {
+      locale = "";
+    }
+    chosen = pickLanguage(locale || process.env.LC_ALL || process.env.LANG || "");
+  }
+  languageCache = { file, mtimeMs, lang: chosen };
+  return chosen;
+}
+
+/** Picks the text for the interface language: `L("Saved", "Guardado")`. */
+function L(en, es) {
+  return uiLanguage() === "es" ? es : en;
+}
+
+
 // ------------------------------------------------------------------ what gets packaged
 
 /** Files and folders of the repo that go into the portable package. */
@@ -41,7 +95,7 @@ export const INCLUDE = [
   "LICENSE",
   "README.md",
   "README.es.md",
-  "REFERENCIA.md",
+  "REFERENCE.md",
   "CONTRIBUTING.md",
   "SECURITY.md",
   "CHANGELOG.md",
@@ -97,7 +151,7 @@ const EXCLUDED_NAMES = new Set([
 const EXCLUDED_PATTERNS = [
   /\.bak-/, // backups
   /\.tmp-\d+$/, // partial writes
-  /\.exe$/i, // binaries (delegaciones.exe)
+  /\.exe$/i, // binaries (delegations.exe)
   /\.zip$/i,
   /\.log$/i,
   /~$/, // editor temp files
@@ -108,7 +162,7 @@ function isExcluded(itemName) {
   return EXCLUDED_PATTERNS.some((re) => re.test(itemName));
 }
 
-/** Walks an INCLUIR entry and returns relative paths (with "/"). */
+/** Walks an INCLUDE entry and returns relative paths (with "/"). */
 function collectFiles(rel, outDir = []) {
   const abs = path.join(ROOT_DIR, rel);
   if (!fs.existsSync(abs)) return outDir;
@@ -161,7 +215,7 @@ function dosDateTime(d = new Date()) {
 
 /**
  * Builds a ZIP in memory.
- * @param {{nombre:string, datos:Buffer}[]} entries
+ * @param {{name:string, data:Buffer}[]} entries
  * @returns {Buffer}
  */
 export function buildZip(entries) {
@@ -169,7 +223,7 @@ export function buildZip(entries) {
   const localParts = [];
   const centralParts = [];
   let offset = 0;
-  for (const { name: itemName, data: data } of entries) {
+  for (const { name: itemName, data } of entries) {
     const nameBuf = Buffer.from(itemName, "utf8");
     const compressed = zlib.deflateRawSync(data, { level: 9 });
     // If compressing does not help, store as is (method 0).
@@ -233,16 +287,16 @@ export function buildZip(entries) {
 /**
  * Re-reads a ZIP (our own: no encryption or ZIP64) and returns its entries.
  * Serves as verification: throws if anything is wrong.
- * @returns {{nombre:string, datos:Buffer}[]}
+ * @returns {{name:string, data:Buffer}[]}
  */
 export function readZip(buf) {
   const endIdx = buf.lastIndexOf(Buffer.from([0x50, 0x4b, 0x05, 0x06]));
-  if (endIdx < 0) throw new Error("ZIP sin directorio central (EOCD)");
+  if (endIdx < 0) throw new Error(L("ZIP without a central directory (EOCD)", "ZIP sin directorio central (EOCD)"));
   const total = buf.readUInt16LE(endIdx + 10);
   let p = buf.readUInt32LE(endIdx + 16);
   const entries = [];
   for (let i = 0; i < total; i++) {
-    if (buf.readUInt32LE(p) !== 0x02014b50) throw new Error(`entrada central ${i} corrupta`);
+    if (buf.readUInt32LE(p) !== 0x02014b50) throw new Error(L(`central entry ${i} is corrupt`, `entrada central ${i} corrupta`));
     const method = buf.readUInt16LE(p + 10);
     const crc = buf.readUInt32LE(p + 16);
     const compLen = buf.readUInt32LE(p + 20);
@@ -254,15 +308,15 @@ export function readZip(buf) {
     const itemName = buf.toString("utf8", p + 46, p + 46 + nameLen);
     p += 46 + nameLen + extraLen + commentLen;
 
-    if (buf.readUInt32LE(localOffset) !== 0x04034b50) throw new Error(`cabecera local corrupta: ${itemName}`);
+    if (buf.readUInt32LE(localOffset) !== 0x04034b50) throw new Error(L(`corrupt local header: ${itemName}`, `cabecera local corrupta: ${itemName}`));
     const localNameLen = buf.readUInt16LE(localOffset + 26);
     const localExtraLen = buf.readUInt16LE(localOffset + 28);
     const start = localOffset + 30 + localNameLen + localExtraLen;
     const raw = buf.subarray(start, start + compLen);
     const data = method === 0 ? Buffer.from(raw) : zlib.inflateRawSync(raw);
-    if (data.length !== rawLen) throw new Error(`tamaño distinto en ${itemName}`);
-    if (crc32(data) !== crc) throw new Error(`CRC distinto en ${itemName}`);
-    entries.push({ name: itemName, data: data });
+    if (data.length !== rawLen) throw new Error(L(`size mismatch in ${itemName}`, `tamaño distinto en ${itemName}`));
+    if (crc32(data) !== crc) throw new Error(L(`CRC mismatch in ${itemName}`, `CRC distinto en ${itemName}`));
+    entries.push({ name: itemName, data });
   }
   return entries;
 }
@@ -279,20 +333,20 @@ function readVersion() {
 
 /**
  * Generates folder + ZIP.
- * @returns {{carpeta:string, zip:string|null, ficheros:number, bytes:number, comprobado:boolean}}
+ * @returns {{folder:string, zip:string|null, files:number, bytes:number, verified:boolean}}
  */
-export function packageArchive({ output: outDir = path.join(ROOT_DIR, "dist"), noZip: noZip = false, force: force = false, log = console.log } = {}) {
+export function packageArchive({ output: outDir = path.join(ROOT_DIR, "dist"), noZip = false, force = false, log = console.log } = {}) {
   const version = readVersion();
   const itemName = `t3-orchestrator-optimizer-${version}`;
   const folder = path.join(outDir, itemName);
   const zip = path.join(outDir, `${itemName}.zip`);
 
   if (fs.existsSync(folder)) {
-    if (!force) throw new Error(`${folder} ya existe (usa --forzar para rehacerla)`);
+    if (!force) throw new Error(L(`${folder} already exists (use --force to redo it)`, `${folder} ya existe (usa --force para rehacerla)`));
     fs.rmSync(folder, { recursive: true, force: true });
   }
   if (fs.existsSync(zip)) {
-    if (!force) throw new Error(`${zip} ya existe (usa --forzar para rehacerlo)`);
+    if (!force) throw new Error(L(`${zip} already exists (use --force to redo it)`, `${zip} ya existe (usa --force para rehacerlo)`));
     fs.rmSync(zip, { force: true });
   }
 
@@ -311,22 +365,26 @@ export function packageArchive({ output: outDir = path.join(ROOT_DIR, "dist"), n
         fs.chmodSync(destination, 0o755);
       } catch {}
     }
-    entries.push({ name: rel, data: data });
+    entries.push({ name: rel, data });
     bytes += data.length;
   }
-  log(`  ${files.length} ficheros (${(bytes / 1024).toFixed(1)} KB) -> ${folder}`);
+  const kb = (bytes / 1024).toFixed(1);
+  log(L(`  ${files.length} files (${kb} KB) -> ${folder}`, `  ${files.length} ficheros (${kb} KB) -> ${folder}`));
 
   // Warning if a path from THIS machine slips in (package privacy).
   const homeDir = os.homedir();
-  for (const { name: rel, data: data } of entries) {
+  for (const { name: rel, data } of entries) {
     if (!/\.(mjs|js|json|md|cmd|sh|ts|tsx|txt)$/i.test(rel)) continue;
     const text = data.toString("utf8");
-    if (text.includes(homeDir)) log(`  aviso: ${rel} contiene la ruta de esta máquina (${homeDir})`);
+    if (text.includes(homeDir)) {
+      log(L(`  warning: ${rel} contains this machine's path (${homeDir})`, `  aviso: ${rel} contiene la ruta de esta máquina (${homeDir})`));
+    }
     if (/\b[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}\b/i.test(text) && rel !== "LICENSE") {
       // Not a failure: it may be an example. Only warns about non-example email addresses.
       const emails = text.match(/\b[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}\b/gi) ?? [];
       const realOnes = emails.filter((c) => !/(ejemplo|example|tu-?correo|user@|test@)/i.test(c));
-      if (realOnes.length) log(`  aviso: ${rel} contiene correo(s): ${[...new Set(realOnes)].join(", ")}`);
+      const list = [...new Set(realOnes)].join(", ");
+      if (realOnes.length) log(L(`  warning: ${rel} contains email address(es): ${list}`, `  aviso: ${rel} contiene correo(s): ${list}`));
     }
   }
 
@@ -339,41 +397,67 @@ export function packageArchive({ output: outDir = path.join(ROOT_DIR, "dist"), n
     // Real verification: the ZIP is re-read and names and bytes are compared.
     const readEntries = readZip(buf);
     if (readEntries.length !== zipEntries.length) {
-      throw new Error(`el ZIP tiene ${readEntries.length} entradas y se esperaban ${zipEntries.length}`);
+      throw new Error(
+        L(
+          `the ZIP has ${readEntries.length} entries and ${zipEntries.length} were expected`,
+          `el ZIP tiene ${readEntries.length} entradas y se esperaban ${zipEntries.length}`,
+        ),
+      );
     }
     for (const original of zipEntries) {
       const readEntry = readEntries.find((e) => e.name === original.name);
-      if (!readEntry) throw new Error(`el ZIP no contiene ${original.name}`);
-      if (!readEntry.data.equals(original.data)) throw new Error(`el ZIP difiere en ${original.name}`);
+      if (!readEntry) throw new Error(L(`the ZIP does not contain ${original.name}`, `el ZIP no contiene ${original.name}`));
+      if (!readEntry.data.equals(original.data)) throw new Error(L(`the ZIP differs in ${original.name}`, `el ZIP difiere en ${original.name}`));
     }
     zipSize = buf.length;
-    log(`  ZIP verificado: ${(zipSize / 1024).toFixed(1)} KB -> ${zip}`);
+    const zipKb = (zipSize / 1024).toFixed(1);
+    log(L(`  ZIP verified: ${zipKb} KB -> ${zip}`, `  ZIP verificado: ${zipKb} KB -> ${zip}`));
   }
 
-  const sha = crypto.createHash("sha256").update(fs.readFileSync(zip ?? path.join(folder, "install.mjs"))).digest("hex");
-  log(`  sha256(${path.basename(zip ?? "install.mjs")}): ${sha}`);
-  return { folder: folder, zip: noZip ? null : zip, files: files.length, bytes, verified: !noZip };
+  // With --no-zip there is no .zip: the hash is that of install.mjs.
+  const hashed = noZip ? path.join(folder, "install.mjs") : zip;
+  const sha = crypto.createHash("sha256").update(fs.readFileSync(hashed)).digest("hex");
+  log(`  sha256(${path.basename(hashed)}): ${sha}`);
+  return { folder, zip: noZip ? null : zip, files: files.length, bytes, verified: !noZip };
 }
 
 // ------------------------------------------------------------------ CLI
 
+/** Flags: canonical English names and their legacy Spanish aliases. */
+const FLAG_ALIASES = { "--no-zip": "--no-zip", "--out": "--out", "--force": "--force", "--sin-zip": "--no-zip", "--salida": "--out", "--forzar": "--force" };
+
 function helpText() {
-  return `Uso: node package.mjs [opciones]
+  return L(
+    `Usage: node package.mjs [options]
+
+Generates in dist/ the portable folder t3-orchestrator-optimizer-<version>/ and its .zip, with everything
+needed to install on a clean PC (install.mjs, lib/, ui/, mcp/, hooks/, t3/, opencode/,
+pi/, install.cmd / install.sh launchers, LICENSE...). It does not include tests, user data
+or paths of this machine.
+
+  --no-zip         Folder only (no .zip)
+  --out DIR        Output folder (default: dist/)
+  --force          Deletes the destination if it already exists
+  -h, --help       This help
+`,
+    `Uso: node package.mjs [opciones]
 
 Genera en dist/ la carpeta portable t3-orchestrator-optimizer-<version>/ y su .zip, con todo lo
 necesario para instalar en un PC limpio (install.mjs, lib/, ui/, mcp/, hooks/, t3/, opencode/,
 pi/, lanzadores install.cmd / install.sh, LICENSE...). No incluye tests, datos del usuario
 ni rutas de esta máquina.
 
-  --sin-zip        Solo la carpeta (sin .zip)
-  --salida DIR     Carpeta de salida (defecto: dist/)
-  --forzar         Borra el destino si ya existe
+  --no-zip         Solo la carpeta (sin .zip)
+  --out DIR        Carpeta de salida (defecto: dist/)
+  --force          Borra el destino si ya existe
   -h, --help       Esta ayuda
-`;
+`,
+  );
 }
 
 async function main(argv) {
-  const args = argv ?? [];
+  // Legacy Spanish flags are mapped to their English names first.
+  const args = (argv ?? []).map((a) => FLAG_ALIASES[a] ?? a);
   const opt = (n) => {
     const i = args.indexOf(n);
     return i >= 0 ? args[i + 1] : undefined;
@@ -383,21 +467,27 @@ async function main(argv) {
     return 0;
   }
   for (const a of args) {
-    if (a.startsWith("-") && !["--sin-zip", "--salida", "--forzar", "-h", "--help"].includes(a)) {
-      process.stderr.write(`opción desconocida: ${a}\n\n${helpText()}`);
+    if (a.startsWith("-") && !["--no-zip", "--out", "--force", "-h", "--help"].includes(a)) {
+      process.stderr.write(`${L(`unknown option: ${a}`, `opción desconocida: ${a}`)}\n\n${helpText()}`);
       return 2;
     }
   }
-  const outDir = opt("--salida") ? path.resolve(opt("--salida")) : path.join(ROOT_DIR, "dist");
+  const outDir = opt("--out") ? path.resolve(opt("--out")) : path.join(ROOT_DIR, "dist");
   try {
-    console.log(`Empaquetando t3-orchestrator-optimizer ${readVersion()}...`);
+    console.log(L(`Packaging t3-orchestrator-optimizer ${readVersion()}...`, `Empaquetando t3-orchestrator-optimizer ${readVersion()}...`));
     const r = packageArchive({
       output: outDir,
-      noZip: args.includes("--sin-zip"),
-      force: args.includes("--forzar"),
+      noZip: args.includes("--no-zip"),
+      force: args.includes("--force"),
     });
-    console.log(`\nListo:\n  carpeta: ${r.folder}${r.zip ? `\n  zip:     ${r.zip}` : ""}`);
-    console.log("  Instalar en otro PC: descomprime el ZIP y ejecuta install.cmd (Windows) o ./install.sh.");
+    const zipLine = r.zip ? `\n  zip:     ${r.zip}` : "";
+    console.log(L(`\nDone:\n  folder:  ${r.folder}${zipLine}`, `\nListo:\n  carpeta: ${r.folder}${zipLine}`));
+    console.log(
+      L(
+        "  To install on another PC: unzip the ZIP and run install.cmd (Windows) or ./install.sh.",
+        "  Instalar en otro PC: descomprime el ZIP y ejecuta install.cmd (Windows) o ./install.sh.",
+      ),
+    );
     return 0;
   } catch (err) {
     console.error(`error: ${err.message}`);

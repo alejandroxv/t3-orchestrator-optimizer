@@ -2,18 +2,18 @@
 // Existing assertions check the Spanish interface texts; checks for English set it themselves.
 process.env.ABLITERATED_OPTIMIZER_LANG ??= "es";
 // tests/audit-watchdog-smoke.mjs — lightweight tests for two audit findings:
-//   1. Reverse watchdog (--vigilar-padre): a pid REUSED by another process does not keep
+//   1. Reverse watchdog (--watch-parent): a pid REUSED by another process does not keep
 //      the UI alive (the process identity is verified, not just that the pid exists).
 //   2. T3 not installed: the frontend synchronization leaves a wait fingerprint that makes
 //      the plugin not relaunch node every 5 min until T3 exists/changes.
 //
-// Uso:  node tests/audit-watchdog-smoke.mjs
+// Usage:  node tests/audit-watchdog-smoke.mjs
 
 import fs from "node:fs";
 import http from "node:http";
 import os from "node:os";
 import path from "node:path";
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
@@ -68,7 +68,7 @@ console.log("\n=== Reverse watchdog: parent identity (reused pid) ===");
   const pA = await freePort();
   const proc = spawn(
     process.execPath,
-    [launcher, "--vigilar-padre", "--no-open", "--port", String(pA), "--dir", dA],
+    [launcher, "--watch-parent", "--no-open", "--port", String(pA), "--dir", dA],
     {
       stdio: "ignore",
       env: {
@@ -94,6 +94,7 @@ console.log("\n=== Reverse watchdog: parent identity (reused pid) ===");
     JSON.stringify({ pid: impostor.pid, ts: Date.now() }),
   );
   const pB = await freePort();
+  // The legacy Spanish flag (--vigilar-padre) is still accepted.
   const proc2 = spawn(
     process.execPath,
     [launcher, "--vigilar-padre", "--no-open", "--port", String(pB), "--dir", dB],
@@ -108,7 +109,7 @@ console.log("\n=== Reverse watchdog: parent identity (reused pid) ===");
   );
   await new Promise((r) => setTimeout(r, 3500));
   const alive = proc2.exitCode === null && proc2.signalCode === null;
-  check("live pid with valid identity (ts later than start) -> the UI stays alive", alive, `exit=${proc2.exitCode}`);
+  check("live pid with valid identity (ts later than start) -> the UI stays alive (legacy --vigilar-padre)", alive, `exit=${proc2.exitCode}`);
   try {
     proc2.kill();
   } catch {}
@@ -117,7 +118,22 @@ console.log("\n=== Reverse watchdog: parent identity (reused pid) ===");
   } catch {}
 }
 
-// ------------------------------------------------------------------ 2) T3 no instalado
+// ------------------------------------------------------------------ launcher help in both languages
+console.log("\n=== delegations-ui.mjs --help in English and Spanish ===");
+{
+  const help = (lang) =>
+    spawnSync(process.execPath, [launcher, "--help"], {
+      encoding: "utf8",
+      env: { ...process.env, ABLITERATED_OPTIMIZER_LANG: lang },
+    });
+  const en = help("en");
+  check("--help (en) exit 0 and English", en.status === 0 && /--watch-parent/.test(en.stdout) && /\bUsage\b/i.test(en.stdout), en.stdout + en.stderr);
+  check("--help (en) does not show the legacy flag", !/--vigilar-padre/.test(en.stdout), en.stdout);
+  const es = help("es");
+  check("--help (es) is Spanish", es.status === 0 && /\bUso\b/.test(es.stdout) && /--watch-parent/.test(es.stdout), es.stdout + es.stderr);
+}
+
+// ------------------------------------------------------------------ 2) T3 not installed
 console.log("\n=== T3 frontend: T3 not installed -> wait fingerprint (no retry every 5 min) ===");
 {
   const t3 = await import(pathToFileURL(path.join(ROOT, "t3", "frontend-t3.mjs")).href);
@@ -151,7 +167,7 @@ console.log("\n=== T3 frontend: T3 not installed -> wait fingerprint (no retry e
   const r2 = await t3.sync({ dir: config, asar, destination, t3SettingsPath: path.join(root, "no.json") });
   check("second call without changes: does not rewrite the fingerprint", r2.wait === true && fs.statSync(fingerprintPath).mtimeMs === fingerprintMtime);
 
-  // T3 appears (Programs is created inside raiz): the ancestor's mtime changes -> the plugin
+  // T3 appears (Programs is created inside the root): the ancestor's mtime changes -> the plugin
   // launches the synchronization again.
   await new Promise((r) => setTimeout(r, 30));
   fs.mkdirSync(path.join(t3Root, "Programs"));
@@ -159,10 +175,10 @@ console.log("\n=== T3 frontend: T3 not installed -> wait fingerprint (no retry e
   const changed2 = st2.size !== fingerprint.asar.size || Math.trunc(st2.mtimeMs) !== fingerprint.asar.mtimeMs;
   check("when the T3 folder appears the plugin detects a change and retries", changed2 === true, JSON.stringify({ before: fingerprint.asar, now: { size: st2.size, mtimeMs: Math.trunc(st2.mtimeMs) } }));
 
-  // --estado does not write the wait fingerprint.
+  // --status does not write the wait fingerprint.
   const target2 = path.join(root, "frontend2");
   await t3.sync({ dir: config, asar, destination: target2, statusOnly: true, t3SettingsPath: path.join(root, "no.json") });
-  check("soloEstado does not create a wait fingerprint", !fs.existsSync(path.join(target2, t3.FINGERPRINT_NAME)));
+  check("statusOnly does not create a wait fingerprint", !fs.existsSync(path.join(target2, t3.FINGERPRINT_NAME)));
 
   fs.rmSync(root, { recursive: true, force: true });
   fs.rmSync(t3Root, { recursive: true, force: true });

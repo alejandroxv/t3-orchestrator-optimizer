@@ -1,14 +1,15 @@
 #!/usr/bin/env node
 // Existing assertions check the Spanish interface texts; checks for English set it themselves.
 process.env.ABLITERATED_OPTIMIZER_LANG ??= "es";
-// tests/hilos-smoke.mjs — smoke tests of lib/threads.mjs, WITHOUT touching the real databases.
+// tests/threads-smoke.mjs — smoke tests of lib/threads.mjs, WITHOUT touching the real databases.
 //
 // Creates two synthetic SQLite databases in a temporary folder with the minimal schema the UI uses
-// (threads + subagentes + provider_threads + mensajes + proyectos, y session_v2) y comprueba:
-// list of roots, 3-level tree, orphans, cycles, hiloParaSesion with
-// normal `active_provider_thread_id` and with `pending:run`, missing files and SQLITE_BUSY.
+// (threads + subagents + provider_threads + messages + projects, and session_v2) and checks:
+// list of roots, 3-level tree, orphans, cycles, thread status (active/archived), getThreadInfo,
+// threadForSession with normal `active_provider_thread_id` and with `pending:run`, missing files
+// and SQLITE_BUSY.
 //
-// Uso:  node tests/hilos-smoke.mjs
+// Usage:  node tests/threads-smoke.mjs
 
 import fs from "node:fs";
 import os from "node:os";
@@ -109,11 +110,11 @@ const T = (threadId, { parent = null, root, title = threadId, provider = "openco
   // Orphan: its parent does not exist.
   put(T("huerfano", { parent: "no-existe", root: "no-existe", title: "Huérfano" }));
 
-  // Ciclo: a <-> b.
+  // Cycle: a <-> b.
   put(T("ciclo-a", { parent: "ciclo-b", root: "ciclo-a", title: "Ciclo A" }));
   put(T("ciclo-b", { parent: "ciclo-a", root: "ciclo-a", title: "Ciclo B" }));
 
-  // Archivada, borrada y de otro proyecto.
+  // Archived, deleted and from another project.
   put(T("archivada", { title: "Archivada", archived: "2026-01-03T00:00:00.000Z" }));
   put(T("borrada", { title: "Borrada", deleted: "2026-01-03T00:00:00.000Z" }));
   put(T("otro-proyecto", { title: "De p2" }), "p2");
@@ -197,8 +198,15 @@ console.log("\n=== Threads: projects and conversations ===");
   check("filters by project", filtered.length === 1 && filtered[0].threadId === "otro-proyecto", JSON.stringify(filtered.map((c) => c.threadId)));
 
   const withArchived = threads.listConversations({ includeArchived: true, limit: 100 });
-  check("incluirArchivados brings the archived one", withArchived.some((c) => c.threadId === "archivada"));
+  check("includeArchived brings the archived one", withArchived.some((c) => c.threadId === "archivada"));
   check("but never the deleted one", !withArchived.some((c) => c.threadId === "borrada"));
+  check("thread status: active / archived (English values)", convs.find((c) => c.threadId === "raiz")?.status === "active" && withArchived.find((c) => c.threadId === "archivada")?.status === "archived", JSON.stringify(withArchived.map((c) => [c.threadId, c.status])));
+
+  const info = threads.getThreadInfo("raiz");
+  check("getThreadInfo brings the model, the status and the session", info?.model === "refuseless/raiz" && info?.status === "active" && info?.sessionId === "ses_raiz000" && info?.parent === null, JSON.stringify(info));
+  check("getThreadInfo of a child carries its parent", threads.getThreadInfo("hijo")?.parent === "raiz" && threads.getThreadInfo("hijo")?.model === "refuseless/hijo", JSON.stringify(threads.getThreadInfo("hijo")));
+  check("getThreadInfo of an archived thread: status archived", threads.getThreadInfo("archivada")?.status === "archived", JSON.stringify(threads.getThreadInfo("archivada")));
+  check("getThreadInfo of an unknown thread: null", threads.getThreadInfo("no-existe") === null);
 
   const limited = threads.listConversations({ limit: 2 });
   check("respects the limit", limited.length === 2, String(limited.length));
@@ -212,6 +220,7 @@ console.log("\n=== Threads: tree ===");
   check("the grandchild hangs off it (3 levels)", tree?.children?.[0]?.children?.[0]?.threadId === "nieto", JSON.stringify(tree?.children?.[0]));
   check("the subagent's state takes precedence", tree?.children?.[0]?.status === "completed" && tree?.children?.[0]?.children?.[0]?.status === "running", JSON.stringify(tree?.children?.[0]?.status));
   check("each node carries its session", tree?.children?.[0]?.sessionId === "ses_hijo000", String(tree?.children?.[0]?.sessionId));
+  check("the root without a subagent is active", tree?.status === "active", String(tree?.status));
 
   check("a nonexistent thread returns null", threads.treeOf("no-existe") === null);
 
@@ -225,11 +234,11 @@ console.log("\n=== Threads: tree ===");
 
 console.log("\n=== Threads: ses_ <-> thread bridge ===");
 {
-  check("hiloParaSesion with active_provider_thread_id", threads.threadForSession("ses_hijo000") === "hijo", String(threads.threadForSession("ses_hijo000")));
-  check("hiloParaSesion with pending:run (provider_threads)", threads.threadForSession("ses_pending0") === "raiz-pending", String(threads.threadForSession("ses_pending0")));
-  check("hiloParaSesion unknown returns null", threads.threadForSession("ses_nada") === null);
-  check("hiloParaSesion empty returns null", threads.threadForSession("") === null);
-  check("sesDeValor decodes %3A", threads.sessionFromValue("provider-thread:x:native-thread:ses_abc123") === "ses_abc123");
+  check("threadForSession with active_provider_thread_id", threads.threadForSession("ses_hijo000") === "hijo", String(threads.threadForSession("ses_hijo000")));
+  check("threadForSession with pending:run (provider_threads)", threads.threadForSession("ses_pending0") === "raiz-pending", String(threads.threadForSession("ses_pending0")));
+  check("threadForSession unknown returns null", threads.threadForSession("ses_nada") === null);
+  check("threadForSession empty returns null", threads.threadForSession("") === null);
+  check("sessionFromValue decodes %3A", threads.sessionFromValue("provider-thread:x:native-thread:ses_abc123") === "ses_abc123");
 }
 
 console.log("\n=== Threads: session detail ===");
@@ -249,7 +258,7 @@ console.log("\n=== Threads: missing files ===");
   check("without T3: empty projects", JSON.stringify(threads.listProjects()) === "[]");
   check("without T3: empty conversations", JSON.stringify(threads.listConversations({})) === "[]");
   check("without T3: tree null", threads.treeOf("raiz") === null);
-  check("without T3: hiloParaSesion null", threads.threadForSession("ses_x") === null);
+  check("without T3: threadForSession null", threads.threadForSession("ses_x") === null);
   check("without files: detail null", threads.sessionDetail("ses_x") === null);
 }
 
@@ -268,7 +277,7 @@ console.log("\n=== Threads: SQLITE_BUSY (database locked by another process) ===
   }
   lock.exec("rollback");
   lock.close();
-  check("a locked database does not throw: returns empty", !threw, "listarProyectos lanzó");
+  check("a locked database does not throw: returns empty", !threw, "listProjects threw");
   check("and the result is []", JSON.stringify(projects) === "[]", JSON.stringify(projects));
   check("after releasing the lock it reads again", threads.listProjects().length === 2, JSON.stringify(threads.listProjects()));
 }

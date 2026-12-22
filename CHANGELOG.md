@@ -3,6 +3,53 @@
 Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow
 [SemVer](https://semver.org/).
 
+## 3.1.0 — unreleased
+
+### Changed
+
+- **English public names everywhere.** The old Spanish names are still accepted as aliases, so
+  existing setups, scripts and threads keep working:
+  - MCP server `delegaciones` → `delegations` (the installer replaces the old entry of this
+    install in T3's `settings.json`; uninstall removes both). Its tools: `proponer_plan` →
+    `propose_plan`, `ver_plan` → `get_plan`, `marcar_tarea` → `mark_task`, `cancelar_plan` →
+    `cancel_plan`, `ver_destinos` → `list_destinations`; tool arguments in English (`tasks`,
+    `title`, `destination`, `fallback`, `status`…), old Spanish arguments accepted.
+  - OpenCode plugin tools: `abrir_ui` → `open_ui`, `ver_reglas` → `list_rules`,
+    `ver_capacidades` → `list_capabilities`, `activar_regla` → `set_rule_enabled`,
+    `fijar_destino` → `set_destination`, plus the same plan tools as the MCP server.
+  - Web interface routes: `/api/state`, `/api/validate`, `/api/catalog`, `/api/destinations`,
+    `/api/capabilities`, `/api/export`, `/api/conversations`, `/api/session/:id/plan/confirm`
+    (`/cancel`, `/reopen`, `/status`), `/api/session/:id/task/:taskId`, `/api/rule`,
+    `/api/import`, `/api/settings`, `/api/open-folder`, `/api/shutdown`, `/t3/session`… (were
+    `/api/estado`, `/api/sesion/…`, `/api/regla`, `/api/ajustes`…).
+  - CLI: `coordination.mjs` commands `claim`, `release`, `status`, `run`, `clean` and flags
+    `--agent`, `--wait`, `--force`, `--note`, `--no-pid`, `--all`; `package.mjs` `--force`,
+    `--out`, `--no-zip`; `delegations-ui.mjs` `--watch-parent`; `t3/native/build.mjs`
+    `--notify`, `--check`, `--destination`, `--save-patch`, `--sourcemaps`, `--job`;
+    `t3/frontend-t3.mjs` `--destination`, `--status`, `--force`.
+  - Executable: `dist/delegaciones.exe` → `dist/delegations.exe` (and `delegations.vbs`).
+  - Destination ids and plan B prefixes are written as `agent:`, `model:`, `external:`
+    (`agente:`, `modelo:`, `externo:` still read); capability sources are `manifest` and
+    `catalog` (were `manifiesto`, `catalogo`).
+- **Interface language follows T3 Code.** The web interface, the native T3 panel, the CLI, the
+  installer and the notices shown in the chat are in Spanish when T3 Code is set to Spanish and in
+  English otherwise. Override with `ABLITERATED_OPTIMIZER_LANG=es|en`.
+- **Prompts are English only.** Everything a model reads (agent prompts, injected instructions,
+  tool descriptions and results, plan prompts, `executor*.md` agents, the `manage-delegations`
+  skill) is in English; the models are told to reply in the user's language.
+- **`REFERENCE.md`** (English) replaces `REFERENCIA.md`.
+- Data files written by older versions (plans, session context, capabilities, destinations,
+  UI state, coordination claims…) are still read: legacy Spanish keys are migrated on read.
+
+### Fixed
+
+- Native panel: the Rules, Settings, Catalog and Destinations tabs rendered nothing.
+- Native panel: the import notice and the missing-agent warning crashed (undefined variables).
+- Plugin: wrong label shown for external destinations.
+- Installer: bug when writing the API key to the Unix shell profile (macOS/Linux).
+- Web interface: reopening a plan did not work.
+- Native panel: edits to a task's title, destination or fallback were lost.
+
 ## [3.0.0] — first public release
 
 ### Includes

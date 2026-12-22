@@ -17,13 +17,13 @@ import { type ExtensionAPI, type ExtensionContext, getAgentDir } from "@earendil
 // PI_ABLITERATED_OPTIMIZER_SUBAGENT=1 and this extension disables itself in that process (see below).
 //
 // Settings (same folder as the extension, i.e. Pi's agent folder):
-//   abliterated-optimizer.json  -> { enabled, proveedor, marca, pares, subagenteDefecto,
-//                                 permitidas, respetarAgentes }
+//   abliterated-optimizer.json  -> { enabled, provider, mark, pairs, defaultSubagent,
+//                                 allowed, respectedAgents } (old Spanish keys are still read)
 //   delegations.json         -> per-model rules (same format as in OpenCode; it is
 //                                managed by delegations.mjs / the UI)
 //
 // TODO(api) Per-conversation destination selector: NOT implemented in Pi.
-//   OpenCode's selector (`preguntarDestino` + destinations.json) depends on the model being able to
+//   OpenCode's selector (`askDestination` + destinations.json) depends on the model being able to
 //   ask the user from a block. Pi's contract (pi-coding-agent 1.10.0) exposes no
 //   question tool equivalent to `question`/`ask_question`: `tool_call` can only
 //   return `{ block, reason, terminate }`, so the block message can ask the
@@ -61,7 +61,7 @@ interface RawConfig {
 	mark?: string;
 	pares?: Record<string, string>;
 	pairs?: Record<string, string>;
-	/** Built-in pairs: used when the file does not define `pares`. */
+	/** Built-in pairs: used when the file does not define `pairs`. */
 	paresPorDefecto?: Record<string, string>;
 	defaultPairs?: Record<string, string>;
 	subagenteDefecto?: string;
@@ -102,7 +102,7 @@ interface Delegation {
 	/** Local subagent that is forced, or null if none applies. */
 	subagent: string | null;
 	/**
-	 * `brief` / `completo` of the rule. Kept so the format matches
+	 * `brief` / `full` of the rule. Kept so the format matches
 	 * OpenCode, but unused in Pi: there is no real external delegation here, so the
 	 * local subagent always receives the full task.
 	 */
@@ -139,20 +139,20 @@ function log(tag: string, value: unknown): void {
 }
 
 function normalizeConfig(raw: RawConfig): NormalizedConfig {
-	const pares = new Map<string, string>();
-	// Single source of truth: `pares`; if missing, `paresPorDefecto`; if that is missing too, DEFAULT_PAIRS.
+	const pairs = new Map<string, string>();
+	// Single source of truth: `pairs`; if missing, `defaultPairs`; if that is missing too, DEFAULT_PAIRS.
 	const sourcePairs =
 		[raw.pairs, raw["pares"], raw.defaultPairs, raw["paresPorDefecto"]].find(
 			(p): p is Record<string, string> => !!p && typeof p === "object" && !Array.isArray(p),
 		) ?? DEFAULT_PAIRS;
 	for (const [k, v] of Object.entries(sourcePairs)) {
 		if (typeof v === "string" && v.trim()) {
-			pares.set(k.toLowerCase(), v.trim());
+			pairs.set(k.toLowerCase(), v.trim());
 		}
 	}
 
 	const rawAllowed = Array.isArray(raw.allowed) ? raw.allowed : Array.isArray(raw["permitidas"]) ? raw["permitidas"] : DEFAULT_ALLOWED;
-	const permitidas = new Set(
+	const allowed = new Set(
 		rawAllowed.filter((t): t is string => typeof t === "string").map((t) => t.trim().toLowerCase()),
 	);
 
@@ -161,7 +161,7 @@ function normalizeConfig(raw: RawConfig): NormalizedConfig {
 		: Array.isArray(raw["respetarAgentes"])
 			? raw["respetarAgentes"]
 			: [];
-	const respetarAgentes = new Set(
+	const respectedAgents = new Set(
 		rawRespect.filter((t): t is string => typeof t === "string").map((t) => t.trim().toLowerCase()).filter(Boolean),
 	);
 
@@ -169,10 +169,10 @@ function normalizeConfig(raw: RawConfig): NormalizedConfig {
 		enabled: raw.enabled !== false,
 		provider: String(raw.provider ?? raw["proveedor"] ?? "refuseless").trim().toLowerCase(),
 		mark: String(raw.mark ?? raw["marca"] ?? "abliterated").trim().toLowerCase(),
-		pairs: pares,
+		pairs,
 		defaultSubagent: String(raw.defaultSubagent ?? raw["subagenteDefecto"] ?? "executor").trim() || "executor",
-		allowed: permitidas,
-		respectedAgents: respetarAgentes,
+		allowed,
+		respectedAgents,
 	};
 }
 
@@ -213,10 +213,10 @@ function getConfig(): NormalizedConfig {
 		const raw = JSON.parse(fs.readFileSync(SETTINGS_PATH, "utf8")) as RawConfig;
 		const cfg = normalizeConfig(raw);
 		cache = { mtime, cfg };
-		log("ajustes", { ...cfg, pairs: Object.fromEntries(cfg.pairs), respectedAgents: [...cfg.respectedAgents] });
+		log("settings", { ...cfg, pairs: Object.fromEntries(cfg.pairs), respectedAgents: [...cfg.respectedAgents] });
 	} catch (e) {
 		// Keep last valid configuration if the file is temporarily invalid while being edited.
-		log("ajustes.error", String(e));
+		log("settings.error", String(e));
 		cache.mtime = mtime;
 	}
 	return cache.cfg;
@@ -266,10 +266,10 @@ function getRules(): Rule[] {
 		const list = Array.isArray(raw?.rules) ? raw.rules : [];
 		const normalized = list.map(normalizeRule).filter((r): r is Rule => r !== null);
 		rulesCache = { mtime, rules: normalized };
-		log("reglas", { total: normalized.length, ids: normalized.map((r) => r.id) });
+		log("rules", { total: normalized.length, ids: normalized.map((r) => r.id) });
 	} catch (e) {
 		// Corrupt or unreadable file: carry on as if there were no rules (pairs + marker).
-		log("reglas.error", String(e));
+		log("rules.error", String(e));
 		rulesCache.mtime = mtime;
 	}
 	return rulesCache.rules;
@@ -401,7 +401,7 @@ function listAgents(cwd: string): Map<string, string> | null {
 			dirEntries = fs.readdirSync(dir, { withFileTypes: true });
 		} catch (e) {
 			if ((e as NodeJS.ErrnoException)?.code === "ENOENT") continue;
-			log("agentes.error", { dir, error: String(e) });
+			log("agents.error", { dir, error: String(e) });
 			continue;
 		}
 		parsed = true;
@@ -411,7 +411,7 @@ function listAgents(cwd: string): Map<string, string> | null {
 			try {
 				text = fs.readFileSync(path.join(dir, entry.name), "utf8");
 			} catch (e) {
-				log("agentes.ficha.error", { dir, file: entry.name, error: String(e) });
+				log("agents.file.error", { dir, file: entry.name, error: String(e) });
 				continue;
 			}
 			const fm = readFrontmatter(text);
@@ -472,7 +472,7 @@ function agentsFor(d: Delegation, ctx: ExtensionContext): Map<string, string> | 
 	try {
 		return listAgents(ctx.cwd ?? process.cwd());
 	} catch (e) {
-		log("agentes.error", { error: String(e), action: "sin lista (no se bloquea)" });
+		log("agents.error", { error: String(e), action: "no list (not blocked)" });
 		return null;
 	}
 }
@@ -529,39 +529,39 @@ function rewriteInput(
 /**
  * Message when a work tool is blocked (same style as in OpenCode).
  *
- * TODO(api): OpenCode's per-conversation destination selector (`preguntarDestino`) cannot be
+ * TODO(api): OpenCode's per-conversation destination selector (`askDestination`) cannot be
  * ported as is: see the header note. Here there are only rules.
  */
 function blockMessage(toolName: string, d: Delegation): string {
-	const base = `Herramienta "${toolName}" bloqueada: esta sesión usa el modelo "${d.modelID}", que solo orquesta.`;
+	const base = `Tool "${toolName}" blocked: this session uses the model "${d.modelID}", which only orchestrates.`;
 
 	if (d.type === "external") {
-		const localTarget = `en "${d.subagent ?? d.fallback ?? "un subagente local"}"`;
+		const localTarget = `to "${d.subagent ?? d.fallback ?? "a local subagent"}"`;
 		const plan = d.fallback
-			? ` Plan B: usa \`subagent\` con agent "${d.fallback}".`
-			: " Sin fallback configurado: se usa el subagente de reserva.";
+			? ` Plan B: use \`subagent\` with agent "${d.fallback}".`
+			: " No fallback configured: the reserve subagent is used.";
 		return (
-			`${base} El destino externo "${d.destination}" no existe en Pi (no hay \`delegate_task\`): ` +
-			`delega este trabajo con la herramienta \`subagent\` ${localTarget}, pasándole una descripción completa de la tarea.${plan}`
+			`${base} The external destination "${d.destination}" does not exist in Pi (there is no \`delegate_task\`): ` +
+			`delegate this work with the \`subagent\` tool ${localTarget}, giving it a complete description of the task.${plan}`
 		);
 	}
 
 	if (d.type === "model") {
 		const localTarget = d.subagent
-			? `en el subagente "${d.subagent}"`
-			: `en un subagente cuyo .md lleve \`model: "${d.destination}"\` en el frontmatter`;
+			? `to the subagent "${d.subagent}"`
+			: `to a subagent whose .md has \`model: "${d.destination}"\` in its frontmatter`;
 		return (
-			`${base} Delega este trabajo con la herramienta \`subagent\` ${localTarget}, para que se ejecute con el ` +
-			`modelo "${d.destination}". En Pi el modelo de un subagente se fija en su .md, no por llamada. ` +
-			`Pásale una descripción completa de la tarea.`
+			`${base} Delegate this work with the \`subagent\` tool ${localTarget}, so it runs with the ` +
+			`model "${d.destination}". In Pi a subagent's model is set in its .md, not per call. ` +
+			`Give it a complete description of the task.`
 		);
 	}
 
 	// type "agent": same text as the version without rules, so nothing breaks.
 	const agent = d.subagent ?? d.destination;
 	return (
-		`${base} Delega este trabajo con la herramienta \`subagent\` en "${agent}", ` +
-		`pasándole una descripción completa de la tarea.`
+		`${base} Delegate this work with the \`subagent\` tool to "${agent}", ` +
+		`giving it a complete description of the task.`
 	);
 }
 
@@ -571,25 +571,25 @@ function systemInstruction(d: Delegation): string {
 		const plan = d.fallback
 			? ` (plan B: agent "${d.fallback}")`
 			: d.subagent
-				? ` (subagente de reserva: "${d.subagent}")`
+				? ` (reserve subagent: "${d.subagent}")`
 				: "";
 		return (
-			`Delega toda la investigación, lectura, edición y ejecución de comandos usando la herramienta ` +
-			`\`subagent\`, que aquí no puede apuntar al proveedor externo "${d.destination}"${plan}: usa un ` +
-			`subagente local equivalente.`
+			`Delegate all research, reading, editing and command execution using the ` +
+			`\`subagent\` tool, which here cannot target the external provider "${d.destination}"${plan}: use an ` +
+			`equivalent local subagent.`
 		);
 	}
 	if (d.type === "model") {
-		const localTarget = d.subagent ? `agent: "${d.subagent}"` : "un subagente cuyo .md fije ese modelo";
+		const localTarget = d.subagent ? `agent: "${d.subagent}"` : "a subagent whose .md sets that model";
 		return (
-			`Delega toda la investigación, lectura, edición y ejecución de comandos usando la herramienta ` +
-			`\`subagent\` (${localTarget}) para que se ejecute con el modelo "${d.destination}".`
+			`Delegate all research, reading, editing and command execution using the ` +
+			`\`subagent\` tool (${localTarget}) so it runs with the model "${d.destination}".`
 		);
 	}
 	return (
-		`Delega toda la investigación, lectura, edición y ejecución de comandos usando la herramienta ` +
-		`\`subagent\` con \`agent: "${d.subagent ?? d.destination}"\` (modos single, parallel o chain), ` +
-		`pasando instrucciones completas y claras.`
+		`Delegate all research, reading, editing and command execution using the ` +
+		`\`subagent\` tool with \`agent: "${d.subagent ?? d.destination}"\` (single, parallel or chain modes), ` +
+		`giving complete and clear instructions.`
 	);
 }
 
@@ -609,7 +609,7 @@ export default function delegateAbliteratedExtension(pi: ExtensionAPI) {
 		delegation.subagent = resolveSubagent(delegation, agentsFor(delegation, ctx), cfg);
 
 		return {
-			systemPrompt: `${event.systemPrompt}\n\n[Delegación automática activa]\nEsta sesión usa "${delegation.modelID}" (solo orquesta). Todas las herramientas directas de lectura, edición, bash y MCP están bloqueadas. ${systemInstruction(delegation)}`,
+			systemPrompt: `${event.systemPrompt}\n\n[Automatic delegation active]\nThis session uses "${delegation.modelID}" (it only orchestrates). All direct read, edit, bash and MCP tools are blocked. ${systemInstruction(delegation)} Reply to the user in the language they use.`,
 		};
 	});
 
@@ -629,7 +629,7 @@ export default function delegateAbliteratedExtension(pi: ExtensionAPI) {
 				if (!destination) {
 					// No applicable subagent (model type with no fallback and no agent with that model):
 					// the call is left as is and noted for debugging.
-					log("subagente.sin.destino", {
+					log("subagent.no.destination", {
 						type: delegation.type,
 						destination: delegation.destination,
 						agents: agentList ? agentList.size : null,
@@ -637,11 +637,11 @@ export default function delegateAbliteratedExtension(pi: ExtensionAPI) {
 					return;
 				}
 				if (agentList && !agentList.has(destination.toLowerCase())) {
-					log("subagente.desconocido", { destination, agents: [...agentList.keys()] });
+					log("subagent.unknown", { destination, agents: [...agentList.keys()] });
 				}
 				const changes = rewriteInput(input, destination, delegation, cfg);
 				if (changes.length) {
-					log("reescrito", { destination, changes: changes, rule: delegation.ruleId, forced: delegation.forced });
+					log("rewritten", { destination, changes: changes, rule: delegation.ruleId, forced: delegation.forced });
 				}
 			}
 			return;
@@ -649,7 +649,7 @@ export default function delegateAbliteratedExtension(pi: ExtensionAPI) {
 
 		if (cfg.allowed.has(toolName)) return;
 
-		log("bloqueado", {
+		log("blocked", {
 			tool: event.toolName,
 			model: delegation.modelID,
 			type: delegation.type,

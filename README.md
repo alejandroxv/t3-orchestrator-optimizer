@@ -29,9 +29,9 @@ task plans that you confirm before they run, and T3 Code integration.
 >    T3 Code. (The only exception is Pi, which has its own extension with fewer features.)
 
 > [!NOTE]
-> **Language.** The code and the developer docs are in English. The user interface, the full
-> reference ([REFERENCIA.md](REFERENCIA.md)) and the prompts injected into the models are in
-> Spanish, so the screenshots below show Spanish labels.
+> **Language.** The code, the developer docs and the full reference ([REFERENCE.md](REFERENCE.md))
+> are in English. The interface follows T3 Code's language (see
+> [Interface language](#interface-language)); the screenshots below show the Spanish version.
 
 ![Rules tab of the interface](docs/screenshots/ui-01-rules-light.png)
 
@@ -51,10 +51,10 @@ task plans that you confirm before they run, and T3 Code integration.
 10. [Privacy and security](#security)
 11. [Troubleshooting](#troubleshooting)
 12. [Development and tests](#development)
-13. [License](#license)
+13. [Interface language](#interface-language)
+14. [License](#license)
 
-The **full reference** (every option, file, flow and limit) is in [REFERENCIA.md](REFERENCIA.md)
-(in Spanish).
+The **full reference** (every option, file, flow and limit) is in [REFERENCE.md](REFERENCE.md).
 
 ---
 
@@ -67,7 +67,7 @@ runs the tool. If that model is the abliterated one, you pay its rate for every 
 
 With the optimizer, that work ends up in the context of the **normal model**, and the abliterated
 one only sees the plan and the summaries the subagents send back. Refuseless API prices (USD per
-million tokens, December 2026; they change over time, and the interface's **Capacidades** tab shows
+million tokens, December 2026; they change over time, and the interface's **Capabilities** tab shows
 the current ones):
 
 | Abliterated model (orchestrates) | Input / output | Delegates by default to | Input / output | Cheaper input |
@@ -131,11 +131,11 @@ main model stops being the one that reads, searches and runs, and becomes the on
 ```mermaid
 flowchart LR
     U[Your request] --> O["Main session<br/>abliterated model"]
-    O -- "read / edit / shell / MCP" --> B{{"Plugin: blocked<br/>«delegate this»"}}
+    O -- "read / edit / shell / MCP" --> B{{"Plugin: blocked<br/>“delegate this”"}}
     B --> R{"Which destination?"}
     R -- "1. your rule for the model" --> D
     R -- "2. default pair" --> D
-    R -- "3. «abliterated» mark" --> D
+    R -- "3. “abliterated” mark" --> D
     D["Destination"] --> A["Local subagent<br/>(executor-deepseek…)"]
     D --> M["Same agent,<br/>another model"]
     D --> X["Another T3 Code provider<br/>(Claude, Codex…)"]
@@ -154,9 +154,9 @@ There are three ways to delegate (the rule "types"):
 
 | Type | In the interface | What it does | Destination example |
 |---|---|---|---|
-| `agent` | Usar un perfil (use a profile) | Delegates to a local subagent | `executor-qwen4` |
-| `model` | Cambiar solo el modelo (change only the model) | Same agent, another model | `refuseless/deepseek-v4.1-flash-fast` |
-| `external` | Salir a otro proveedor (go to another provider) | Opens a thread in another T3 Code provider (`delegate_task`) | `claudeAgent/claude-opus-5-5` |
+| `agent` | Use a profile | Delegates to a local subagent | `executor-qwen4` |
+| `model` | Change only the model | Same agent, another model | `refuseless/deepseek-v4.1-flash-fast` |
+| `external` | Go to another provider | Opens a thread in another T3 Code provider (`delegate_task`) | `claudeAgent/claude-opus-5-5` |
 
 <a id="whats-included"></a>
 ## What's included
@@ -167,7 +167,7 @@ There are three ways to delegate (the rule "types"):
   `delegations.mjs` CLI.
 - **Local web interface** (`http://127.0.0.1:7801`, token-protected): rules, settings, models,
   destinations, T3 Code conversations and task plans. It starts and stops together with T3 Code.
-- **Task plans** ("Planificar antes de ejecutar", plan before executing): the orchestrator proposes
+- **Task plans** ("Plan before executing"): the orchestrator proposes
   a plan, you choose the destination of each task and confirm it; every task is an editable `.md`
   file.
 - **Per-conversation destination selector** (optional): on the first turn it asks whom to delegate
@@ -179,7 +179,7 @@ There are three ways to delegate (the rule "types"):
   session.
 - **Automatic pairs** for every `*-abliterated` model, recomputed on each model refresh (also when
   T3 starts): a new model finds its normal twin without any configuration.
-- **T3 Code integration**: the `delegaciones` MCP server, a "Delegaciones" panel in the sidebar
+- **T3 Code integration**: the `delegations` MCP server, a "Delegations" panel in the sidebar
   and a Claude Code hook.
 - **Always up-to-date models**: the Refuseless model list is read from its API and refreshed when
   T3 starts and every 6 hours (scheduled task on Windows, `cron` on macOS/Linux).
@@ -190,7 +190,7 @@ There are three ways to delegate (the rule "types"):
 | ![Conversations](docs/screenshots/ui-07-conversations.png) | ![Task plan](docs/screenshots/ui-08-plan.png) |
 | T3 Code **conversations** | **Task plan** with a destination per task |
 | ![New rule](docs/screenshots/ui-04-external-modal.png) | ![Dark theme](docs/screenshots/ui-02-rules-dark.png) |
-| Adding a "Salir a otro proveedor" (external) rule | Dark theme |
+| Adding a "Go to another provider" (external) rule | Dark theme |
 
 ---
 
@@ -248,7 +248,9 @@ On Windows you can also double-click `install.cmd`; on macOS/Linux,
 ### Portable package (another PC, no git)
 
 ```bash
-node package.mjs    # creates dist/t3-orchestrator-optimizer-3.0.0.zip
+node package.mjs    # creates dist/t3-orchestrator-optimizer-<version>.zip
+node package.mjs --out ../builds --force   # another output folder, overwriting a previous build
+node package.mjs --no-zip                  # only the folder, without compressing it
 ```
 
 Copy the ZIP to the other machine, unzip it and run `install.cmd` (Windows) or `./install.sh`.
@@ -262,7 +264,7 @@ Always with a `.bak-<date>` backup before modifying an existing file:
 |---|---|
 | `~/.config/opencode/` | `refuseless` provider in `opencode.json`, plugin, `executor*.md` subagents, settings, rules, CLI, web interface, MCP and hook |
 | `~/.pi/agent/` | Only with `--pi`/`--all`: provider in `models.json`, extension, subagents and settings |
-| `~/.t3/userdata/settings.json` | Registers the `delegaciones` MCP server (without touching your other servers) |
+| `~/.t3/userdata/settings.json` | Registers the `delegations` MCP server (without touching your other servers; an older `delegaciones` entry of this install is replaced) |
 | `~/.claude/settings.json` | Adds a `PreToolUse` hook (keeps your other hooks) |
 | `~/.refuseless-models/` | Copy of the refresh script + `Refuseless-Models-Refresh` scheduled task (or a `cron` line) |
 
@@ -311,16 +313,15 @@ It is stored in `auth.json` (OpenCode), `models.json` (Pi) and as the user varia
 T3 Code runs OpenCode under the hood, so **the plugin works in T3 without anything else** as soon
 as you restart T3. There are also four optional pieces, from less to more integration:
 
-### 1. `delegaciones` MCP server (automatic)
+### 1. `delegations` MCP server (automatic)
 
-Gives **every** T3 agent (Claude, Codex, OpenCode, Pi…) the tools `proponer_plan`, `ver_plan`,
-`ver_destinos`, `marcar_tarea` and `cancelar_plan` (propose, view, mark and cancel a plan, list
-destinations), so any thread can carry a task plan. The installer registers it only if it detects
+Gives **every** T3 agent (Claude, Codex, OpenCode, Pi…) the tools `propose_plan`, `get_plan`,
+`list_destinations`, `mark_task` and `cancel_plan`, so any thread can carry a task plan. The installer registers it only if it detects
 T3. If you installed with `--no-mcp-t3`, or want to do it by hand, add this to
 `~/.t3/userdata/settings.json` inside `mcpServers` (adjust the paths):
 
 ```json
-"delegaciones": {
+"delegations": {
   "enabled": true,
   "transport": {
     "type": "stdio",
@@ -333,16 +334,16 @@ T3. If you installed with `--no-mcp-t3`, or want to do it by hand, add this to
 
 Use the **absolute** path of `node` (`where node` on Windows, `which node` on macOS/Linux).
 
-### 2. "Delegaciones" panel inside T3 (recommended)
+### 2. "Delegations" panel inside T3 (recommended)
 
 T3 can load its interface from a folder ("Custom frontend"). The installer prepares a copy of T3's
-interface with "Delegaciones" added in `~/.config/opencode/t3-frontend`.
+interface with "Delegations" added in `~/.config/opencode/t3-frontend`.
 
 1. In T3 Code: menu **View → Use Custom Frontend…** (or `Ctrl+K` → "Custom frontend").
 2. Choose the folder `~/.config/opencode/t3-frontend`
    (on Windows: `C:\Users\YOUR_USER\.config\opencode\t3-frontend`).
 3. T3 reloads. Now you have:
-   - **"Delegaciones"** in the right panel's launcher ("Open a surface"), with the `G` key;
+   - **"Delegations"** in the right panel's launcher ("Open a surface"), with the `G` key;
    - **`Ctrl+Alt+D`** to open or close it from anywhere.
 
 The panel uses T3's theme colors. When T3 updates, the plugin re-syncs the folder by itself.
@@ -350,7 +351,7 @@ The panel uses T3's theme colors. When T3 updates, the plugin re-syncs the folde
 
 ### 3. Native panel (advanced)
 
-Instead of being an overlay, "Delegaciones" can be a real tab of the right panel (it closes,
+Instead of being an overlay, "Delegations" can be a real tab of the right panel (it closes,
 reorders and is remembered like the others). It requires **git** and **corepack** (included with
 Node) and downloads T3's source code for the same version you have installed:
 
@@ -366,7 +367,7 @@ include `t3/native/`.
 
 ### 4. Claude Code hook (automatic)
 
-With "Planificar antes de ejecutar" (plan before executing) enabled, the hook prevents a **Claude**
+With "Plan before executing" enabled, the hook prevents a **Claude**
 thread in T3 from editing or running anything until there is a confirmed plan. Outside T3, or with
 the setting off, it does nothing. Skipped with `--no-hook-claude`.
 
@@ -377,16 +378,19 @@ the setting off, it does nothing. Skipped with `--no-hook-claude`.
 
 - It starts by itself when you open T3 (and stops with it). The URL with the token is printed
   when you start it by hand and is stored in `~/.config/opencode/delegations-ui.json`.
-- By hand: `node ~/.config/opencode/delegations-ui.mjs` (opens the browser).
-- From the chat: ask "abre la interfaz de delegaciones" (open the delegations interface); the
-  `abrir_ui` tool returns the URL and the agent can open it in T3's built-in browser.
+- By hand: `node ~/.config/opencode/delegations-ui.mjs` (opens the browser). The plugin starts it
+  with `--watch-parent`, which shuts it down when the OpenCode server that owns it dies.
+- From the chat: ask "open the delegations interface"; the `open_ui` tool returns the URL and the
+  agent can open it in T3's built-in browser.
+- Executable (optional, Windows): `node build-exe.mjs` builds the interface into a single
+  self-contained `dist/delegations.exe` that needs no Node install.
 
 ---
 
 <a id="usage"></a>
 ## Daily use
 
-**Rules.** The easiest way is the interface's **Reglas** (Rules) tab. With the CLI:
+**Rules.** The easiest way is the interface's **Rules** tab. With the CLI:
 
 ```bash
 cd ~/.config/opencode
@@ -398,10 +402,25 @@ node delegations.mjs disable --model refuseless/qwen4-35b-abliterated
 node delegations.mjs validate
 ```
 
-**Task plans.** Turn on "Planificar antes de ejecutar" in *Ajustes* (Settings). The orchestrator
-will have to propose a plan (`proponer_plan`); you review it in *Conversaciones → Plan de tareas*
-(Conversations → Task plan), choose the destination of each task and press **Ejecutar plan** (Run
-plan). The tasks are launched as T3 subagents and their status is tracked automatically.
+**Task plans.** Turn on "Plan before executing" in *Settings*. The orchestrator will have to
+propose a plan (`propose_plan`); you review it in *Conversations → Task plan*, choose the
+destination of each task and press **Run plan**. The tasks are launched as T3 subagents and their
+status is tracked automatically. A plan can be reopened from the same view to edit it again.
+
+**From the chat** (OpenCode / T3): the plugin also registers `list_rules`, `list_destinations`,
+`list_capabilities`, `set_rule_enabled`, `set_destination` and `open_ui`, so you can ask the agent
+to show or change the configuration without leaving the thread.
+
+**Agents working in the same folder.** `node coordination.mjs claim <paths> --agent NAME` puts a
+per-path lock on disk (`release`, `status`, `run`, `clean`; flags `--wait`, `--force`, `--note`,
+`--no-pid`, `--all`). See [COORDINATION.md](COORDINATION.md).
+
+> **Old names still work.** Earlier versions used Spanish public names: MCP server `delegaciones`
+> and tools `proponer_plan`, `ver_plan`, `marcar_tarea`, `cancelar_plan`, `ver_destinos`; plugin
+> tools `abrir_ui`, `ver_reglas`, `ver_capacidades`, `activar_regla`, `fijar_destino`; routes such
+> as `/api/estado` or `/api/sesion/:id/plan/confirmar`; flags such as `--agente`, `--forzar`,
+> `--salida`, `--sin-zip` or `--vigilar-padre`; `dist/delegaciones.exe`. They are all still
+> accepted as aliases, and data files written by older versions are still read.
 
 **Pause or resume** the delegation instantly, without restarting:
 
@@ -448,7 +467,7 @@ replaces it while keeping rules, plans and settings.
 ```
 
 ```bash
-# macOS / Linux: delete the line «export REFUSELESS_API_KEY=…» from ~/.bashrc, ~/.zshrc or ~/.profile
+# macOS / Linux: delete the line “export REFUSELESS_API_KEY=…” from ~/.bashrc, ~/.zshrc or ~/.profile
 ```
 
 ---
@@ -474,14 +493,14 @@ Details and how to report a vulnerability: [SECURITY.md](SECURITY.md).
 | Symptom | What to do |
 |---|---|
 | The Refuseless models don't show up | `node install.mjs --refresh` and restart (or *Refresh* in T3 → Settings → Providers). |
-| `no encontré ninguna credencial` (no credential found) | `node install.mjs --set-key YOUR_KEY` or set `REFUSELESS_API_KEY`. |
+| No credential found | `node install.mjs --set-key YOUR_KEY` or set `REFUSELESS_API_KEY`. |
 | The delegation doesn't kick in | `node install.mjs --status`: check that it is enabled and that the model has a rule or a pair. |
 | The interface answers `401` | Open the full URL with `?t=…` (it is in `delegations-ui.json`) or regenerate it with `node delegations-ui.mjs --reset-token`. |
-| T3 doesn't show "Delegaciones" | Check that *View → Use Custom Frontend…* points to `t3-frontend`. If T3 fails, *Restore Bundled Frontend*. |
+| T3 doesn't show "Delegations" | Check that *View → Use Custom Frontend…* points to `t3-frontend`. If T3 fails, *Restore Bundled Frontend*. |
 | `parent_not_active` when delegating to Claude | A transient T3 error: retrying once works. |
 
 To debug: `OPENCODE_ABLITERATED_OPTIMIZER_DEBUG=/path/optimizer.log` (OpenCode) or
-`PI_ABLITERATED_OPTIMIZER_DEBUG` (Pi). More cases in [REFERENCIA.md](REFERENCIA.md#problemas).
+`PI_ABLITERATED_OPTIMIZER_DEBUG` (Pi). More cases in [REFERENCE.md](REFERENCE.md#troubleshooting).
 
 ---
 
@@ -494,8 +513,19 @@ npm test            # only the main suite (CLI + installer)
 ```
 
 The tests work in temporary folders and do not touch your configuration. The repository layout,
-the interface's API and the internal details are in [REFERENCIA.md](REFERENCIA.md#estructura);
+the interface's API and the internal details are in [REFERENCE.md](REFERENCE.md#repo-structure);
 how to contribute, in [CONTRIBUTING.md](CONTRIBUTING.md).
+
+---
+
+<a id="interface-language"></a>
+## Interface language
+
+The interface — web UI, T3 panel, CLI, installer and the notices shown in the chat — follows **T3
+Code's language**: Spanish if T3 Code is set to Spanish, English otherwise. To force one, set
+`ABLITERATED_OPTIMIZER_LANG=es` or `ABLITERATED_OPTIMIZER_LANG=en`. The prompts sent to the models
+are in English, and the models answer in the language you write in. Details in
+[REFERENCE.md](REFERENCE.md#interface-language).
 
 ---
 

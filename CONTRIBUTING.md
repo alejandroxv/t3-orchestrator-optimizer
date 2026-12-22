@@ -1,8 +1,9 @@
 # How to contribute
 
-Thanks for wanting to improve `t3-orchestrator-optimizer`! The code and the developer docs are in
-English; the user interface, the prompts injected into the models and the full reference
-([REFERENCIA.md](REFERENCIA.md)) are in Spanish. The README exists in both languages
+Thanks for wanting to improve `t3-orchestrator-optimizer`! The code, the developer docs, the
+prompts sent to the models and the full reference ([REFERENCE.md](REFERENCE.md)) are in English.
+The user interface (web UI, T3 panel, CLI, installer, chat notices) is bilingual: it follows T3
+Code's language (Spanish or English). The README exists in both languages
 ([README.md](README.md) in English, [README.es.md](README.es.md) in Spanish): update both. Issues
 and pull requests are welcome in English or Spanish.
 
@@ -20,7 +21,7 @@ and pull requests are welcome in English or Spanish.
 ```bash
 git clone https://github.com/alejandroxv/t3-orchestrator-optimizer.git
 cd t3-orchestrator-optimizer
-git switch -c mi-cambio
+git switch -c my-change
 
 # ... changes ...
 
@@ -31,13 +32,13 @@ The suites work in temporary folders and never touch your real configuration. To
 installer without writing anything:
 
 ```bash
-node install.mjs --opencode --opencode-dir "$TMPDIR/oc-prueba" --dry-run --no-auto
+node install.mjs --opencode --opencode-dir "$TMPDIR/oc-test" --dry-run --no-auto
 ```
 
 To try the interface against an isolated folder:
 
 ```bash
-node delegations-ui.mjs --dir "$TMPDIR/oc-prueba"
+node delegations-ui.mjs --dir "$TMPDIR/oc-test"
 ```
 
 ## Guidelines
@@ -54,8 +55,14 @@ node delegations-ui.mjs --dir "$TMPDIR/oc-prueba"
 - **Interface:** if you touch `ui/public/`, check light/dark and narrow widths (320–420 px): the
   interface must not scroll horizontally. If you change what is shown, update the screenshots in
   `docs/screenshots/` **with demo data**, never with your own conversations or real paths.
+- **Language:** text a person reads goes through `L(en, es)` (or the native panel's `TEXTS_EN` /
+  `TEXTS_ES` maps, or the web UI's `data-i18n` keys and `I18N_ES`), with both versions written;
+  text a model reads (prompts, tool descriptions and results, agent `.md` files, skills) is
+  English only; identifiers, comments, log event names and test names are in English. Spanish
+  outside `L()` is only allowed for legacy aliases kept for compatibility. The language is picked
+  by `uiLanguage()` in `lib/delegations-core.mjs` (override: `ABLITERATED_OPTIMIZER_LANG=es|en`).
 - **Documentation:** the README is the entry point (short); the detail goes in
-  [REFERENCIA.md](REFERENCIA.md).
+  [REFERENCE.md](REFERENCE.md).
 
 ## If you work with agents in the same folder
 
@@ -63,20 +70,20 @@ This repository has been developed with several AI agents working at the same ti
 copy. If you do the same, follow this protocol so they don't step on each other:
 
 1. **Before touching anything**, `git status --short` must be empty. If there are changes that
-   aren't yours, don't discard them: commit them as `wip: estado heredado antes de <tu pasada>`
-   ("inherited state before <your pass>") or stop and flag it.
+   aren't yours, don't discard them: commit them as `wip: inherited state before <your pass>`
+   or stop and flag it.
 2. **Note the starting point** (`git log -1 --oneline`) so you can compare later with
    `git diff <hash>..HEAD -- <path>`.
 3. **Claim the paths before writing** with the per-path lock (mandatory in `lib/`, `ui/`,
    `tests/` and `README.md`):
 
    ```bash
-   node coordination.mjs reclamar lib ui tests README.md --agente <nombre> --ttl 1800
+   node coordination.mjs claim lib ui tests README.md --agent <name> --ttl 1800
    # ... work and commit ...
-   node coordination.mjs liberar lib ui tests README.md --agente <nombre>
+   node coordination.mjs release lib ui tests README.md --agent <name>
    ```
 
-   If it blocks you: `node coordination.mjs estado`, retry with `--espera SEC`, or work in
+   If it blocks you: `node coordination.mjs status`, retry with `--wait SEC`, or work in
    another area. The full protocol is in [COORDINATION.md](COORDINATION.md).
 4. **When you finish**, always commit (even if just `wip: …`) so you don't leave the tree dirty
    for the next one.

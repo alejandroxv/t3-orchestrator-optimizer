@@ -1,18 +1,20 @@
 #!/usr/bin/env node
 // mcp/delegations-mcp.mjs
 //
-// MCP server (stdio) «delegaciones»: the task plan for ANY T3 Code thread
-// (Claude, Antigravity, Pi…), not just OpenCode ones. It is registered in T3 as a user MCP
+// MCP server (stdio) «delegations» (legacy name: «delegaciones»): the task plan for ANY T3 Code
+// thread (Claude, Antigravity, Pi…), not just OpenCode ones. It is registered in T3 as a user MCP
 // server (`t3_mcp_server_update`), so T3 hands it to all agents.
 //
-// Tools: proponer_plan, ver_plan, ver_destinos, marcar_tarea, cancelar_plan.
+// Tools: propose_plan, get_plan, list_destinations, mark_task, cancel_plan. `tools/call` also
+// accepts the legacy names (proponer_plan, ver_plan, ver_destinos, marcar_tarea, cancelar_plan)
+// and the legacy Spanish argument names (tareas, titulo, destino, respaldo, estado, hilo…).
 //
 // Which thread the plan belongs to: T3 sets `T3CODE_THREAD_ID` in the agent's environment (Claude, Pi,
 // Muse, ACP) and the MCP servers it launches inherit it. Without that variable:
 //   * inside OpenCode (OPENCODE* variables present) no tool is offered: OpenCode
 //     threads have the same tools in the abliterated-optimizer plugin, which also launches the
 //     tasks itself;
-//   * otherwise the tools ask for the thread id in `hilo` (orchestrator_capabilities provides it).
+//   * otherwise the tools ask for the thread id in `thread` (orchestrator_capabilities provides it).
 //
 // Execution of the confirmed plan is NOT here: the T3 watchdog (lib/plan-t3.mjs) does it, in
 // the UI server, which this process starts if it is not running.
@@ -42,88 +44,114 @@ const THREAD_PROP = {
   thread: {
     type: "string",
     description:
-      "Id del hilo de T3 dueño del plan. Solo hace falta si este servidor no lo conoce " +
-      "(el error lo dirá); `orchestrator_capabilities` de T3 lo da como parentThreadId.",
+      "Id of the T3 thread that owns the plan. Only needed if this server does not know it " +
+      "(the error will say so); T3's `orchestrator_capabilities` gives it as parentThreadId.",
   },
 };
 
 const TOOLS = [
   {
-    name: "proponer_plan",
+    name: "propose_plan",
     description:
-      "Propone un plan de tareas para esta conversación de T3 (una tarea = un paso con instrucciones completas). " +
-      "El plan queda en BORRADOR: el usuario lo revisa, elige qué agente/modelo hace cada tarea y lo confirma en " +
-      "el panel Delegaciones de T3. Al confirmarlo, el vigía de delegaciones te pedirá lanzar cada tarea como " +
-      "subagente de T3 (delegate_task). Tras proponerlo, espera: no ejecutes el trabajo tú.",
+      "Proposes a task plan for this T3 conversation (one task = one step with complete instructions). " +
+      "The plan stays as a DRAFT: the user reviews it, chooses which agent/model does each task and confirms it in " +
+      "T3's Delegations panel. Once confirmed, the delegations watchdog will ask you to launch each task as a " +
+      "T3 subagent (delegate_task). After proposing it, wait: do not do the work yourself.",
     inputSchema: {
       type: "object",
       properties: {
-        summary: { type: "string", description: "Resumen del plan en una línea." },
+        summary: { type: "string", description: "One-line summary of the plan." },
         tasks: {
           type: "array",
           minItems: 1,
           items: {
             type: "object",
             properties: {
-              title: { type: "string", description: "Título corto de la tarea." },
+              title: { type: "string", description: "Short title of the task." },
               prompt: {
                 type: "string",
-                description: "Instrucciones completas y autocontenidas (el subagente no ve esta conversación).",
+                description: "Complete, self-contained instructions (the subagent does not see this conversation).",
               },
               destination: {
                 type: "string",
                 description:
-                  "Quién la hace: auto | externo:<proveedor>/<modelo> (p. ej. externo:claudeAgent/claude-opus-5-5) | " +
-                  "agente:<agente de OpenCode> | modelo:<proveedor>/<modelo> de OpenCode. Ver ver_destinos. " +
-                  "Por defecto auto (lo decide el usuario o el destino de la conversación).",
+                  "Who does it: auto | external:<provider>/<model> (e.g. external:claudeAgent/claude-opus-5-5) | " +
+                  "agent:<OpenCode agent> | model:<provider>/<model> of OpenCode. See list_destinations. " +
+                  "Default auto (decided by the user or by the conversation's destination).",
               },
-              fallback: { type: "string", description: "Plan B opcional (agent:NOMBRE, model:prov/modelo…)." },
+              fallback: { type: "string", description: "Optional Plan B (agent:NAME, model:prov/model…)." },
             },
-            required: ["titulo", "prompt"],
+            required: ["title", "prompt"],
             additionalProperties: false,
           },
         },
         ...THREAD_PROP,
       },
-      required: ["tareas"],
+      required: ["tasks"],
       additionalProperties: false,
     },
   },
   {
-    name: "ver_plan",
-    description: "Muestra el plan de esta conversación de T3: estado, tareas, destino y quién ejecuta cada una.",
+    name: "get_plan",
+    description: "Shows the plan of this T3 conversation: status, tasks, destination and who runs each one.",
     inputSchema: { type: "object", properties: { ...THREAD_PROP }, additionalProperties: false },
   },
   {
-    name: "ver_destinos",
-    description: "Lista los destinos posibles para las tareas del plan (agentes y modelos de T3/OpenCode).",
+    name: "list_destinations",
+    description: "Lists the possible destinations for the plan's tasks (T3/OpenCode agents and models).",
     inputSchema: { type: "object", properties: {}, additionalProperties: false },
   },
   {
-    name: "marcar_tarea",
+    name: "mark_task",
     description:
-      "Marca a mano una tarea del plan (pendiente, en_curso, hecha o cancelada). Normalmente NO hace falta: " +
-      "el vigía sigue los subagentes en T3 y marca el plan solo. Úsala si hiciste una tarea sin subagente " +
-      "o el usuario te lo pide.",
+      "Marks a plan task by hand (pending, running, done or cancelled). Normally NOT needed: " +
+      "the watchdog follows the subagents in T3 and marks the plan by itself. Use it if you did a task without a subagent " +
+      "or the user asks you to.",
     inputSchema: {
       type: "object",
       properties: {
-        id: { type: "string", description: 'Id de la tarea (p. ej. "t1").' },
+        id: { type: "string", description: 'Id of the task (e.g. "t1").' },
         status: { type: "string", enum: ["pending", "running", "done", "cancelled"] },
         ...THREAD_PROP,
       },
-      required: ["id", "estado"],
+      required: ["id", "status"],
       additionalProperties: false,
     },
   },
   {
-    name: "cancelar_plan",
+    name: "cancel_plan",
     description:
-      "Cancela el plan de esta conversación: queda «cancelado» y el vigía lo ignora. Úsala cuando el usuario " +
-      "pida cancelarlo o descartarlo.",
+      "Cancels the plan of this conversation: it becomes “cancelled” and the watchdog ignores it. Use it when the user " +
+      "asks to cancel or discard it.",
     inputSchema: { type: "object", properties: { ...THREAD_PROP }, additionalProperties: false },
   },
 ];
+
+/** Legacy (Spanish) tool names, still accepted by `tools/call` (not listed). */
+const LEGACY_TOOL_NAMES = {
+  proponer_plan: "propose_plan",
+  ver_plan: "get_plan",
+  ver_destinos: "list_destinations",
+  marcar_tarea: "mark_task",
+  cancelar_plan: "cancel_plan",
+};
+
+/** Canonical name of a tool (legacy names map to the new one). */
+function canonicalToolName(name) {
+  const n = String(name ?? "");
+  return Object.prototype.hasOwnProperty.call(LEGACY_TOOL_NAMES, n) ? LEGACY_TOOL_NAMES[n] : n;
+}
+
+/** Arguments with the legacy Spanish names (tareas, titulo, destino, respaldo, estado, hilo…) renamed. */
+function normalizeArgs(args) {
+  const a = args && typeof args === "object" && !Array.isArray(args) ? core.migrateLegacyKeys(args) : {};
+  // `tarea` (legacy) / `task` / `taskId` as the id of mark_task.
+  if (a.id === undefined) {
+    const id = a.taskId ?? (typeof a.task === "string" ? a.task : undefined);
+    if (id !== undefined) a.id = id;
+  }
+  return a;
+}
 
 function threadOf(args) {
   const requested = typeof args?.thread === "string" ? args.thread.trim() : "";
@@ -134,50 +162,35 @@ function keyOf(args) {
   const thread = threadOf(args);
   if (!thread) {
     throw new Error(
-      "No sé de qué hilo de T3 es este plan: pasa `hilo` (el parentThreadId que da orchestrator_capabilities de T3).",
+      "I do not know which T3 thread this plan belongs to: pass `thread` (the parentThreadId given by T3's orchestrator_capabilities).",
     );
   }
   const key = plans.threadKey(thread);
-  if (!plans.validKey(key)) throw new Error(`id de hilo inválido "${thread}"`);
+  if (!plans.validKey(key)) throw new Error(`invalid thread id "${thread}"`);
   return key;
 }
 
 function childLabel(h) {
   const v = String(h ?? "");
   if (!v) return "";
-  if (v === "t3:lanzando") return " — lanzándose como subagente de T3";
-  if (v.startsWith("t3:")) return ` — subagente ${v.slice(3)}`;
+  if (v === "t3:lanzando" || v === "t3:launching") return " — being launched as a T3 subagent";
+  if (v.startsWith("t3:")) return ` — subagent ${v.slice(3)}`;
   return ` — ${v}`;
 }
 
-// Visible labels (in Spanish) for the states: the data is in English.
-const LABEL_TASK_STATE = {
-  draft: "borrador",
-  pending: "pendiente",
-  running: "en curso",
-  done: "hecha",
-  error: "error",
-  cancelled: "cancelada",
-};
-const LABEL_PLAN_STATE = {
-  draft: "borrador",
-  confirmed: "confirmado",
-  running: "ejecutando",
-  finished: "terminado",
-  cancelled: "cancelado",
-};
-const labelTaskState = (v) => LABEL_TASK_STATE[plans.normalizeTaskStatus(v)] ?? String(v ?? "");
-const labelPlanState = (v) => LABEL_PLAN_STATE[plans.normalizePlanStatus(v)] ?? String(v ?? "");
+// The states are shown with their canonical (English) values: the reader is the model.
+const labelTaskState = (v) => plans.normalizeTaskStatus(v) || String(v ?? "");
+const labelPlanState = (v) => plans.normalizePlanStatus(v) || String(v ?? "");
 
 function planText(plan) {
-  if (!plan?.exists) return "Esta conversación no tiene plan.";
+  if (!plan?.exists) return "This conversation has no plan.";
   const lines = [
-    `Plan (${labelPlanState(plan.status)})${plan["resumen"] ? `: ${plan.summary}` : ""}`,
+    `Plan (${labelPlanState(plan.status)})${plan.summary ? `: ${plan.summary}` : ""}`,
     ...plan.tasks.map(
-      (t, i) => `${i + 1}. [${labelTaskState(t.status)}] ${t.id} · ${t.title} — destino ${t.destination || "auto"}${childLabel(t.childSession)}`,
+      (t, i) => `${i + 1}. [${labelTaskState(t.status)}] ${t.id} · ${t.title} — destination ${t.destination || "auto"}${childLabel(t.childSession)}`,
     ),
   ];
-  if (plan.planError) lines.push("", `Aviso: ${plan.planError}`);
+  if (plan.planError) lines.push("", `Notice: ${plan.planError}`);
   return lines.join("\n");
 }
 
@@ -186,11 +199,11 @@ function targetsText() {
   const options = core.destinationOptions(d.catalog).filter((o) => o.id !== "auto");
   if (!options.length) {
     return (
-      "No hay catálogo de destinos (destinations.json). Puedes usar igualmente " +
-      "external:<proveedor>/<modelo> (p. ej. external:claudeAgent/claude-opus-5-5) o auto."
+      "There is no destination catalog (destinations.json). You can still use " +
+      "external:<provider>/<model> (e.g. external:claudeAgent/claude-opus-5-5) or auto."
     );
   }
-  return ["Destinos disponibles (valor de `destino`):", "- auto", ...options.map((o) => `- ${o.id}${o["etiqueta"] ? ` — ${o.label}` : ""}`)].join(
+  return ["Available destinations (value of `destination`):", "- auto", ...options.map((o) => `- ${o.id}${o.label ? ` — ${o.label}` : ""}`)].join(
     "\n",
   );
 }
@@ -203,47 +216,49 @@ function settings() {
   }
 }
 
-async function callTool(toolName, args) {
-  switch (toolName) {
-    case "proponer_plan": {
+async function callTool(toolName, rawArgs) {
+  const args = normalizeArgs(rawArgs);
+  switch (canonicalToolName(toolName)) {
+    case "propose_plan": {
       const key = keyOf(args);
       const previous = plans.readPlan(DIR, key);
       if (previous.exists && (previous.status === "confirmed" || previous.status === "running")) {
         return (
-          "Ya hay un plan en marcha en esta conversación; no se reemplaza. Espera a que termine o pide al " +
-          "usuario que lo cancele.\n\n" + planText(previous)
+          "There is already a plan in progress in this conversation; it is not replaced. Wait for it to finish or ask the " +
+          "user to cancel it.\n\n" + planText(previous)
         );
       }
       const r = plans.createPlan(DIR, key, {
         summary: String(args?.summary ?? ""),
         tasks: Array.isArray(args?.tasks) ? args.tasks : [],
       });
-      if (!r.ok) throw new Error(`No se pudo proponer el plan: ${r.error}`);
+      if (!r.ok) throw new Error(`Could not propose the plan: ${r.error}`);
       void ensureUi();
       return (
-        `Plan propuesto con ${r.plan.tasks.length} tarea(s) en BORRADOR. Pide al usuario que lo revise, elija ` +
-        `el agente de cada tarea y lo confirme en el panel Delegaciones de T3 (Conversaciones → Plan). ` +
-        `No ejecutes ni delegues el trabajo hasta entonces: al confirmarlo recibirás la orden de lanzarlo.\n\n` +
+        `Plan proposed with ${r.plan.tasks.length} task(s) as a DRAFT. Ask the user to review it, choose ` +
+        `the agent for each task and confirm it in T3's Delegations panel (Conversations → Plan). ` +
+        `Do not do or delegate the work until then: once it is confirmed you will receive the order to launch it. ` +
+        `Reply to the user in the language they use.\n\n` +
         planText(plans.readPlan(DIR, key))
       );
     }
-    case "ver_plan":
+    case "get_plan":
       return planText(plans.readPlan(DIR, keyOf(args)));
-    case "ver_destinos":
+    case "list_destinations":
       return targetsText();
-    case "marcar_tarea": {
+    case "mark_task": {
       const key = keyOf(args);
       const r = plans.markTask(DIR, key, String(args?.id ?? ""), String(args?.status ?? ""));
-      if (!r.ok) throw new Error(`No se pudo marcar la tarea: ${r.error}`);
-      return `Tarea ${r.task.id} marcada como ${labelTaskState(r.task.status)}. Plan: ${labelPlanState(r.plan.status)}.`;
+      if (!r.ok) throw new Error(`Could not mark the task: ${r.error}`);
+      return `Task ${r.task.id} marked as ${labelTaskState(r.task.status)}. Plan: ${labelPlanState(r.plan.status)}.`;
     }
-    case "cancelar_plan": {
+    case "cancel_plan": {
       const r = plans.changePlanStatus(DIR, keyOf(args), "cancelled");
-      if (!r.ok) throw new Error(`cancelar_plan: ${r.error}`);
-      return `Plan cancelado (${r.plan.tasks.length} tarea(s)). No se ejecutará.`;
+      if (!r.ok) throw new Error(`cancel_plan: ${r.error}`);
+      return `Plan cancelled (${r.plan.tasks.length} task(s)). It will not be executed.`;
     }
     default:
-      throw new Error(`tool desconocida "${toolName}"`);
+      throw new Error(`unknown tool "${toolName}"`);
   }
 }
 
@@ -252,7 +267,7 @@ async function callTool(toolName, args) {
 function uiAlive(port, token) {
   return new Promise((resolve) => {
     const req = http.get(
-      { host: "127.0.0.1", port: port, path: `/api/estado?t=${encodeURIComponent(token || "")}`, timeout: 1500 },
+      { host: "127.0.0.1", port: port, path: `/api/state?t=${encodeURIComponent(token || "")}`, timeout: 1500 },
       (res) => {
         res.resume();
         resolve(res.statusCode === 200);
@@ -292,7 +307,7 @@ async function ensureUi() {
 }
 
 /**
- * If T3 Code was updated and the compiled Delegaciones panel stayed on the previous version,
+ * If T3 Code was updated and the compiled Delegations panel stayed on the previous version,
  * asks (once per version, with a system dialog box) whether to rebuild it. All
  * detached: this MCP neither waits for nor depends on the answer. Dynamic import: if the lib is from
  * an earlier installation without the module, nothing happens.
@@ -324,10 +339,11 @@ async function handle(msg) {
       return reply({
         protocolVersion: PROTOCOLS.includes(requested) ? requested : PROTOCOLS[0],
         capabilities: { tools: {} },
-        serverInfo: { name: "delegaciones", version: VERSION },
+        serverInfo: { name: "delegations", version: VERSION },
         instructions:
-          "Plan de tareas de esta conversación de T3: propón con proponer_plan; el usuario lo confirma en el " +
-          "panel Delegaciones y el vigía te pide lanzar cada tarea con delegate_task.",
+          "Task plan of this T3 conversation: propose it with propose_plan; the user confirms it in the " +
+          "Delegations panel and the watchdog asks you to launch each task with delegate_task. " +
+          "Reply to the user in the language they use.",
       });
     }
     if (method === "notifications/initialized" || method?.startsWith?.("notifications/")) return;
@@ -335,7 +351,9 @@ async function handle(msg) {
     if (method === "tools/list") return reply({ tools: IN_OPENCODE ? [] : TOOLS });
     if (method === "tools/call") {
       const toolName = String(params?.name ?? "");
-      if (IN_OPENCODE || !TOOLS.some((t) => t.name === toolName)) return fail(-32602, `tool desconocida "${toolName}"`);
+      // Legacy (Spanish) names are still accepted.
+      const canonical = canonicalToolName(toolName);
+      if (IN_OPENCODE || !TOOLS.some((t) => t.name === canonical)) return fail(-32602, `unknown tool "${toolName}"`);
       try {
         const text = await callTool(toolName, params?.arguments ?? {});
         return reply({ content: [{ type: "text", text: text }] });
@@ -345,7 +363,7 @@ async function handle(msg) {
     }
     if (method === "resources/list") return reply({ resources: [] });
     if (method === "prompts/list") return reply({ prompts: [] });
-    return fail(-32601, `método no soportado "${method}"`);
+    return fail(-32601, `unsupported method "${method}"`);
   } catch (e) {
     return fail(-32603, String(e?.message ?? e));
   }
@@ -364,7 +382,7 @@ process.stdin.on("data", (chunk) => {
     try {
       msg = JSON.parse(line);
     } catch {
-      send({ jsonrpc: "2.0", id: null, error: { code: -32700, message: "JSON inválido" } });
+      send({ jsonrpc: "2.0", id: null, error: { code: -32700, message: "invalid JSON" } });
       continue;
     }
     for (const m of Array.isArray(msg) ? msg : [msg]) {

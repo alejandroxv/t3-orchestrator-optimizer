@@ -1,17 +1,18 @@
-// delegations-t3.js — «Delegaciones» inside T3 Code.
+// delegations-t3.js — «Delegations» inside T3 Code.
 //
 // Loaded by the custom T3 frontend prepared by t3/frontend-t3.mjs (View -> Use Custom
 // Frontend…). t3/frontend-t3.mjs substitutes the UI port and token when copying it.
 //
 // What it does:
-//   * Adds «Delegaciones» to the surface launcher of T3's right panel («Open a
+//   * Adds «Delegations» to the surface launcher of T3's right panel («Open a
 //     surface»), with its key, just like Browser, Files or Side chat.
 //   * When chosen, the full delegations interface (rules, settings, models,
 //     conversations, destinations) fills that panel. The interface is the same loopback web as
-//     ever, served by delegaciones-ui on 127.0.0.1, in an iframe that only T3 can
-//     incrustar (frame-ancestors t3code:).
+//     ever, served by delegations-ui on 127.0.0.1, in an iframe that only T3 can
+//     embed (frame-ancestors t3code:).
 //   * Ctrl+Alt+D opens or closes it from anywhere (docked on the right).
 //   * Passes T3's theme colors to the interface and passes them again if they change.
+//   * Its labels follow T3's language (Spanish or English).
 //
 // It does not touch the React tree except to add a row to the launcher; the panel is its own
 // overlaid element that follows the launcher's position and hides when T3 removes it.
@@ -37,50 +38,56 @@
 
   // T3 color variables (shadcn) -> delegations interface variables.
   const THEME_MAP = {
-    fondo: "--background",
-    superficie: "--card",
-    "superficie-2": "--muted",
-    "fila-hover": "--accent",
-    borde: "--border",
+    background: "--background",
+    surface: "--card",
+    "surface-2": "--muted",
+    "row-hover": "--accent",
+    border: "--border",
     text: "--foreground",
-    "texto-suave": "--muted-foreground",
-    acento: "--primary",
-    "acento-texto": "--primary-foreground",
-    "f-sans": "--font-sans",
+    "text-muted": "--muted-foreground",
+    accent: "--primary",
+    "accent-text": "--primary-foreground",
+    "font-sans": "--font-sans",
   };
+
+  // Language of the labels: T3's (<html lang>), else the browser's.
+  // Same rules as pickLanguage() in lib/delegations-core.mjs.
+  const pickLanguage = (locale) => (/^es([-_]|$)/i.test(String(locale ?? "").trim()) ? "es" : "en");
+  const uiLanguage = () => pickLanguage(document.documentElement.lang || navigator.language);
+  const L = (en, es) => (uiLanguage() === "es" ? es : en);
 
   const ICON =
     '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
     '<circle cx="6" cy="6" r="2.5"/><circle cx="18" cy="6" r="2.5"/><circle cx="12" cy="18" r="2.5"/>' +
     '<path d="M6 8.5v1.5a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V8.5"/><path d="M12 12v3.5"/></svg>';
 
-  // ---------------------------------------------------------------- estilos
+  // ---------------------------------------------------------------- styles
 
   const styleEl = document.createElement("style");
-  styleEl.id = "delegations-t3-estilos";
+  styleEl.id = "delegations-t3-styles";
   styleEl.textContent = `
 #delegations-t3{position:fixed;z-index:35;display:none;flex-direction:column;overflow:hidden;
   background:var(--background,#fff);color:var(--foreground,#222);font-family:var(--font-sans,system-ui)}
 #delegations-t3[data-expanded="1"]{display:flex}
 #delegations-t3[data-hidden="1"]{visibility:hidden}
-#delegations-t3[data-mode="cajon"]{top:0;right:0;bottom:0;width:min(760px,62vw);
+#delegations-t3[data-mode="drawer"]{top:0;right:0;bottom:0;width:min(760px,62vw);
   border-left:1px solid var(--border,#ddd);box-shadow:-12px 0 32px rgb(0 0 0 / .18)}
-#delegations-t3 .dt3-cabecera{display:flex;align-items:center;gap:8px;height:36px;flex:none;
+#delegations-t3 .dt3-header{display:flex;align-items:center;gap:8px;height:36px;flex:none;
   padding:0 6px 0 12px;border-bottom:1px solid var(--border,#ddd);font-size:13px;font-weight:500}
-#delegations-t3 .dt3-titulo{display:flex;align-items:center;gap:8px;flex:1;min-width:0}
-#delegations-t3 .dt3-titulo svg,#delegations-t3 button svg{width:16px;height:16px;flex:none}
+#delegations-t3 .dt3-title{display:flex;align-items:center;gap:8px;flex:1;min-width:0}
+#delegations-t3 .dt3-title svg,#delegations-t3 button svg{width:16px;height:16px;flex:none}
 #delegations-t3 button{display:inline-grid;place-items:center;width:26px;height:26px;padding:0;border:0;
   border-radius:6px;background:transparent;color:var(--muted-foreground,#666);cursor:pointer}
 #delegations-t3 button:hover{background:var(--accent,#eee);color:var(--foreground,#222)}
 #delegations-t3 button:focus-visible{outline:2px solid var(--ring,#888);outline-offset:1px}
-#delegations-t3 .dt3-cuerpo{position:relative;flex:1;min-height:0}
+#delegations-t3 .dt3-body{position:relative;flex:1;min-height:0}
 #delegations-t3 iframe{position:absolute;inset:0;width:100%;height:100%;border:0;background:transparent}
-#delegations-t3 .dt3-aviso{position:absolute;inset:0;display:none;place-content:center;gap:12px;
+#delegations-t3 .dt3-notice{position:absolute;inset:0;display:none;place-content:center;gap:12px;
   padding:24px;text-align:center;font-size:13px;color:var(--muted-foreground,#666)}
-#delegations-t3[data-down="1"] .dt3-aviso{display:grid}
+#delegations-t3[data-down="1"] .dt3-notice{display:grid}
 #delegations-t3[data-down="1"] iframe{visibility:hidden}
-#delegations-t3 .dt3-aviso code{font-family:ui-monospace,Consolas,monospace;font-size:12px}
-#delegations-t3 .dt3-aviso button{width:auto;height:30px;padding:0 12px;margin:0 auto;
+#delegations-t3 .dt3-notice code{font-family:ui-monospace,Consolas,monospace;font-size:12px}
+#delegations-t3 .dt3-notice button{width:auto;height:30px;padding:0 12px;margin:0 auto;
   border:1px solid var(--border,#ccc);color:var(--foreground,#222)}
 [data-delegations-row] button span:first-child svg{width:16px;height:16px}
 `;
@@ -90,30 +97,35 @@
 
   const panel = document.createElement("section");
   panel.id = "delegations-t3";
-  panel.setAttribute("aria-label", "Delegaciones");
+  const NAME = L("Delegations", "Delegaciones");
+  panel.setAttribute("aria-label", NAME);
   panel.innerHTML =
-    '<div class="dt3-cabecera">' +
-    `<span class="dt3-titulo">${ICON}<span>Delegaciones</span></span>` +
-    '<button type="button" data-action="recargar" title="Recargar la interfaz" aria-label="Recargar">' +
+    '<div class="dt3-header">' +
+    `<span class="dt3-title">${ICON}<span>${NAME}</span></span>` +
+    `<button type="button" data-action="reload" title="${L("Reload the interface", "Recargar la interfaz")}" aria-label="${L("Reload", "Recargar")}">` +
     '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.6-6.4"/><path d="M21 3v6h-6"/></svg></button>' +
-    '<button type="button" data-action="navegador" title="Abrir en el navegador" aria-label="Abrir en el navegador">' +
+    `<button type="button" data-action="browser" title="${L("Open in the browser", "Abrir en el navegador")}" aria-label="${L("Open in the browser", "Abrir en el navegador")}">` +
     '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4h6v6"/><path d="M20 4l-9 9"/><path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg></button>' +
-    '<button type="button" data-action="cerrar" title="Cerrar (Ctrl+Alt+D)" aria-label="Cerrar">' +
+    `<button type="button" data-action="close" title="${L("Close (Ctrl+Alt+D)", "Cerrar (Ctrl+Alt+D)")}" aria-label="${L("Close", "Cerrar")}">` +
     '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>' +
     "</div>" +
-    '<div class="dt3-cuerpo">' +
-    '<iframe title="Delegaciones" referrerpolicy="no-referrer"></iframe>' +
-    '<div class="dt3-aviso" role="status"><p>La interfaz de delegaciones no responde en ' +
-    `<code>127.0.0.1:${PORT}</code>.</p><p>Se arranca sola con el servicio de OpenCode al abrir T3 ` +
-    "(y se vuelve a comprobar cada pocos minutos). Reintento automático…</p>" +
-    '<button type="button" data-action="reintentar">Reintentar ahora</button></div>' +
+    '<div class="dt3-body">' +
+    `<iframe title="${NAME}" referrerpolicy="no-referrer"></iframe>` +
+    `<div class="dt3-notice" role="status"><p>${L("The delegations interface is not responding on ", "La interfaz de delegaciones no responde en ")}` +
+    `<code>127.0.0.1:${PORT}</code>.</p><p>` +
+    L(
+      "It starts by itself with the OpenCode service when T3 opens (and is checked again every few minutes). Retrying automatically…",
+      "Se arranca sola con el servicio de OpenCode al abrir T3 (y se vuelve a comprobar cada pocos minutos). Reintento automático…",
+    ) +
+    "</p>" +
+    `<button type="button" data-action="retry">${L("Retry now", "Reintentar ahora")}</button></div>` +
     "</div>";
   const iframe = panel.querySelector("iframe");
   (document.body ? Promise.resolve() : new Promise((r) => addEventListener("DOMContentLoaded", r, { once: true }))).then(
     () => document.body.appendChild(panel),
   );
 
-  let mode = null; // "ancla" | "cajon"
+  let mode = null; // "anchor" | "drawer"
   let anchor = null; // surface launcher it docks onto
   let loaded = false;
   let frameReady = false; // the iframe already has the UI (not about:blank): it can be written to
@@ -154,7 +166,7 @@
   }
 
   function place() {
-    if (mode !== "ancla") return;
+    if (mode !== "anchor") return;
     if (!anchor || !anchor.isConnected) return closePanel();
     const r = anchor.getBoundingClientRect();
     if (r.width < 40 || r.height < 40) {
@@ -175,7 +187,7 @@
   function follow() {
     cancelAnimationFrame(loop);
     const step = () => {
-      if (!isOpen() || mode !== "ancla") return;
+      if (!isOpen() || mode !== "anchor") return;
       place();
       loop = requestAnimationFrame(step);
     };
@@ -188,7 +200,7 @@
     panel.dataset.mode = mode;
     panel.dataset.expanded = "1";
     panel.dataset.hidden = "0";
-    if (mode === "cajon") {
+    if (mode === "drawer") {
       for (const p of ["left", "top", "width", "height"]) panel.style.removeProperty(p);
     } else {
       place();
@@ -208,22 +220,22 @@
 
   panel.addEventListener("click", (e) => {
     const action = e.target.closest?.("[data-action]")?.dataset.action;
-    if (action === "cerrar") closePanel();
-    else if (action === "recargar") load(true);
-    else if (action === "reintentar") load(true);
-    else if (action === "navegador") window.open(BROWSER_URL, "_blank", "noopener");
+    if (action === "close") closePanel();
+    else if (action === "reload") load(true);
+    else if (action === "retry") load(true);
+    else if (action === "browser") window.open(BROWSER_URL, "_blank", "noopener");
   });
 
   // Periodic check while the panel is open: if the server dies (crash or
   // OS kill), the outage notice appears on its own and, when the plugin relaunches it, the iframe
   // reloads without intervention (port and token are persistent: the same URL becomes
-  // valid again). With the UI down, the 3 s loop of `cargar` takes over; here it is only
+  // valid again). With the UI down, the 3 s loop of `load` takes over; here it is only
   // checked when there is no retry already in progress.
   setInterval(() => {
     if (isOpen() && panel.dataset.down !== "1") load();
   }, 10000);
 
-  // ---------------------------------------------------------------- tema
+  // ---------------------------------------------------------------- theme
 
   function theme() {
     const cs = getComputedStyle(document.documentElement);
@@ -233,7 +245,7 @@
       if (v) colors[ours] = v;
     }
     const dark = document.documentElement.classList.contains("dark");
-    return { type: "delegaciones:tema", mode: dark ? "oscuro" : "claro", colors: colors };
+    return { type: "delegations:theme", mode: dark ? "dark" : "light", colors: colors };
   }
 
   function sendTheme() {
@@ -245,7 +257,8 @@
 
   window.addEventListener("message", (e) => {
     if (e.origin !== UI_ORIGIN || e.source !== iframe.contentWindow) return;
-    if (e.data?.type === "delegaciones:listo") {
+    // "delegaciones:listo" is the legacy name of the message (older web UI).
+    if (e.data?.type === "delegations:ready" || e.data?.type === "delegaciones:listo") {
       frameReady = true; // the message comes from the UI already loaded in the iframe
       sendTheme();
     }
@@ -259,7 +272,7 @@
     attributeFilter: ["class", "style", "data-theme-id"],
   });
 
-  // ---------------------------------------------------------------- lanzador
+  // ---------------------------------------------------------------- launcher
 
   let letter = "G";
 
@@ -282,7 +295,7 @@
     const [icon, label, key] = button.children;
     if (icon) icon.innerHTML = ICON;
     if (label) {
-      label.textContent = "Delegaciones";
+      label.textContent = L("Delegations", "Delegaciones");
       label.className = "min-w-0 flex-1 truncate";
     }
     letter = pickLetter(launcher);
@@ -290,11 +303,14 @@
       if (letter) key.textContent = letter;
       else key.remove();
     }
-    button.title = "Reglas, ajustes, modelos, conversaciones y destinos de la delegación";
+    button.title = L(
+      "Delegation rules, settings, models, conversations and destinations",
+      "Reglas, ajustes, modelos, conversaciones y destinos de la delegación",
+    );
     button.addEventListener("click", (e) => {
       e.preventDefault();
       e.stopPropagation();
-      openPanel("ancla", launcher);
+      openPanel("anchor", launcher);
     });
     list.appendChild(row);
   }
@@ -325,7 +341,7 @@
         e.preventDefault();
         e.stopPropagation();
         if (isOpen()) closePanel();
-        else openPanel("cajon");
+        else openPanel("drawer");
         return;
       }
       if (e.ctrlKey || e.altKey || e.metaKey || e.defaultPrevented || !letter) return;
@@ -340,7 +356,7 @@
       if (!visible) return;
       e.preventDefault();
       e.stopPropagation();
-      openPanel("ancla", visible);
+      openPanel("anchor", visible);
     },
     true,
   );

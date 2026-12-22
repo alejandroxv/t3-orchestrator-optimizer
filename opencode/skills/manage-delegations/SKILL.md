@@ -1,60 +1,66 @@
 ---
 name: manage-delegations
-description: Gestiona la delegación del plugin abliterated-optimizer desde el chat de T3 Code u OpenCode. Lista las reglas y los destinos, consulta el plan de una conversación, consulta las capacidades de los modelos (visión, razonamiento, tools, precio y fuente), fija el destino de una conversación, activa o desactiva una regla y abre la interfaz visual en el panel Browser de T3. Úsalo cuando el usuario quiera ver o cambiar la configuración de delegación sin salir del chat.
+description: Manages the abliterated-optimizer plugin's delegation from the T3 Code or OpenCode chat. Lists the rules and the destinations, shows a conversation's plan, shows the models' capabilities (vision, reasoning, tools, price and source), sets a conversation's destination, enables or disables a rule and opens the visual interface in T3's Browser panel. Use it when the user wants to see or change the delegation configuration without leaving the chat.
 ---
 
-# Gestionar delegaciones desde el chat
+# Managing delegations from the chat
 
-El plugin `abliterated-optimizer` registra estas tools en el chat (no hay que instalar nada
-extra). Sirven para administrar la configuración de delegación **sin salir del hilo** y sin
-depender de una ventana web externa.
+The `abliterated-optimizer` plugin registers these tools in the chat (nothing extra has to be
+installed). They are for administering the delegation configuration **without leaving the thread**
+and without depending on an external web window.
 
-## Fuente de verdad
+Reply to the user in the language they use.
 
-La configuración vive en ficheros de la carpeta de OpenCode (`delegations.json`,
-`destinations.json`, `session-context.json`, `plans/`). Estas tools **leen y escriben esos mismos
-ficheros**, así que el chat y la interfaz web nunca se desincronizan. La **interfaz visual sigue
-siendo la fuente de verdad para la vista global** (tabla completa de reglas, pestaña
-Conversaciones, catálogo de modelos): úsala con `abrir_ui` cuando haga falta ver todo junto.
+## Source of truth
 
-## Tools disponibles
+The configuration lives in files in the OpenCode folder (`delegations.json`,
+`destinations.json`, `session-context.json`, `plans/`). These tools **read and write those same
+files**, so the chat and the web interface never get out of sync. The **visual interface remains
+the source of truth for the global view** (full rules table, Conversations tab, model catalog):
+use it with `open_ui` when everything has to be seen together.
 
-| Tool | Qué hace | ¿Modifica? |
+## Available tools
+
+| Tool | What it does | Modifies? |
 |---|---|---|
-| `ver_reglas` | Lista las reglas de delegación (id, modelo, destino, tipo, activas). | No |
-| `ver_destinos` | Lista el catálogo de destinos con sus ids internos (`auto`, `agente:<nombre>`, `externo:<prov/modelo>`). | No |
-| `ver_plan` | Muestra el plan de tareas de esta conversación (estado, tareas, destino). | No |
-| `ver_capacidades` | Lista las capacidades de los modelos (capabilities.json): visión, razonamiento, tools y precio, con su fuente (api/catalogo/manifiesto/fallback) y las inferidas del catálogo marcadas. | No |
-| `activar_regla` | Activa o desactiva una regla por id. Omite `habilitar` para alternar. | Sí (copia `.bak-*`) |
-| `fijar_destino` | Fija el destino de esta conversación (`auto`, `agente:`, `modelo:`, `externo:`). Manda sobre las reglas. | Sí |
-| `abrir_ui` | Abre la interfaz visual y devuelve su URL con token. | No (lanza la UI si no corre) |
-| `proponer_plan` | Propone un plan de tareas (borrador hasta que el usuario lo confirma). | Sí |
-| `marcar_tarea` | Marca una tarea del plan como `en_curso`, `hecha` o `cancelada`. | Sí |
-| `cancelar_plan` | Cancela el plan de esta conversación (o `sesionID`): queda `cancelado` y no se ejecuta. | Sí |
+| `list_rules` | Lists the delegation rules (id, model, destination, type, enabled). | No |
+| `list_destinations` | Lists the destination catalog with its internal ids (`auto`, `agent:<name>`, `external:<prov/model>`). | No |
+| `get_plan` | Shows this conversation's task plan (status, tasks, destination). | No |
+| `list_capabilities` | Lists the models' capabilities (capabilities.json): vision, reasoning, tools and price, with their source (api/catalog/manifest/fallback) and the ones inferred from the catalog marked. | No |
+| `set_rule_enabled` | Enables or disables a rule by id. Omit `enabled` to toggle. | Yes (`.bak-*` copy) |
+| `set_destination` | Sets this conversation's destination (`auto`, `agent:`, `model:`, `external:`). It overrides the rules. | Yes |
+| `open_ui` | Opens the visual interface and returns its URL with token. | No (starts the UI if it is not running) |
+| `propose_plan` | Proposes a task plan (draft until the user confirms it). | Yes |
+| `mark_task` | Marks a plan task as `running`, `done` or `cancelled`. | Yes |
+| `cancel_plan` | Cancels this conversation's plan (or the one of `sessionId`): it becomes `cancelled` and is not executed. | Yes |
 
-## Flujo recomendado
+The old names (`ver_reglas`, `ver_destinos`, `ver_plan`, `ver_capacidades`, `activar_regla`,
+`fijar_destino`, `abrir_ui`, `proponer_plan`, `marcar_tarea`, `cancelar_plan`) and the old
+prefixes (`agente:`, `modelo:`, `externo:`) are still accepted, but use the new ones.
 
-1. **Lee antes de escribir.** Ante «¿cómo está configurada la delegación?», llama a `ver_reglas`
-   y `ver_destinos`. Ante «¿en qué queda el plan?», llama a `ver_plan`.
-2. **Mutaciones simples.** Para «desactiva la regla X», llama a `activar_regla` con el id que
-   devolvió `ver_reglas`. Para «delega todo en Claude en este chat», llama a `fijar_destino` con
-   un id de `ver_destinos` (p. ej. `externo:claudeAgent/claude-opus-5-5`); `auto` devuelve el
-   mando a las reglas.
-3. **Ver la interfaz dentro de T3.** La forma integrada es la entrada **«Delegaciones»** del
-   lanzador de superficies del panel derecho de T3 (o **Ctrl+Alt+D**). Aparece si T3 usa el
-   frontend propio `~/.config/opencode/t3-frontend`, que se activa una vez con View → Use Custom
-   Frontend… Si el usuario no la ve, explícale ese paso.
-4. **Ver la interfaz (alternativa).** Para «muéstrame la UI», llama a `abrir_ui` y **a continuación** llama a
-   `preview_open` con la URL devuelta: eso la muestra dentro del panel Browser de T3 Code (acepta
-   `http` de `127.0.0.1`). Si `preview_open` no está en tu catálogo, entrega la URL al usuario para
-   que la abra en su navegador.
+## Recommended flow
 
-## Notas
+1. **Read before writing.** For "how is delegation configured?", call `list_rules`
+   and `list_destinations`. For "where does the plan stand?", call `get_plan`.
+2. **Simple mutations.** For "disable rule X", call `set_rule_enabled` with the id that
+   `list_rules` returned. For "delegate everything to Claude in this chat", call `set_destination` with
+   an id from `list_destinations` (e.g. `external:claudeAgent/claude-opus-5-5`); `auto` hands
+   control back to the rules.
+3. **Seeing the interface inside T3.** The integrated way is the **"Delegations"** entry of the
+   surface launcher in T3's right panel (or **Ctrl+Alt+D**). It appears if T3 uses the
+   custom frontend `~/.config/opencode/t3-frontend`, which is enabled once with View → Use Custom
+   Frontend… If the user does not see it, explain that step to them.
+4. **Seeing the interface (alternative).** For "show me the UI", call `open_ui` and **then** call
+   `preview_open` with the returned URL: that shows it inside T3 Code's Browser panel (it accepts
+   `http` from `127.0.0.1`). If `preview_open` is not in your catalog, give the URL to the user so
+   they can open it in their browser.
 
-- Los cambios son **en caliente**: el plugin relee los ficheros por `mtime`, así que activar una
-  regla o fijar un destino afecta desde la siguiente delegación, sin reiniciar OpenCode.
-- `activar_regla` y `fijar_destino` hacen **copia de seguridad** (`.bak-*`) antes de escribir.
-- Estas tools son internas del plugin (`PERMITIDAS_INTERNAS`): el orquestador puede llamarlas sin
-  que se bloquee, aunque haya un plan en borrador.
-- Si `ver_destinos` avisa de que no hay catálogo, genéralo con `delegations.mjs destinos
-  --refrescar` (o desde la interfaz, pestaña Destinos).
+## Notes
+
+- Changes are **live**: the plugin re-reads the files by `mtime`, so enabling a
+  rule or setting a destination takes effect from the next delegation, without restarting OpenCode.
+- `set_rule_enabled` and `set_destination` make a **backup copy** (`.bak-*`) before writing.
+- These tools are internal to the plugin (`INTERNAL_ALLOWED`): the orchestrator can call them without
+  being blocked, even if there is a draft plan.
+- If `list_destinations` warns that there is no catalog, generate it with `delegations.mjs destinations
+  --refresh` (or from the interface, Destinations tab).

@@ -6,6 +6,285 @@
 (function () {
   "use strict";
 
+  // ---------------------------------------------------------------- language
+  //
+  // ui/server.mjs writes <html lang="es|en"> with the T3 Code language. index.html is written in
+  // English; with "es" the Spanish texts of I18N_ES replace those of every [data-i18n] element
+  // (content) and, for the attributes listed in data-i18n-attr, the key "<key>@<attribute>".
+  // Strings built here go through L(english, spanish).
+
+  var LANG = document.documentElement.lang === "es" ? "es" : "en";
+
+  function L(en, es) { return LANG === "es" ? es : en; }
+
+  /* I18N_ES:begin */
+  // Spanish texts of index.html: key of data-i18n -> text; "<key>@<attribute>" -> attribute value.
+  var I18N_ES = {
+    "page.title": "Delegaciones — t3-orchestrator-optimizer",
+    "page.skip": "Saltar al contenido",
+    "page.heading": "Reglas de delegación",
+    "top.path@title": "Carpeta de configuración de OpenCode que se está editando",
+    "top.path": "cargando…",
+    "top.pill": "cargando",
+    "top.groupCheck@aria-label": "Comprobación",
+    "top.validate@title": "Busca errores en las reglas: ids repetidos, formatos de destino, modelos que no existen",
+    "top.validate": "Comprobar reglas",
+    "top.groupCopy@aria-label": "Copiar reglas a otro equipo",
+    "top.import@title": "Añade las reglas de un fichero .json exportado antes (no borra las tuyas)",
+    "top.import": "Importar…",
+    "top.export@title": "Descarga todas tus reglas en un fichero .json",
+    "top.export": "Exportar",
+    "top.groupFolder@aria-label": "Carpeta de configuración",
+    "top.reload@title": "Vuelve a leer los ficheros, por si los cambiaste a mano",
+    "top.reload": "Releer ficheros",
+    "top.folder@title": "Abre la carpeta de configuración en el explorador de archivos",
+    "top.folder": "Abrir carpeta",
+    "tabs@aria-label": "Secciones",
+    "tabs.rules": "Reglas",
+    "tabs.settings": "Ajustes del plugin",
+    "tabs.catalog": "Modelos y agentes",
+    "tabs.conversations": "Conversaciones",
+    "tabs.destinations": "Destinos",
+    "tabs.capabilities": "Capacidades",
+    "t3.title": "Panel Delegaciones de T3 Code",
+    "t3.rebuild": "Reconstruir el panel…",
+    "rules.heading": "Tus reglas <span class=\"count\" id=\"count-rules\">0</span>",
+    "rules.new": "Nueva regla",
+    "rules.off": "<strong>La delegación está apagada en «Ajustes del plugin».</strong> <span>Ni tus reglas ni el comportamiento por defecto se aplican hasta que la enciendas.</span>",
+    "legend.phrase": "Cuando el <strong class=\"legend__key\">Modelo de la conversación</strong> esté al mando, manda el trabajo a un <strong class=\"legend__key\">Destino</strong> de esta <strong class=\"legend__key\">forma</strong>.",
+    "legend.footer": "Así se lee cada fila de la tabla. Sin reglas ya hay un comportamiento por defecto (filas atenuadas); tus reglas solo lo cambian o lo amplían.",
+    "how.summary": "Cómo funciona",
+    "how.path": "El recorrido del trabajo",
+    "how.flow@aria-label": "Recorrido de un encargo, en tres pasos",
+    "how.step1": "<span class=\"flow__num\" aria-hidden=\"true\">1</span> <strong class=\"flow__title\">Sesión principal</strong> <span class=\"flow__text\">Trabajas con un modelo, por ejemplo <code>qwen4-35b-abliterated</code>. Ese es el <em>modelo que orquesta</em>: planifica, pero no hace el trabajo pesado.</span>",
+    "how.step2": "<span class=\"flow__num\" aria-hidden=\"true\">2</span> <strong class=\"flow__title\">¿Hay una regla para ese modelo?</strong> <span class=\"flow__branch\"><span class=\"flow__yes\">Sí</span> se aplica tu regla.</span> <span class=\"flow__branch\"><span class=\"flow__no\">No</span> se usa lo de por defecto: su <em>pareja</em> o, si no tiene, <code>executor</code>.</span>",
+    "how.step3": "<span class=\"flow__num\" aria-hidden=\"true\">3</span> <strong class=\"flow__title\">Destino</strong> <span class=\"flow__text\">Un <em>perfil</em> ya preparado («Usar un perfil»), otro modelo con el mismo perfil («Cambiar solo el modelo») o un <em>hilo hijo</em> en otro proveedor de T3 Code («Salir a otro proveedor»).</span>",
+    "how.priority": "Orden de prioridad: <strong>tu regla</strong> → <strong>pareja</strong> (Ajustes) → <strong>marca abliterated</strong> → <code>executor</code>. La primera que encaja es la que vale.",
+    "how.glossary": "Glosario",
+    "glossary.model": "<dt>Modelo de la conversación</dt> <dd>El modelo de la sesión principal, el que está «al mando». Es la columna por la que se busca la regla. (Antes se llamaba «modelo que orquesta»: el nombre chocaba con el tipo de regla «Cambiar solo el modelo», <code>model</code>.)</dd>",
+    "glossary.subagent": "<dt>Subagente</dt> <dd>Un ayudante de OpenCode definido en un fichero <code>agents/&lt;nombre&gt;.md</code>. Recibe el encargo, lo hace y devuelve el resultado a la sesión principal.</dd>",
+    "glossary.pair": "<dt>Pareja</dt> <dd>El subagente «normal» que acompaña a un modelo abliterated: el mismo modelo sin abliterated. Qwen4 abliterated → <code>executor-qwen4</code>.</dd>",
+    "glossary.executor": "<dt><code>executor</code> y <code>executor-*</code></dt> <dd><code>executor</code> es el subagente <strong>genérico de reserva</strong>: recibe el trabajo de cualquier modelo abliterated que no tenga pareja (por ejemplo, GLM). <code>executor-deepseek</code>, <code>executor-qwen4</code> y <code>executor-kimi</code> son las <strong>parejas concretas</strong> de cada modelo.</dd>",
+    "glossary.child": "<dt>Hilo hijo</dt> <dd>Solo en «Salir a otro proveedor»: una conversación nueva en otro proveedor de T3 Code (Claude, Codex…). Empieza de cero: no ve el historial de tu sesión.</dd>",
+    "glossary.context": "<dt>Contexto</dt> <dd>Solo al salir a otro proveedor: qué recibe el hilo hijo. <code>brief</code> = un resumen del encargo con un preámbulo que lo sitúa; <code>full</code> = el texto del encargo tal cual.</dd>",
+    "glossary.planb": "<dt>Plan B (respaldo)</dt> <dd>Adónde va la tarea si el destino no está disponible (proveedor externo sin <code>delegate_task</code>) <strong>o si rechaza la tarea</strong> por sus guardarraíles. Si no lo defines, se usa el gemelo abliterado del destino o, si no hay, el subagente de reserva de Ajustes.</dd>",
+    "glossary.default": "<dt>Por defecto</dt> <dd>Lo que pasa sin ninguna regla. Sale de «Ajustes del plugin» (marca, parejas y subagente de reserva) y se ve en las filas atenuadas de la tabla.</dd>",
+    "types.summary": "¿Qué es esto?",
+    "types.intro": "Las tres formas de mandar el trabajo (columna <strong>Cómo</strong>, el «tipo» de la regla). El <strong>destino</strong> (columna <strong>Destino</strong>) se escribe distinto según la forma elegida. Los nombres visibles son nuevos; el fichero guarda los ids de siempre (<code>agent</code>, <code>model</code>, <code>external</code>).",
+    "types.caption": "Los tres tipos de regla",
+    "types.colForm": "Forma",
+    "types.colWhat": "Qué hace",
+    "types.colFormat": "Formato del destino",
+    "types.colExample": "Ejemplo",
+    "types.cellForm@data-label": "Forma",
+    "type.agent": "Usar un perfil",
+    "types.agentWhat@data-label": "Qué hace",
+    "types.agentWhat": "Delega en un agente ya preparado: trae su propio modelo, sus instrucciones y sus herramientas. Solo escribes su nombre.",
+    "types.agentFormat@data-label": "Formato del destino",
+    "types.agentFormat": "Nombre del agente, sin barra.",
+    "types.cellExample@data-label": "Ejemplo",
+    "type.model": "Cambiar solo el modelo",
+    "types.modelWhat@data-label": "Qué hace",
+    "types.modelWhat": "Delega igual que siempre, pero tú eliges el modelo. Útil para enviar el trabajo a otro modelo sin crear un perfil nuevo.",
+    "types.cellFormat@data-label": "Formato del destino",
+    "types.modelFormat": "proveedor/modelo",
+    "type.external": "Salir a otro proveedor",
+    "types.externalWhat@data-label": "Qué hace",
+    "types.externalWhat": "Sale a otro programa (Claude, Gemini, Codex…) en un hilo aparte, sin el contexto de esta conversación.",
+    "types.externalFormat": "providerInstanceId/modelo",
+    "types.examples": "Tres ejemplos trabajados",
+    "types.example1": "<strong>Qwen4 abliterated</strong> → «Usar un perfil» (<code>agent</code>) → destino <code>executor-qwen4</code>. El <code>.md</code> del agente ya fija <code>model: refuseless/qwen4-35b</code>, así que la regla solo nombra al agente.",
+    "types.example2": "<strong>GLM abliterated</strong> → «Cambiar solo el modelo» (<code>model</code>) → destino <code>refuseless/deepseek-v4.1-flash-1017</code>. GLM no tiene pareja, así que la regla elige el modelo directamente.",
+    "types.example3": "<strong>Kimi abliterated</strong> → «Salir a otro proveedor» (<code>external</code>) → destino <code>claudeAgent/claude-opus-5-5</code>, contexto <code>brief</code> y plan B <code>executor-deepseek</code> (si Claude no responde).",
+    "types.providerNote": "<strong>Ojo con el proveedor al salir fuera:</strong> usa el <code>providerInstanceId</code> de T3 Code (<code>claudeAgent</code>, <code>codex</code>, <code>antigravity</code>…), no <code>refuseless</code>.",
+    "types.optionalNote": "<strong>Contexto y plan B</strong> solo existen al salir a otro proveedor. Y las reglas son opcionales: sin ninguna, sigue valiendo el comportamiento por defecto (marca <code>abliterated</code> → <code>executor</code>/pareja).",
+    "rules.region@aria-label": "Tabla de delegaciones: tus reglas y las de por defecto",
+    "rules.caption": "Delegaciones por modelo: primero tus reglas, después el comportamiento por defecto",
+    "th.active": "Activa<button type=\"button\" class=\"tip\" aria-label=\"¿Qué es «Activa»?\" aria-describedby=\"tip-active\">?</button>",
+    "th.model": "Modelo de la conversación<button type=\"button\" class=\"tip\" aria-label=\"¿Qué es «Modelo de la conversación»?\" aria-describedby=\"tip-model\">?</button>",
+    "th.destination": "Destino<button type=\"button\" class=\"tip\" aria-label=\"¿Qué es «Destino»?\" aria-describedby=\"tip-destination\">?</button>",
+    "th.type": "Cómo<button type=\"button\" class=\"tip\" aria-label=\"¿Qué es «Cómo»?\" aria-describedby=\"tip-type\">?</button>",
+    "th.context": "Contexto<button type=\"button\" class=\"tip\" aria-label=\"¿Qué es «Contexto»?\" aria-describedby=\"tip-context\">?</button>",
+    "th.fallback": "Plan B<button type=\"button\" class=\"tip\" aria-label=\"¿Qué es «Plan B»?\" aria-describedby=\"tip-fallback\">?</button>",
+    "th.note": "Nota",
+    "th.actions": "Acciones",
+    "rules.groupYours": "Tus reglas <span class=\"group__sub\">mandan sobre lo de por defecto</span>",
+    "rules.empty": "<strong>No hay reglas.</strong> Sin reglas, cada modelo abliterated delega en su pareja o en <code>executor</code>: es lo que ves en las filas «por defecto». Crea una con «Nueva regla» solo si quieres cambiarlo.",
+    "rules.groupDefault": "Por defecto <span class=\"group__sub\" id=\"default-sub\">lo que pasa sin reglas · no se edita aquí, sale de Ajustes</span> <button type=\"button\" class=\"btn btn--link\" id=\"btn-go-settings\">Cambiar en Ajustes</button>",
+    "tip.active": "Apágala para guardar la regla sin que se aplique. Las filas «por defecto» se apagan todas a la vez desde Ajustes.",
+    "tip.model": "El modelo con el que corre la conversación principal. Cuando trabajas con ese modelo, se aplica la fila.",
+    "tip.destination": "Adónde se manda el trabajo: un perfil (executor, executor-qwen4…), otro modelo (proveedor/modelo) o, al salir a otro proveedor, provider/model de T3 Code.",
+    "tip.type": "Usar un perfil: un agente ya preparado, con el modelo de su .md. Cambiar solo el modelo: mismo perfil, pero el modelo que fija la regla. Salir a otro proveedor: hilo aparte en otro programa de T3 Code.",
+    "tip.context": "Solo al salir a otro proveedor. brief: resumen del encargo con un preámbulo. full: el texto tal cual. El hilo hijo nunca ve el historial.",
+    "tip.fallback": "Plan B: adónde va la tarea si el destino no está disponible o rechaza el encargo. Si no lo defines, se usa el gemelo abliterado del destino o el subagente de reserva.",
+    "settings.heading": "Ajustes del plugin <span class=\"pill\" id=\"settings-without-save\" data-state=\"notice\" hidden title=\"Hay cambios en este formulario que aún no se han guardado. Se perderían al cambiar de pestaña o cerrar la página.\">Cambios sin guardar</span>",
+    "settings.intro": "Definen el comportamiento <strong>por defecto</strong>, el que se aplica cuando no hay ninguna regla. Se guardan en <code id=\"path-settings\">abliterated-optimizer.json</code> y el plugin los relee solo, sin reiniciar OpenCode. Los <strong>interruptores se guardan solos</strong> al cambiarlos; los textos, parejas y listas se guardan con «Guardar ajustes».",
+    "settings.enabled": "Delegación encendida",
+    "settings.enabledHelp": "Apagada, el plugin no delega nada ni bloquea herramientas: ni reglas ni comportamiento por defecto.",
+    "settings.planAlways": "Planificar antes de ejecutar",
+    "settings.planAlwaysHelp": "Antes de trabajar o delegar, el orquestador tiene que proponer un plan de tareas. No se ejecuta nada hasta que eliges el agente de cada tarea y pulsas «Ejecutar plan» en Conversaciones. Con esto apagado, se delega directamente según las reglas.",
+    "settings.planParallel": "Ejecutar el plan en paralelo",
+    "settings.planParallelHelp": "Encendido, el vigía lanza a la vez las tareas del plan que no se pisan, cada una en su propio subagente (sesión hija). Si dos tareas mencionan la misma ruta o fichero en su prompt, esas se ejecutan en serie. Apagado, todo el plan se ejecuta en serie, como siempre.",
+    "settings.planThreads": "Ejecutar el plan con subagentes de T3",
+    "settings.planThreadsHelp": "Dentro de T3 Code, cada tarea del plan se lanza como un subagente de T3: aparece en el panel Subagents y puede ir a cualquier proveedor (Claude, Codex, Antigravity, OpenCode…). Apagado, o fuera de T3, se usan sesiones hijas de OpenCode.",
+    "settings.askDestination": "Preguntar destino al empezar",
+    "settings.askDestinationHelp": "Pregunta a qué destino delegar en el primer turno de cada conversación, con la lista de la pestaña «Destinos». Esa elección manda sobre las reglas durante esa conversación. Con esto apagado, mandan siempre las reglas.",
+    "settings.refusal": "Si el destino rechaza la tarea",
+    "settings.refusalAuto": "Automático: reintentar con el gemelo abliterado",
+    "settings.refusalAsk": "Preguntar antes de reintentar",
+    "settings.refusalOff": "No hacer nada",
+    "settings.refusalHelp": "Cuando un subagente responde «no puedo…» en vez de trabajar, el plugin puede reenviar la <strong>misma</strong> tarea a un modelo abliterado. <strong>Automático</strong>: usa el gemelo abliterado del destino (si existe) o el Plan B de la regla. <strong>Preguntar</strong>: pide confirmación al modelo antes de reintentar. <strong>No hacer nada</strong>: el rechazo se queda como está.",
+    "settings.mark": "Marca de los modelos abliterated",
+    "settings.markHelp": "Texto que delata a un modelo abliterated en su nombre. Si lo lleva y no tiene pareja, delega en el subagente de reserva.",
+    "settings.subagent": "Subagente de reserva",
+    "settings.subagentHelp": "El genérico, para modelos con la marca pero sin pareja. Normalmente <code>executor</code>.",
+    "settings.provider": "Proveedor",
+    "settings.providerHelp": "Las parejas y la marca solo miran modelos de este proveedor. Tus reglas valen para cualquiera.",
+    "settings.pairs": "Parejas: modelo abliterated → su subagente",
+    "settings.pairsHelp": "Cada modelo abliterated delega en su pareja «normal» (p. ej. <code>qwen4-35b-abliterated</code> → <code>executor-qwen4</code>). Escribe el modelo sin proveedor. Una regla para el mismo modelo tiene prioridad.",
+    "settings.addPair": "Añadir pareja",
+    "settings.respected": "Agentes que no se tocan",
+    "settings.respectedHelp": "Si la sesión pide expresamente uno de estos agentes (p. ej. <code>reviewer</code>), se respeta en lugar de redirigirlo al destino de la regla.",
+    "settings.respectedLabel": "Nombre del agente que no se toca",
+    "settings.add": "Añadir",
+    "settings.allowed": "Herramientas que el modelo al mando puede usar él mismo",
+    "settings.allowedHelp": "El resto se bloquea para obligarle a delegar. Es una whitelist por nombre corto: permitir <code>read</code> permite también todas las <code>mcp__x__read</code> de cualquier servidor MCP. Las tools del plugin (<code>propose_plan</code>, <code>mark_task</code>, …) siempre están activas y no se pueden quitar. El catálogo largo (tools del host y de servidores MCP) ya no se lista aquí: lo que hubiera guardado se conserva y el plugin lo honra; para verlo o editarlo, abre directamente <code>abliterated-optimizer.json</code>. ¿Falta alguna? Escríbela aquí abajo y se guarda como entrada manual (se suma a las de arriba).",
+    "settings.toolsList@aria-label": "Tools internas del plugin (siempre activas)",
+    "settings.allowedLabel": "Nombre de la herramienta permitida",
+    "settings.save": "Guardar ajustes",
+    "settings.discard": "Deshacer cambios sin guardar",
+    "catalog.heading": "Modelos y agentes disponibles",
+    "catalog.intro": "Solo lectura. Los modelos salen de <code>opencode.json</code> y los agentes de la carpeta <code>agents/</code>; son las sugerencias que ves al escribir una regla. Junto a cada agente, el modelo con el que trabaja.",
+    "catalog.models": "Modelos <span class=\"count\" id=\"count-models\">0</span>",
+    "catalog.agents": "Agentes (subagentes) <span class=\"count\" id=\"count-agents\">0</span>",
+    "dest.heading": "Destinos de la conversación <span class=\"count\" id=\"count-destinations\">0</span>",
+    "dest.refresh@title": "Vuelve a leer ~/.t3/userdata y agents/ y regenera destinations.json (conserva tus entradas manuales)",
+    "dest.refresh": "Refrescar desde T3",
+    "dest.intro": "La lista que el plugin ofrece cuando el ajuste <strong>«Preguntar destino al empezar»</strong> está encendido: el primer bloqueo de cada conversación pregunta a qué destino delegar. Los <strong>locales</strong> son subagentes de OpenCode (salen de <code>agents/</code>); los <strong>externos</strong>, proveedores de T3 Code (salen de <code>settings.json</code> y <code>model-manifest.json</code>). Se guarda en <code id=\"path-destinations\">destinations.json</code>.",
+    "dest.region@aria-label": "Tabla de destinos disponibles",
+    "dest.caption": "Destinos locales y externos del selector por conversación",
+    "dest.colDestination": "Destino",
+    "dest.colModel": "Modelo",
+    "dest.colLabel": "Etiqueta",
+    "dest.colOrigin": "Origen",
+    "dest.empty": "<strong>No hay destinos todavía.</strong> Pulsa «Refrescar desde T3» para leer los proveedores configurados y los agentes de <code>agents/</code>. Sin catálogo, el selector no se ofrece y mandan las reglas.",
+    "caps.heading": "Capacidades de los modelos <span class=\"count\" id=\"count-capabilities\">0</span>",
+    "caps.refresh@title": "Reconstruye capabilities.json con las fuentes locales: catálogo de opencode.db, manifiesto de T3 y fallback (conserva lo que trajo la API)",
+    "caps.refresh": "Refrescar",
+    "caps.intro": "Solo lectura. Qué sabe cada modelo: si acepta imágenes (<strong>visión</strong>), si razona, si usa <strong>tools</strong>, su <strong>precio</strong> y de dónde sale cada dato (<strong>fuente</strong>: api, catálogo, manifiesto o fallback). Lo que resuelve el catálogo models.dev se marca <strong>inferido</strong>: no viene confirmado de la API de Refuseless. Se guarda en <code id=\"path-capabilities\">capabilities.json</code>.",
+    "caps.region@aria-label": "Tabla de capacidades por modelo",
+    "caps.caption": "Capacidades de cada modelo conocido, con su fuente y si es inferida",
+    "caps.colModel": "Modelo",
+    "caps.colVision": "Visión",
+    "caps.colReasoning": "Razonamiento",
+    "caps.colPrice": "Precio",
+    "caps.colSource": "Fuente",
+    "caps.colInferred": "Inferido",
+    "caps.empty": "<strong>No hay capacidades todavía.</strong> Pulsa «Refrescar» para reconstruirlas con las fuentes locales (catálogo de opencode.db, manifiesto de T3 y fallback). El refresco con la API de Refuseless lo hace la tarea de 6 h (<code>refresh-models.mjs</code>).",
+    "conv.heading": "Conversaciones",
+    "conv.groupRefresh@aria-label": "Actualizar conversaciones",
+    "conv.refresh@title": "Vuelve a leer los hilos de T3 Code y el estado de la sesión",
+    "conv.refresh": "Actualizar",
+    "conv.intro": "Elige una conversación y luego qué hacer con ella: su <strong>plan de tareas</strong>, a qué <strong>destino</strong> delega o cuánto lleva gastado. El plugin aplica los cambios desde la siguiente delegación, sin reiniciar OpenCode.",
+    "conv.steps@aria-label": "Pasos",
+    "conv.step1": "Conversación",
+    "conv.step2": "Qué hacer",
+    "conv.step3": "Acción",
+    "conv.project": "Proyecto",
+    "conv.allProjects": "Todos los proyectos",
+    "conv.showClosed": "<input type=\"checkbox\" id=\"conv-show-closed\" /> Mostrar planes terminados o cancelados",
+    "conv.listEmpty": "No hay conversaciones que mostrar. Abre una en T3 Code y pulsa «Actualizar».",
+    "conv.branch": "Rama",
+    "conv.branchHelp": "La conversación principal o uno de sus subagentes.",
+    "conv.withoutSession": "Esta rama no tiene sesión de OpenCode: no se le puede fijar destino ni escribir un plan.",
+    "plan.heading": "Plan de tareas",
+    "plan.groupStatus@aria-label": "Estado del plan",
+    "plan.draft": "Borrador",
+    "plan.unsaved@title": "Hay ediciones locales del plan que aún no se han guardado. Se perderían al cambiar de conversación.",
+    "plan.unsaved": "Cambios sin guardar",
+    "plan.groupActions@aria-label": "Acciones del plan",
+    "plan.addTask": "Añadir tarea",
+    "plan.run@title": "Confirma el plan: el plugin envía la primera tarea a la sesión en unos segundos",
+    "plan.run": "Ejecutar plan",
+    "plan.reopen@title": "Vuelve a borrador para editarlo; deja de ejecutarse",
+    "plan.reopen": "Reabrir",
+    "plan.cancel@title": "El plan entero deja de ejecutarse. Se puede reabrir después.",
+    "plan.cancel": "Cancelar plan",
+    "plan.changes": "Tienes cambios sin guardar en el plan.",
+    "plan.discard": "Descartar cambios",
+    "plan.save": "Guardar plan",
+    "task.heading": "Nueva tarea",
+    "task.title": "Título <span class=\"required\" aria-hidden=\"true\">*</span>",
+    "task.prompt": "Instrucciones",
+    "task.promptHelp": "Lo que recibirá el modelo. Vacío: se usa el título.",
+    "task.destination": "Destino",
+    "task.notice": "El plan volverá a borrador: tendrás que ejecutarlo de nuevo.",
+    "task.cancel": "Cancelar",
+    "task.add": "Añadir",
+    "plan.empty": "Sin tareas. Añade una o pide al modelo que proponga un plan con <code>propose_plan</code>.",
+    "plan.help": "En <strong>borrador</strong> el plan no se ejecuta. Al pulsar «Ejecutar plan», el plugin envía la primera tarea a la sesión en unos segundos. Cada tarea es un fichero <code>.md</code> editable a mano (el cuerpo es el prompt).",
+    "session.heading": "Destino de la sesión",
+    "session.destination": "Destino",
+    "session.destinationHelp": "«Automático» usa las reglas. Un destino fijo manda sobre reglas y parejas en todas las delegaciones de esta conversación.",
+    "session.note": "Nota (opcional)",
+    "session.noteHelp": "Para recordar por qué fijaste este destino. No cambia nada.",
+    "session.save": "Guardar destino",
+    "detail.heading": "Coste y mensajes",
+    "modal.model": "Modelo de la conversación <span class=\"required\" aria-hidden=\"true\">*</span>",
+    "modal.modelFree@aria-label": "Modelo escrito a mano",
+    "modal.modelFree@placeholder": "p. ej. refuseless/qwen4-35b-abliterated",
+    "modal.modelHelp": "El modelo con el que corre la conversación principal. Cuando trabajes con él, se aplicará esta regla.",
+    "modal.delegateTo": "Delegar en <span class=\"required\" aria-hidden=\"true\">*</span>",
+    "modal.type": "Forma de delegar",
+    "modal.destinationFree": "Destino escrito a mano",
+    "modal.destinationInput@placeholder": "p. ej. executor-qwen4",
+    "modal.example": "Ejemplo: <code id=\"r-destination-example\"></code>",
+    "modal.context": "Contexto que recibe",
+    "modal.contextBrief": "brief · resumen con preámbulo",
+    "modal.contextFull": "full · el encargo tal cual",
+    "modal.contextHelp": "<code>brief</code> recorta el encargo y añade un preámbulo para que el hijo no se niegue por falta de contexto; <code>full</code> pasa el texto tal cual (el hijo nunca ve el historial).",
+    "modal.fallbackFree@aria-label": "Plan B escrito a mano",
+    "modal.fallbackFree@placeholder": "p. ej. model:refuseless/deepseek-v4.1-flash-abliterated",
+    "modal.fallbackHelp": "Opcional. Adónde va la tarea si el destino no está disponible (proveedor externo sin <code>delegate_task</code>) <strong>o si el destino rechaza la tarea</strong> por sus guardarraíles. Formato: <code>agent:X</code>, <code>model:proveedor/modelo</code> o <code>external:proveedor/modelo</code>. Si lo dejas vacío se usa el gemelo abliterado del destino (si existe); si no hay, el subagente de reserva de Ajustes.",
+    "modal.noteHelp": "Para recordar por qué existe la regla. No cambia nada.",
+    "modal.enabled": "Regla activa",
+    "modal.enabledHelp": "Apágala para guardarla sin aplicarla; mientras tanto vale lo de por defecto.",
+    "modal.preview": "Así quedará",
+    "modal.save": "Guardar regla",
+  };
+  /* I18N_ES:end */
+
+  function applyI18n(root) {
+    if (LANG !== "es") return;
+    Array.prototype.forEach.call(root.querySelectorAll("[data-i18n]"), function (el) {
+      var key = el.getAttribute("data-i18n");
+      (el.getAttribute("data-i18n-attr") || "").split(",").forEach(function (attr) {
+        attr = attr.trim();
+        if (attr && Object.prototype.hasOwnProperty.call(I18N_ES, key + "@" + attr)) {
+          el.setAttribute(attr, I18N_ES[key + "@" + attr]);
+        }
+      });
+      if (!Object.prototype.hasOwnProperty.call(I18N_ES, key)) return;
+      var text = I18N_ES[key];
+      // Static texts of this file (never data): markup is allowed (<strong>, <code>…).
+      if (/[<&]/.test(text)) el.innerHTML = text;
+      else el.textContent = text;
+    });
+  }
+
+  // Before anything looks up elements or attaches listeners (translated content is re-created).
+  applyI18n(document);
+
+  // Labels that styles.css shows with ::before in the narrow layouts (card mode).
+  [
+    ["--label-conversation-model", L("Conversation model", "Modelo de la conversación")],
+    ["--label-destination", L("Destination", "Destino")],
+    ["--label-model", L("Model", "Modelo")],
+    ["--label-label", L("Label", "Etiqueta")],
+  ].forEach(function (pair) {
+    document.documentElement.style.setProperty(pair[0], JSON.stringify(pair[1]));
+  });
+
   // ---------------------------------------------------------------- state
 
   var TOKEN = new URLSearchParams(window.location.search).get("t") || "";
@@ -23,27 +302,51 @@
   // parent frame and with the origin of the T3 desktop app (t3code://app) are accepted.
 
   var EMBEDDED = new URLSearchParams(window.location.search).get("embed") === "1" && window.parent !== window;
-  var THEME_VARIABLES = ["bg", "surface", "surface-2", "row-hover", "border", "text",
-    "text-soft", "accent", "accent-text", "f-sans"];
+  // CSS variable of styles.css -> keys of the message that may carry it: the current name first,
+  // then the legacy one (an older t3/delegations-t3.js may still be running inside T3).
+  var THEME_VARIABLES = {
+    "bg": ["background", "fondo"],
+    "surface": ["surface", "superficie"],
+    "surface-2": ["surface-2", "superficie-2"],
+    "row-hover": ["row-hover", "fila-hover"],
+    "border": ["border", "borde"],
+    "text": ["text", "texto"],
+    "text-soft": ["text-muted", "texto-suave"],
+    "accent": ["accent", "acento"],
+    "accent-text": ["accent-text", "acento-texto"],
+    "f-sans": ["font-sans", "f-sans"],
+  };
+  var THEME_MESSAGES = ["delegations:theme", "delegaciones:tema"];
 
   function safeCssValue(v) {
     return typeof v === "string" && v.length > 0 && v.length <= 300 && !/[;{}<>]/.test(v);
   }
 
+  /** First valid value among the message keys of a CSS variable (null if none). */
+  function themeColor(colors, cssName) {
+    var keys = THEME_VARIABLES[cssName] || [cssName];
+    for (var i = 0; i < keys.length; i++) {
+      if (safeCssValue(colors[keys[i]])) return colors[keys[i]];
+    }
+    return null;
+  }
+
   function applyT3Theme(data) {
     var root = document.documentElement;
-    root.setAttribute("data-theme", data.mode === "oscuro" ? "oscuro" : "claro");
+    root.setAttribute("data-theme", data.mode === "dark" || data.mode === "oscuro" ? "dark" : "light");
     var colors = data.colors && typeof data.colors === "object" ? data.colors : {};
-    THEME_VARIABLES.forEach(function (itemName) {
-      if (safeCssValue(colors[itemName])) root.style.setProperty("--" + itemName, colors[itemName]);
-      else root.style.removeProperty("--" + itemName);
+    Object.keys(THEME_VARIABLES).forEach(function (cssName) {
+      var value = themeColor(colors, cssName);
+      if (value) root.style.setProperty("--" + cssName, value);
+      else root.style.removeProperty("--" + cssName);
     });
     // Derived from the accent so buttons and chips follow T3's palette.
-    if (safeCssValue(colors.accent)) {
-      var base = safeCssValue(colors.text) ? colors.text : "currentColor";
-      root.style.setProperty("--accent-hover", "color-mix(in srgb, " + colors.accent + " 85%, " + base + ")");
-      root.style.setProperty("--accent-soft", "color-mix(in srgb, " + colors.accent + " 16%, transparent)");
-      root.style.setProperty("--accent-soft-text", colors.accent);
+    var accent = themeColor(colors, "accent");
+    if (accent) {
+      var base = themeColor(colors, "text") || "currentColor";
+      root.style.setProperty("--accent-hover", "color-mix(in srgb, " + accent + " 85%, " + base + ")");
+      root.style.setProperty("--accent-soft", "color-mix(in srgb, " + accent + " 16%, transparent)");
+      root.style.setProperty("--accent-soft-text", accent);
     }
   }
 
@@ -53,10 +356,12 @@
       if (ev.source !== window.parent) return;
       if (!/^t3code(-dev)?:\/\/app$/.test(String(ev.origin))) return;
       var data = ev.data;
-      if (!data || data.type !== "delegaciones:tema") return;
+      if (!data || THEME_MESSAGES.indexOf(data.type) < 0) return;
       applyT3Theme(data);
     });
     // Notice without data: the parent replies with the theme (T3's origin is not an http URL).
+    // Sent with the current and the legacy name, so an older injected script also answers.
+    window.parent.postMessage({ type: "delegations:ready" }, "*");
     window.parent.postMessage({ type: "delegaciones:listo" }, "*");
   }
 
@@ -65,7 +370,7 @@
   // CONNECTION drops (fetch rejects: server dead or restarting) are retried
   // a few times. HTTP errors (401, 422…) already carry `status` and are the
   // server's decision: they are not retried. Port and token are persistent, so if the plugin
-  // relaunches the server within these seconds the same URL is valid again: a «Guardar ajustes»
+  // relaunches the server within these seconds the same URL is valid again: a "Save settings"
   // recovers on its own, without reloading the page.
   var CONNECTION_RETRIES = 3;
   var RETRY_DELAY_MS = 700;
@@ -115,29 +420,48 @@
    */
   function explainError(e) {
     if (!e || e.status === undefined) {
-      return "No hay conexión con el servidor local y no responde tras reintentarlo varias " +
+      return L(
+        "There is no connection with the local server and it does not answer after several " +
+        "retries. It may have closed or hung: ask in the chat to “open the delegations " +
+        "interface” so it is relaunched, or run “delegations” again. The URL with " +
+        "?t=… does not change: port and token are persistent.",
+        "No hay conexión con el servidor local y no responde tras reintentarlo varias " +
         "veces. Puede que se haya cerrado o bloqueado: pide en el chat «abre la interfaz de " +
-        "delegaciones» para que la relance, o ejecuta «delegaciones» de nuevo. La URL con " +
-        "?t=… no cambia: puerto y token son persistentes.";
+        "delegaciones» para que la relance, o ejecuta «delegations» de nuevo. La URL con " +
+        "?t=… no cambia: puerto y token son persistentes.");
     }
     if (e.status === 401) {
-      return "La sesión ha caducado o falta el token. Abre de nuevo la dirección que imprime el " +
-        "servidor (la que termina en ?t=…).";
+      return L(
+        "The session has expired or the token is missing. Open again the address the " +
+        "server prints (the one ending in ?t=…).",
+        "La sesión ha caducado o falta el token. Abre de nuevo la dirección que imprime el " +
+        "servidor (la que termina en ?t=…).");
     }
     if (e.status === 403) {
-      return "El servidor ha rechazado la petición por seguridad. Abre la interfaz desde la " +
-        "dirección 127.0.0.1 que imprime el servidor, no desde otra pestaña o dominio.";
+      return L(
+        "The server rejected the request for security reasons. Open the interface from the " +
+        "127.0.0.1 address the server prints, not from another tab or domain.",
+        "El servidor ha rechazado la petición por seguridad. Abre la interfaz desde la " +
+        "dirección 127.0.0.1 que imprime el servidor, no desde otra pestaña o dominio.");
     }
     if (e.status === 404) {
-      return "Esa regla ya no existe (quizá se cambió el fichero a mano). Pulsa «Releer ficheros».";
+      return L(
+        "That rule no longer exists (maybe the file was changed by hand). Press “Reload files”.",
+        "Esa regla ya no existe (quizá se cambió el fichero a mano). Pulsa «Releer ficheros».");
     }
     if (e.status === 409) {
-      return "Ya hay una regla para ese modelo. Edita la que existe (botón Editar en la tabla) " +
-        "o bórrala antes de crear otra.";
+      return L(
+        "There is already a rule for that model. Edit the existing one (Edit button in the table) " +
+        "or delete it before creating another.",
+        "Ya hay una regla para ese modelo. Edita la que existe (botón Editar en la tabla) " +
+        "o bórrala antes de crear otra.");
     }
     if (e.status >= 500) {
-      return "El servidor no ha podido completar la operación (" + e.message + "). Revisa que " +
-        "los ficheros de la carpeta no estén abiertos en otro programa y vuelve a intentarlo.";
+      return L(
+        "The server could not complete the operation (" + e.message + "). Check that " +
+        "the files in the folder are not open in another program and try again.",
+        "El servidor no ha podido completar la operación (" + e.message + "). Revisa que " +
+        "los ficheros de la carpeta no estén abiertos en otro programa y vuelve a intentarlo.");
     }
     return e.message;
   }
@@ -155,7 +479,7 @@
     while (node.firstChild) node.removeChild(node.firstChild);
   }
 
-  /** Appends to `padre` a list of pieces: strings (text) or [tag, class, text]. */
+  /** Appends to `parentEl` a list of pieces: strings (text) or [tag, class, text]. */
   function compose(parentEl, chunks) {
     chunks.forEach(function (t) {
       if (typeof t === "string") parentEl.appendChild(document.createTextNode(t));
@@ -182,19 +506,21 @@
 
   function clearMessages() { clear($("messages")); }
 
-  /** Pluralization: plural(n, "notice", "avisos") -> "1 notice" / "2 avisos". */
+  /** Pluralization: count(n, "notice", "notices") -> "1 notice" / "2 notices". */
   function count(n, singular, plural_) {
     return n + " " + (n === 1 ? singular : plural_);
   }
 
-  /** "1 notice informativo" / "2 avisos informativos" (informational notices). */
+  /** "1 informational notice" / "2 informational notices". */
   function countInfo(n) {
-    return count(n, "notice informativo", "avisos informativos");
+    return count(n, L("informational notice", "aviso informativo"), L("informational notices", "avisos informativos"));
   }
 
-  /** "Importada 1 regla." / "Importadas 2 reglas." (imported rules message). */
+  /** "Imported 1 rule." / "Imported 2 rules." (imported rules message). */
   function importedPhrase(n) {
-    return (n === 1 ? "Importada " : "Importadas ") + count(n, "regla", "reglas") + ".";
+    return L(
+      "Imported " + count(n, "rule", "rules") + ".",
+      "Importada" + (n === 1 ? " " : "s ") + count(n, "regla", "reglas") + ".");
   }
 
   /** List of problems the server sent in the error body (or null if there are none). */
@@ -216,13 +542,14 @@
   /** Pill according to problems/warnings (same logic on load and on check). */
   function pillByResult(problems, warnings) {
     if (problems.length) {
-      pill(count(problems.length, "problema", "problemas"), "error",
-        "Pulsa «Comprobar reglas» para ver qué corregir.");
+      pill(count(problems.length, L("problem", "problema"), L("problems", "problemas")), "error",
+        L("Press “Check rules” to see what to fix.", "Pulsa «Comprobar reglas» para ver qué corregir."));
     } else if (warnings.length) {
-      pill(count(warnings.length, "notice", "avisos"), "notice",
-        "Son informativos: no impiden nada. Pulsa «Comprobar reglas» para leerlos.");
+      pill(count(warnings.length, L("notice", "aviso"), L("notices", "avisos")), "notice",
+        L("They are informational: they block nothing. Press “Check rules” to read them.",
+          "Son informativos: no impiden nada. Pulsa «Comprobar reglas» para leerlos."));
     } else {
-      pill("Todo en orden", "ok");
+      pill(L("All good", "Todo en orden"), "ok");
     }
   }
 
@@ -245,13 +572,17 @@
 
   // ---------------------------------------------------------------- plan B
 
-  /** Normalizes a Plan B to agente:X | model:prov/model | external:prov/model. */
+  // Plan B prefixes: the English ones and the legacy Spanish ones (agente:, modelo:, externo:).
+  var PLANB_PREFIXES = { agent: "agent", agente: "agent", model: "model", modelo: "model", external: "external", externo: "external" };
+  var RE_PLANB_PREFIX = /^(agent|agente|model|modelo|external|externo):(.+)$/i;
+
+  /** Normalizes a Plan B to agent:X | model:prov/model | external:prov/model. */
   function normalizePlanB(value) {
     var v = String(value || "").trim();
     if (!v) return "";
-    var m = v.match(/^(agente|model|external):(.+)$/i);
-    if (m) return m[1].toLowerCase() + ":" + m[2].trim();
-    return /^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(v) ? "agente:" + v : v;
+    var m = v.match(RE_PLANB_PREFIX);
+    if (m) return PLANB_PREFIXES[m[1].toLowerCase()] + ":" + m[2].trim();
+    return /^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(v) ? "agent:" + v : v;
   }
 
   /** Abliterated twin of a model, only if it is in the catalog. */
@@ -276,13 +607,13 @@
     return null;
   }
 
-  /** Model involved in a target (`agente:X`, `model:...`, `external:...` or name). */
+  /** Model involved in a target (`agent:X`, `model:...`, `external:...` or name). */
   function modelOfTarget(type, destination) {
-    var d = String(destination || "").trim();
-    if (!d || d === "auto") return null;
-    if (d.indexOf("model:") === 0) return d.slice(7).trim() || null;
-    if (d.indexOf("external:") === 0) return d.slice(8).trim() || null;
-    if (d.indexOf("agente:") === 0) d = d.slice(7).trim();
+    var d = normalizePlanB(destination);
+    if (!d || d === "agent:auto") return null;
+    if (d.indexOf("model:") === 0) return d.slice(6).trim() || null;
+    if (d.indexOf("external:") === 0) return d.slice(9).trim() || null;
+    if (d.indexOf("agent:") === 0) d = d.slice(6).trim();
     if (type === "agent" || d.indexOf("/") < 0) {
       var ag = agentByName(d);
       return ag && ag.model ? ag.model : null;
@@ -290,29 +621,29 @@
     return d;
   }
 
-  /** Effective Plan B: explicit (respaldo/fallback) or the abliterated twin of the target. */
+  /** Effective Plan B: explicit (fallback) or the abliterated twin of the target. */
   function planBOf(type, destination, fallback) {
     var written = String(fallback || "").trim();
-    if (written) return { value: normalizePlanB(written), origin: "explicito" };
+    if (written) return { value: normalizePlanB(written), origin: "explicit" };
     var model = modelOfTarget(type, destination);
     if (model) {
       var twin = abliteratedTwin(model, catalog().models || []);
       if (twin) return { value: "model:" + twin, origin: "auto" };
     }
-    return { value: "", origin: "ninguno" };
+    return { value: "", origin: "none" };
   }
 
-  /** Cell of the «Plan B» column; the automatic one looks different («auto» chip). */
+  /** Cell of the "Plan B" column; the automatic one looks different ("auto" chip). */
   function planBCell(planB) {
     if (!planB || !planB.value) return notApplicableCell("mono col-fallback");
     var td = create("td", "mono col-fallback" + (planB.origin === "auto" ? " planb--auto" : ""));
     td.appendChild(document.createTextNode(planB.value));
     td.title = planB.origin === "auto"
-      ? "Automático: es el gemelo abliterado del destino"
-      : "Plan B de la regla";
+      ? L("Automatic: it is the target's abliterated twin", "Automático: es el gemelo abliterado del destino")
+      : L("The rule's Plan B", "Plan B de la regla");
     if (planB.origin === "auto") {
       var chip = create("span", "chip chip--auto", "auto");
-      chip.title = "Sugerido automáticamente: gemelo abliterado del destino";
+      chip.title = L("Suggested automatically: the target's abliterated twin", "Sugerido automáticamente: gemelo abliterado del destino");
       td.appendChild(chip);
     }
     return td;
@@ -321,11 +652,11 @@
   // Expandable details row (presentation only). In narrow windows styles.css hides the
   // secondary columns (ID, Context, Plan B and Note); this button shows an extra row
   // with that same data. At full width the button and the row are not visible (display:none).
-  var DETAIL_FIELDS = [[1, "ID"], [5, "Contexto"], [6, "Plan B"], [7, "Nota"]];
+  var DETAIL_FIELDS = [[1, "ID"], [5, L("Context", "Contexto")], [6, "Plan B"], [7, L("Note", "Nota")]];
   var detailCount = 0;
 
   function appendWithDetail(body, tr, actionsContainer, itemName) {
-    var detailId = "fila-detalle-" + (++detailCount);
+    var detailId = "row-detail-" + (++detailCount);
     var detailRow = create("tr", "row-detail");
     detailRow.id = detailId;
     detailRow.hidden = true;
@@ -345,11 +676,11 @@
     td.appendChild(dl);
     detailRow.appendChild(td);
 
-    var b = create("button", "btn row-expand", "Detalles");
+    var b = create("button", "btn row-expand", L("Details", "Detalles"));
     b.type = "button";
     b.setAttribute("aria-expanded", "false");
     b.setAttribute("aria-controls", detailId);
-    b.setAttribute("aria-label", "Detalles de " + itemName);
+    b.setAttribute("aria-label", L("Details of " + itemName, "Detalles de " + itemName));
     b.addEventListener("click", function () {
       var willOpen = detailRow.hidden;
       detailRow.hidden = !willOpen;
@@ -365,7 +696,7 @@
   // ---------------------------------------------------------------- tabs
 
   var tabs = Array.prototype.slice.call(document.querySelectorAll(".tab"));
-  // data-panel keeps the internal (Spanish) tab names; the panel ids are English.
+  // data-panel value -> id of its panel.
   var PANEL_IDS = {
     rules: "panel-rules",
     settings: "panel-settings",
@@ -375,7 +706,7 @@
     capabilities: "panel-capabilities",
   };
 
-  /** Name of the active panel (the one of the tab with the «active» class). */
+  /** Name of the active panel (the one of the tab with the "active" class). */
   function activePanelName() {
     var current = tabs.filter(function (p) { return p.classList.contains("active"); })[0];
     return current ? current.getAttribute("data-panel") : null;
@@ -385,7 +716,7 @@
   function activatePanel(itemName, shouldFocus) {
     // Leaving Settings with unsaved changes warns before they are lost (same as the plan).
     var leavingSettings = activePanelName() === "settings" && itemName !== "settings";
-    if (leavingSettings && !canLeaveSettings("cambias de pestaña")) return;
+    if (leavingSettings && !canLeaveSettings(L("you switch tab", "cambias de pestaña"))) return;
     // Warning accepted: the local edit is discarded, same as when switching conversation.
     if (leavingSettings && originalSettings) renderSettings();
     tabs.forEach(function (p) {
@@ -421,7 +752,7 @@
 
   // ---------------------------------------------------------------- pop-up helps
 
-  // Each header «?» has aria-describedby pointing to a hidden <p> with the text (that is what
+  // Each header "?" has aria-describedby pointing to a hidden <p> with the text (that is what
   // the screen reader announces). The visible bubble is a copy with position:fixed, so
   // the table's overflow does not clip it. It opens with mouse, focus or touch; Escape closes it.
   var bubble = $("bubble");
@@ -472,13 +803,13 @@
 
   function contextText(r) { return r.type === "external" ? (r.context || "brief") : null; }
 
-  /** «Not applicable» cell: visible dash, clear text for the screen reader. */
+  /** "Not applicable" cell: visible dash, clear text for the screen reader. */
   function notApplicableCell(className) {
     var td = create("td", className);
     var dash = create("span", null, "—");
     dash.setAttribute("aria-hidden", "true");
     td.appendChild(dash);
-    td.appendChild(create("span", "hidden", "no aplica"));
+    td.appendChild(create("span", "hidden", L("not applicable", "no aplica")));
     return td;
   }
 
@@ -507,7 +838,8 @@
       toggleInput.type = "checkbox";
       toggleInput.checked = r.enabled !== false;
       toggleInput.setAttribute("role", "switch");
-      toggleInput.setAttribute("aria-label", "Regla " + r.id + " active (" + (r.model || "") + ")");
+      toggleInput.setAttribute("aria-label", L("Rule " + r.id + " active (" + (r.model || "") + ")",
+        "Regla " + r.id + " activa (" + (r.model || "") + ")"));
       toggleInput.addEventListener("change", function () { toggle(r, toggleInput); });
       tdStatus.appendChild(toggleInput);
       tr.appendChild(tdStatus);
@@ -517,8 +849,8 @@
       tr.appendChild(textCell("mono cut", r.destination || ""));
 
       var tdType = create("td");
-      var typeChip = create("span", "chip chip--" + (r.type || "otro"), typeLabel(r.type));
-      typeChip.title = "tipo interno: " + (r.type || "");
+      var typeChip = create("span", "chip chip--" + (r.type || "other"), typeLabel(r.type));
+      typeChip.title = L("internal type: ", "tipo interno: ") + (r.type || "");
       tdType.appendChild(typeChip);
       tr.appendChild(tdType);
 
@@ -530,20 +862,20 @@
 
       var tdActions = create("td");
       var container = create("div", "actions-row");
-      var editButton = create("button", "btn", "Editar");
+      var editButton = create("button", "btn", L("Edit", "Editar"));
       editButton.type = "button";
-      editButton.setAttribute("aria-label", "Editar regla " + r.id);
+      editButton.setAttribute("aria-label", L("Edit rule ", "Editar regla ") + r.id);
       editButton.addEventListener("click", function () { openModal(r); });
-      var deleteButton = create("button", "btn danger", "Borrar");
+      var deleteButton = create("button", "btn danger", L("Delete", "Borrar"));
       deleteButton.type = "button";
-      deleteButton.setAttribute("aria-label", "Borrar regla " + r.id);
+      deleteButton.setAttribute("aria-label", L("Delete rule ", "Borrar regla ") + r.id);
       deleteButton.addEventListener("click", function () { deleteRule(r); });
       container.appendChild(editButton);
       container.appendChild(deleteButton);
       tdActions.appendChild(container);
       tr.appendChild(tdActions);
 
-      appendWithDetail(body, tr, container, "la regla " + r.id);
+      appendWithDetail(body, tr, container, L("rule ", "la regla ") + r.id);
     });
 
     renderDefaults();
@@ -567,16 +899,17 @@
   /** Note of a default row; warns if the target subagent does not exist in agents/. */
   function agentNote(itemName, text) {
     if ((catalog().agents || []).length && !agentByName(itemName)) {
-      return text + " Ojo: no existe agents/" + itemName + ".md; créalo o no habrá a dónde delegar.";
+      return text + L(" Careful: agents/" + itemName + ".md does not exist; create it or there will be nowhere to delegate to.",
+        " Ojo: no existe agents/" + itemName + ".md; créalo o no habrá a dónde delegar.");
     }
     return text;
   }
 
-  /** «Va a» cell of a default row; the title says which model the subagent works with. */
+  /** "Goes to" cell of a default row; the title says which model the subagent works with. */
   function agentCell(itemName) {
     var td = textCell("mono cut", itemName);
     var ag = agentByName(itemName);
-    if (ag && ag.model) td.title = itemName + " trabaja con " + ag.model;
+    if (ag && ag.model) td.title = L(itemName + " works with " + ag.model, itemName + " trabaja con " + ag.model);
     return td;
   }
 
@@ -592,9 +925,11 @@
 
     $("notice-off").hidden = !off;
     $("default-sub").textContent = off
-      ? "apagado ahora mismo · se enciende en Ajustes"
-      : "lo que pasa sin reglas" + (provider ? ", solo con modelos de " + provider : "") +
-        " · no se edita aquí, sale de Ajustes";
+      ? L("off right now · it is turned on in Settings", "apagado ahora mismo · se enciende en Ajustes")
+      : L("what happens without rules" + (provider ? ", only with " + provider + " models" : "") +
+          " · not edited here, it comes from Settings",
+        "lo que pasa sin reglas" + (provider ? ", solo con modelos de " + provider : "") +
+          " · no se edita aquí, sale de Ajustes");
 
     var rows = [];
     Object.keys(a.pairs || {}).forEach(function (modelId) {
@@ -602,17 +937,17 @@
         model: (provider ? provider + "/" : "") + modelId,
         mono: true,
         destination: a.pairs[modelId],
-        note: agentNote(a.pairs[modelId], "Su pareja."),
+        note: agentNote(a.pairs[modelId], L("Its pair.", "Su pareja.")),
         substitute: overridingRule(provider, modelId),
       });
     });
     if (mark) {
       rows.push({
-        model: "Cualquier otro modelo " + (provider ? "de " + provider + " " : "") +
-          "con «" + mark + "» en el nombre",
+        model: L("Any other " + (provider ? provider + " " : "") + "model with “" + mark + "” in its name",
+          "Cualquier otro modelo " + (provider ? "de " + provider + " " : "") + "con «" + mark + "» en el nombre"),
         mono: false,
         destination: fallbackAgent,
-        note: agentNote(fallbackAgent, "Reserva genérica, para quien no tiene pareja."),
+        note: agentNote(fallbackAgent, L("Generic fallback, for those without a pair.", "Reserva genérica, para quien no tiene pareja.")),
         substitute: null,
       });
     }
@@ -621,7 +956,7 @@
       var tr = create("tr", "default" + (f.substitute ? " replaced" : "") + (off ? " off" : ""));
 
       var tdStatus = create("td");
-      tdStatus.appendChild(create("span", "label-default", "por defecto"));
+      tdStatus.appendChild(create("span", "label-default", L("default", "por defecto")));
       tr.appendChild(tdStatus);
 
       tr.appendChild(notApplicableCell("col-id"));
@@ -637,7 +972,7 @@
 
       var tdNote = create("td", "note");
       if (f.substitute) {
-        compose(tdNote, [["strong", null, "Sustituida por tu regla " + f.substitute.id + "."]]);
+        compose(tdNote, [["strong", null, L("Replaced by your rule " + f.substitute.id + ".", "Sustituida por tu regla " + f.substitute.id + ".")]]);
       }
       else tdNote.appendChild(document.createTextNode(f.note));
       tr.appendChild(tdNote);
@@ -646,13 +981,14 @@
       var containerD = create("div", "actions-row");
       tdActionsD.appendChild(containerD);
       tr.appendChild(tdActionsD);
-      appendWithDetail(body, tr, containerD, "la fila por defecto de " + f.model);
+      appendWithDetail(body, tr, containerD, L("the default row of " + f.model, "la fila por defecto de " + f.model));
     });
 
     if (!rows.length) {
       var tr = create("tr", "default");
       var td = create("td", "empty-cell",
-        "No hay comportamiento por defecto: sin marca ni parejas en Ajustes, solo se delega lo que digan tus reglas.");
+        L("There is no default behavior: without a mark or pairs in Settings, only what your rules say is delegated.",
+          "No hay comportamiento por defecto: sin marca ni parejas en Ajustes, solo se delega lo que digan tus reglas."));
       td.colSpan = 9;
       tr.appendChild(td);
       body.appendChild(tr);
@@ -660,43 +996,51 @@
   }
 
   function toggle(rule, control) {
-    api("/api/regla/" + encodeURIComponent(rule.id) + "/estado", {
+    api("/api/rule/" + encodeURIComponent(rule.id) + "/status", {
       method: "POST",
       body: { enabled: control.checked },
     })
       .then(function () {
-        notify("ok", "Regla " + rule.id + (control.checked ? " activada." : " desactivada: vuelve a valer lo de por defecto."));
+        notify("ok", control.checked
+          ? L("Rule " + rule.id + " enabled.", "Regla " + rule.id + " activada.")
+          : L("Rule " + rule.id + " disabled: the default applies again.",
+            "Regla " + rule.id + " desactivada: vuelve a valer lo de por defecto."));
         return reload(true);
       })
       .catch(function (e) {
         control.checked = !control.checked;
-        notify("error", "No se pudo cambiar la regla " + rule.id + ".", [explainError(e)]);
+        notify("error", L("Could not change rule " + rule.id + ".", "No se pudo cambiar la regla " + rule.id + "."), [explainError(e)]);
       });
   }
 
   function deleteRule(rule) {
-    var ok = window.confirm(
+    var ok = window.confirm(L(
+      "Delete rule " + rule.id + "?\n\n" +
+      "Now: " + rule.model + " → " + rule.destination + " (" + typeLabel(rule.type) + ").\n" +
+      "Afterwards, when you use " + rule.model + " the default behavior will apply again.",
       "¿Borrar la regla " + rule.id + "?\n\n" +
       "Ahora: " + rule.model + " → " + rule.destination + " (" + typeLabel(rule.type) + ").\n" +
       "Después, cuando uses " + rule.model + " volverá a aplicarse el comportamiento por defecto.",
-    );
+    ));
     if (!ok) return;
-    api("/api/regla/" + encodeURIComponent(rule.id), { method: "DELETE" })
+    api("/api/rule/" + encodeURIComponent(rule.id), { method: "DELETE" })
       .then(function () {
-        notify("ok", "Regla " + rule.id + " borrada.");
+        notify("ok", L("Rule " + rule.id + " deleted.", "Regla " + rule.id + " borrada."));
         return reload(true);
       })
-      .catch(function (e) { notify("error", "No se pudo borrar la regla " + rule.id + ".", [explainError(e)]); });
+      .catch(function (e) {
+        notify("error", L("Could not delete rule " + rule.id + ".", "No se pudo borrar la regla " + rule.id + "."), [explainError(e)]);
+      });
   }
 
   // ---------------------------------------------------------------- modal
 
-  // Visible labels of the types. The internal ids (agente | model | external) do not change:
+  // Visible labels of the types. The internal ids (agent | model | external) do not change:
   // they are the ones delegations.json stores and the plugin understands.
   var TYPE_LABELS = {
-    agent: "Usar un perfil",
-    model: "Cambiar solo el modelo",
-    external: "Salir a otro proveedor",
+    agent: L("Use a profile", "Usar un perfil"),
+    model: L("Change only the model", "Cambiar solo el modelo"),
+    external: L("Go to another provider", "Salir a otro proveedor"),
   };
 
   function typeLabel(type) {
@@ -707,28 +1051,37 @@
   // of the Type block and of the Target field come from here (a single source of truth).
   var TYPE_HELP = {
     agent: {
-      type: "Delega en un agente ya preparado: trae su propio modelo, sus instrucciones y sus " +
-        "herramientas. Solo escribes su nombre.",
-      destination: "Nombre del agente, sin barra.",
+      type: L("Delegates to a ready-made agent: it brings its own model, its instructions and its " +
+        "tools. You only write its name.",
+        "Delega en un agente ya preparado: trae su propio modelo, sus instrucciones y sus " +
+        "herramientas. Solo escribes su nombre."),
+      destination: L("Agent name, without a slash.", "Nombre del agente, sin barra."),
       example: "executor-qwen4",
       note: "",
-      phrase: "usando un perfil (un agente ya preparado, con su propio modelo y herramientas)",
+      phrase: L("using a profile (a ready-made agent, with its own model and tools)",
+        "usando un perfil (un agente ya preparado, con su propio modelo y herramientas)"),
     },
     model: {
-      type: "Delega igual que siempre, pero tú eliges el modelo. Útil para enviar el trabajo a " +
-        "otro modelo sin crear un perfil nuevo.",
-      destination: "proveedor/modelo.",
+      type: L("Delegates as always, but you choose the model. Useful to send the work to " +
+        "another model without creating a new profile.",
+        "Delega igual que siempre, pero tú eliges el modelo. Útil para enviar el trabajo a " +
+        "otro modelo sin crear un perfil nuevo."),
+      destination: L("provider/model.", "proveedor/modelo."),
       example: "refuseless/deepseek-v4.1-flash-1017",
       note: "",
-      phrase: "cambiando solo el modelo",
+      phrase: L("changing only the model", "cambiando solo el modelo"),
     },
     external: {
-      type: "Sale a otro programa (Claude, Gemini, Codex…) en un hilo aparte, sin el contexto de " +
-        "esta conversación.",
-      destination: "providerInstanceId/modelo (en T3 Code).",
+      type: L("Goes out to another program (Claude, Gemini, Codex…) in a separate thread, without the context of " +
+        "this conversation.",
+        "Sale a otro programa (Claude, Gemini, Codex…) en un hilo aparte, sin el contexto de " +
+        "esta conversación."),
+      destination: L("providerInstanceId/model (in T3 Code).", "providerInstanceId/modelo (en T3 Code)."),
       example: "claudeAgent/claude-opus-5-5",
-      note: "deja solo claudeAgent/ para el modelo por defecto; los alias legacy (opus, sonnet, haiku, fable) se resuelven al slug del manifiesto",
-      phrase: "saliendo a otro proveedor (un hilo aparte que no ve el historial)",
+      note: L("leave just claudeAgent/ for the default model; the legacy aliases (opus, sonnet, haiku, fable) resolve to the manifest slug",
+        "deja solo claudeAgent/ para el modelo por defecto; los alias legacy (opus, sonnet, haiku, fable) se resuelven al slug del manifiesto"),
+      phrase: L("going to another provider (a separate thread that does not see the history)",
+        "saliendo a otro proveedor (un hilo aparte que no ve el historial)"),
     },
   };
 
@@ -756,26 +1109,30 @@
     var keys = Object.keys(pairs);
     for (var i = 0; i < keys.length; i++) {
       if (keys[i].toLowerCase() === bareModel) {
-        return { value: pairs[keys[i]], why: "es la pareja de este modelo en Ajustes" };
+        return { value: pairs[keys[i]], why: L("it is this model's pair in Settings", "es la pareja de este modelo en Ajustes") };
       }
     }
     for (var j = 0; j < PAIRS_BY_NAME.length; j++) {
       var p = PAIRS_BY_NAME[j];
       if (m.indexOf(p.fragment) >= 0) {
-        return { value: p.agent, why: "es la pareja de " + p.name + ": el mismo modelo sin abliterated" };
+        return { value: p.agent, why: L("it is " + p.name + "'s pair: the same model without abliterated",
+          "es la pareja de " + p.name + ": el mismo modelo sin abliterated") };
       }
     }
     var fallbackAgent = a.defaultSubagent || "executor";
     if (m.indexOf("glm") >= 0) {
-      return { value: fallbackAgent, why: "GLM no tiene pareja propia; " + fallbackAgent + " es el subagente genérico de reserva" };
+      return { value: fallbackAgent, why: L("GLM has no pair of its own; " + fallbackAgent + " is the generic fallback subagent",
+        "GLM no tiene pareja propia; " + fallbackAgent + " es el subagente genérico de reserva") };
     }
-    return { value: fallbackAgent, why: "este modelo no tiene pareja conocida; " + fallbackAgent + " es el subagente genérico de reserva" };
+    return { value: fallbackAgent, why: L("this model has no known pair; " + fallbackAgent + " is the generic fallback subagent",
+      "este modelo no tiene pareja conocida; " + fallbackAgent + " es el subagente genérico de reserva") };
   }
 
   /** Suggestion for the Target field according to type and model, or null. */
   function targetSuggestion(type, model) {
     if (type === "external") {
-      return { value: "claudeAgent/claude-opus-5-5", why: "es el slug real de T3 Code; cambia claudeAgent por el providerInstanceId que uses" };
+      return { value: "claudeAgent/claude-opus-5-5", why: L("it is T3 Code's real slug; replace claudeAgent with the providerInstanceId you use",
+        "es el slug real de T3 Code; cambia claudeAgent por el providerInstanceId que uses") };
     }
     var ag = suggestedAgent(model);
     if (!ag) return null;
@@ -783,7 +1140,8 @@
     // model type: the model that pair works with, if the catalog knows it.
     var info = agentByName(ag.value);
     if (info && info.model) {
-      return { value: info.model, why: "es el modelo que usa " + ag.value + ", la pareja sugerida" };
+      return { value: info.model, why: L("it is the model " + ag.value + " uses, the suggested pair",
+        "es el modelo que usa " + ag.value + ", la pareja sugerida") };
     }
     return null;
   }
@@ -792,12 +1150,12 @@
   function planBSuggestion(type, destination, model) {
     if (destination) {
       var p = planBOf(type, destination, "");
-      if (p.origin === "auto") return { value: p.value, why: "es el gemelo abliterado del destino" };
+      if (p.origin === "auto") return { value: p.value, why: L("it is the target's abliterated twin", "es el gemelo abliterado del destino") };
       return null;
     }
     if (model) {
       var g = abliteratedTwin(model, catalog().models || []);
-      if (g) return { value: "model:" + g, why: "es el gemelo abliterado de ese modelo" };
+      if (g) return { value: "model:" + g, why: L("it is that model's abliterated twin", "es el gemelo abliterado de ese modelo") };
     }
     return null;
   }
@@ -817,11 +1175,11 @@
     }
     if (current === sug.value) {
       box.classList.add("suggestion--ok");
-      compose(box, ["Coincide con la sugerencia: ", sug.why, "."]);
+      compose(box, [L("Matches the suggestion: ", "Coincide con la sugerencia: "), sug.why, "."]);
       return;
     }
-    compose(box, ["Sugerencia: ", ["code", null, sug.value], " — ", sug.why, ". "]);
-    var b = create("button", "btn btn--link", "Usar " + sug.value);
+    compose(box, [L("Suggestion: ", "Sugerencia: "), ["code", null, sug.value], " — ", sug.why, ". "]);
+    var b = create("button", "btn btn--link", L("Use ", "Usar ") + sug.value);
     b.type = "button";
     b.addEventListener("click", function () {
       $(fieldId).value = sug.value;
@@ -841,16 +1199,17 @@
   function missingAgentNotice(itemName) {
     if (!itemName || !/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(itemName)) return "";
     if (!(catalog().agents || []).length || agentByName(itemName)) return "";
-    return "No existe agents/" + itemName + ".md: créalo, o el trabajo no tendrá a dónde ir.";
+    return L("agents/" + itemName + ".md does not exist: create it, or the work will have nowhere to go.",
+      "No existe agents/" + itemName + ".md: créalo, o el trabajo no tendrá a dónde ir.");
   }
 
   // ---------------------------------------------------------------- modal dropdowns
-  // Model, «Delegar en» and Plan B are chosen with a <select>. The <input>s (r-model, r-destination,
+  // Model, "Delegate to" and Plan B are chosen with a <select>. The <input>s (r-model, r-destination,
   // r-fallback) remain the source of truth: validation, preview and saving read them.
-  // «Delegar en» is a SINGLE one for the three forms: its value is "type|target" and on choosing
-  // r-type and r-destination are filled in (the form is deduced; «Otro…» opens manual mode).
+  // "Delegate to" is a SINGLE one for the three forms: its value is "type|target" and on choosing
+  // r-type and r-destination are filled in (the form is deduced; "Other…" opens manual mode).
 
-  var OTHER = "__otro__";
+  var OTHER = "__other__";
 
   // Readable names of T3 Code's providerInstanceId values.
   var PROVIDER_NAMES = {
@@ -874,11 +1233,11 @@
     });
   }
 
-  /** Groups of «Delegar en»: [{titulo, opciones:[{valor:"tipo|destino", etiqueta}]}]. */
+  /** Groups of "Delegate to": [{title, options:[{value:"type|target", label}]}]. */
   function targetGroups() {
     var cat = catalog();
     var groups = [];
-    // Other providers first, one per provider: «Claude Code · Claude Opus 5.5».
+    // Other providers first, one per provider: "Claude Code · Claude Opus 5.5".
     var byProvider = {};
     var order = [];
     catalogExternals().forEach(function (e) {
@@ -893,13 +1252,13 @@
       });
     });
     order.forEach(function (p) {
-      byProvider[p].push({ value: "external|" + p + "/", label: providerName(p) + " · su modelo por defecto" });
-      groups.push({ title: providerName(p) + " (otro proveedor, hilo aparte en T3)", options: byProvider[p] });
+      byProvider[p].push({ value: "external|" + p + "/", label: providerName(p) + L(" · its default model", " · su modelo por defecto") });
+      groups.push({ title: providerName(p) + L(" (another provider, separate thread in T3)", " (otro proveedor, hilo aparte en T3)"), options: byProvider[p] });
     });
-    groups.push({ title: "Perfiles de OpenCode (subagentes)", options: (cat.agents || []).map(function (a) {
-      return { value: "agente|" + a.name, label: a.model ? a.name + " · " + a.model : a.name };
+    groups.push({ title: L("OpenCode profiles (subagents)", "Perfiles de OpenCode (subagentes)"), options: (cat.agents || []).map(function (a) {
+      return { value: "agent|" + a.name, label: a.model ? a.name + " · " + a.model : a.name };
     }) });
-    groups.push({ title: "Otro modelo con el mismo agente", options: (cat.models || []).map(function (m) {
+    groups.push({ title: L("Another model with the same agent", "Otro modelo con el mismo agente"), options: (cat.models || []).map(function (m) {
       return { value: "model|" + m, label: m };
     }) });
     return groups;
@@ -912,8 +1271,8 @@
     var rest = models.filter(function (m) { return !/abliterated/i.test(m); });
     function op(m) { return { value: m, label: m }; }
     return [
-      { title: "Abliterated (los que delegan)", options: abl.map(op) },
-      { title: "Otros modelos", options: rest.map(op) },
+      { title: L("Abliterated (the ones that delegate)", "Abliterated (los que delegan)"), options: abl.map(op) },
+      { title: L("Other models", "Otros modelos"), options: rest.map(op) },
     ];
   }
 
@@ -921,13 +1280,13 @@
   function planBGroups() {
     var cat = catalog();
     return [
-      { title: "Perfiles (agente:)", options: (cat.agents || []).map(function (a) {
-        return { value: "agente:" + a.name, label: a.model ? a.name + " · " + a.model : a.name };
+      { title: L("Profiles (agent:)", "Perfiles (agent:)"), options: (cat.agents || []).map(function (a) {
+        return { value: "agent:" + a.name, label: a.model ? a.name + " · " + a.model : a.name };
       }) },
-      { title: "Modelos (model:)", options: (cat.models || []).map(function (m) {
+      { title: L("Models (model:)", "Modelos (model:)"), options: (cat.models || []).map(function (m) {
         return { value: "model:" + m, label: m };
       }) },
-      { title: "Otros proveedores (external:)", options: catalogExternals().map(function (e) {
+      { title: L("Other providers (external:)", "Otros proveedores (external:)"), options: catalogExternals().map(function (e) {
         var p = String(e.providerInstanceId).trim();
         return { value: "external:" + p + "/" + (e.model || ""), label: providerName(p) + " · " + (e.label || e.model || "") };
       }) },
@@ -941,7 +1300,7 @@
     return o;
   }
 
-  /** Fills a dropdown: first (empty) option, catalog groups and «Otro…» at the end. */
+  /** Fills a dropdown: first (empty) option, catalog groups and "Other…" at the end. */
   function fillDropdown(sel, first, groups) {
     clear(sel);
     sel.appendChild(simpleOption("", first));
@@ -957,20 +1316,22 @@
       }
       g.options.forEach(function (o) { destination.appendChild(simpleOption(o.value, o.label)); });
     });
-    sel.appendChild(simpleOption(OTHER, "Otro (escribir a mano)…"));
+    sel.appendChild(simpleOption(OTHER, L("Other (type it by hand)…", "Otro (escribir a mano)…")));
     sel.dataset.empty = total ? "" : "1";
     return total;
   }
 
   /** Rebuilds the modal's dropdowns with the current catalog. */
   function fillRuleDropdowns() {
-    if (!fillDropdown($("r-model-sel"), "— Elige el modelo —", modelGroups())) {
-      $("r-model-sel").options[0].textContent = "— No hay modelos en opencode.json: usa «Otro» —";
+    if (!fillDropdown($("r-model-sel"), L("— Choose the model —", "— Elige el modelo —"), modelGroups())) {
+      $("r-model-sel").options[0].textContent = L("— There are no models in opencode.json: use “Other” —",
+        "— No hay modelos en opencode.json: usa «Otro» —");
     }
-    if (!fillDropdown($("r-destination-sel"), "— Elige adónde delegar —", targetGroups())) {
-      $("r-destination-sel").options[0].textContent = "— El catálogo está vacío: usa «Otro» —";
+    if (!fillDropdown($("r-destination-sel"), L("— Choose where to delegate —", "— Elige adónde delegar —"), targetGroups())) {
+      $("r-destination-sel").options[0].textContent = L("— The catalog is empty: use “Other” —", "— El catálogo está vacío: usa «Otro» —");
     }
-    fillDropdown($("r-fallback-sel"), "Automático (gemelo abliterado o subagente de reserva)", planBGroups());
+    fillDropdown($("r-fallback-sel"), L("Automatic (abliterated twin or fallback subagent)",
+      "Automático (gemelo abliterado o subagente de reserva)"), planBGroups());
     // The free Plan B field suggests the values already prefixed.
     var list = $("list-planb");
     clear(list);
@@ -979,7 +1340,7 @@
     });
   }
 
-  /** Does the dropdown have this option (not counting the empty one or «Otro»)? */
+  /** Does the dropdown have this option (not counting the empty one or "Other")? */
   function dropdownHas(sel, value) {
     if (!value || value === OTHER) return false;
     for (var i = 0; i < sel.options.length; i++) {
@@ -988,14 +1349,14 @@
     return false;
   }
 
-  /** «Delegar en» value for the current form and target. */
+  /** "Delegate to" value for the current form and target. */
   function targetKey() {
     return $("r-type").value + "|" + $("r-destination").value.trim();
   }
 
   /**
    * Syncs the dropdown with its field: the catalog option if it exists; otherwise (or if the
-   * user chose «Otro»), «Otro…» and manual mode (for the target) or the visible free field.
+   * user chose "Other"), "Other…" and manual mode (for the target) or the visible free field.
    */
   function syncDropdown(fieldId) {
     var sel = $(fieldId + "-sel");
@@ -1022,7 +1383,7 @@
   /** Plan B that is set automatically when choosing another provider: the model's paired profile. */
   function externalAutoPlanB() {
     var ag = suggestedAgent($("r-model").value.trim());
-    return ag ? "agente:" + ag.value : "";
+    return ag ? "agent:" + ag.value : "";
   }
 
   /**
@@ -1059,7 +1420,8 @@
       if (fieldId === "r-destination") {
         var cut = sel.value.indexOf("|");
         if (cut > 0) {
-          $("r-type").value = sel.value.slice(0, cut);
+          // "agente|…" from an older page is read as "agent".
+          $("r-type").value = sel.value.slice(0, cut) === "agente" ? "agent" : sel.value.slice(0, cut);
           input.value = sel.value.slice(cut + 1);
         } else {
           input.value = "";
@@ -1081,7 +1443,7 @@
     updatePreview();
   }
 
-  /** Readable text of the chosen target («Claude Code · Claude Opus 5.5»), or the value as is. */
+  /** Readable text of the chosen target ("Claude Code · Claude Opus 5.5"), or the value as is. */
   function chosenTargetLabel() {
     var sel = $("r-destination-sel");
     var key = targetKey();
@@ -1101,47 +1463,51 @@
     clear(view);
 
     compose(view, [
-      "Cuando uses ",
-      model ? ["strong", "mono", model] : ["em", null, "(elige el modelo de la conversación)"],
-      ", el trabajo irá a ",
-      destination ? ["strong", null, chosenTargetLabel()] : ["em", null, "(elige el destino)"],
+      L("When you use ", "Cuando uses "),
+      model ? ["strong", "mono", model] : ["em", null, L("(choose the conversation model)", "(elige el modelo de la conversación)")],
+      L(", the work will go to ", ", el trabajo irá a "),
+      destination ? ["strong", null, chosenTargetLabel()] : ["em", null, L("(choose the destination)", "(elige el destino)")],
       " ",
       ["strong", null, t.phrase],
       ".",
     ]);
     if (type === "external") {
-      compose(view, [" Recibe el encargo en modo ", ["strong", null, $("r-context").value], "."]);
+      compose(view, [L(" It receives the request in ", " Recibe el encargo en modo "), ["strong", null, $("r-context").value],
+        L(" mode.", ".")]);
     }
     var planB = $("r-fallback").value.trim()
       ? normalizePlanB($("r-fallback").value.trim())
       : planBOf(type, destination, "").value;
     if (planB) {
       compose(view, [
-        " Si ",
+        L(" If ", " Si "),
         type === "external"
-          ? "ese proveedor no está disponible"
-          : "el destino no está disponible o rechaza la tarea",
-        ", irá a ",
+          ? L("that provider is not available", "ese proveedor no está disponible")
+          : L("the target is not available or refuses the task", "el destino no está disponible o rechaza la tarea"),
+        L(", it will go to ", ", irá a "),
         ["strong", "mono", planB],
         ".",
       ]);
     } else if (type === "external") {
       var fallbackAgent = currentSettings().defaultSubagent || "executor";
       compose(view, [
-        " Sin plan B: si ese proveedor no está disponible, irá al subagente de reserva ",
+        L(" No plan B: if that provider is not available, it will go to the fallback subagent ",
+          " Sin plan B: si ese proveedor no está disponible, irá al subagente de reserva "),
         ["strong", "mono", fallbackAgent],
         ".",
       ]);
     }
     if (!$("r-enabled").checked) {
-      compose(view, [" ", ["strong", null, "Está apagada:"], " se guarda, pero mientras tanto vale lo de por defecto."]);
+      compose(view, [" ", ["strong", null, L("It is off:", "Está apagada:")],
+        L(" it is saved, but meanwhile the default applies.", " se guarda, pero mientras tanto vale lo de por defecto.")]);
     }
 
     // Suggestions (target and plan B).
     // With a target already chosen from the list the suggestion is redundant: only with the field empty or manual.
     var chosenFromList = destination && $("r-destination-sel").value !== OTHER && $("r-destination-sel").value !== "";
     renderSuggestion("r-destination", "r-destination-suggestion", chosenFromList ? null : targetSuggestion(type, model),
-      model ? "" : "Elige primero el modelo de la conversación y te sugeriremos un destino.");
+      model ? "" : L("Choose the conversation model first and we will suggest a destination.",
+        "Elige primero el modelo de la conversación y te sugeriremos un destino."));
     var notice = type === "external" ? "" : missingAgentNotice(type === "agent" ? destination : "");
     if (notice) $("r-destination-suggestion").appendChild(create("span", "suggestion__notice", notice));
     renderSuggestion("r-fallback", "r-fallback-suggestion", planBSuggestion(type, destination, model), "");
@@ -1169,23 +1535,33 @@
 
   // Messages that say what to do. Used by validation while typing and by the submit one.
   var MSG = {
-    modelMissing: "Escribe el modelo de la conversación, p. ej. refuseless/qwen4-35b-abliterated.",
-    modelSpaces: "Quita los espacios del modelo: se escribe como proveedor/modelo.",
-    destinoFalta: "Elige el destino en la lista (o «Otro» para escribirlo) o pulsa «Usar» en la sugerencia.",
-    destinoAgente: "Para «Usar un perfil» escribe solo el nombre del subagente, sin «/» (p. ej. executor-qwen4). " +
-      "Si quieres forzar un modelo, cambia la forma a «Cambiar solo el modelo».",
-    destinoModelo: "Para «Cambiar solo el modelo» escribe proveedor/modelo, p. ej. refuseless/deepseek-v4.1-flash-fast.",
-    destinoExterno: "Para «Salir a otro proveedor» escribe providerInstanceId/modelo (p. ej. claudeAgent/claude-opus-5-5) " +
-      "o solo claudeAgent/ para su modelo por defecto. Los alias legacy se resuelven al slug del manifiesto.",
-    fallbackFormato: "El Plan B se escribe como agent:NOMBRE, model:proveedor/modelo o " +
-      "external:proveedor/modelo (también vale el nombre del subagente a secas).",
+    modelMissing: L("Write the conversation model, e.g. refuseless/qwen4-35b-abliterated.",
+      "Escribe el modelo de la conversación, p. ej. refuseless/qwen4-35b-abliterated."),
+    modelSpaces: L("Remove the spaces from the model: it is written as provider/model.",
+      "Quita los espacios del modelo: se escribe como proveedor/modelo."),
+    destinationMissing: L("Choose the destination in the list (or “Other” to type it) or press “Use” in the suggestion.",
+      "Elige el destino en la lista (o «Otro» para escribirlo) o pulsa «Usar» en la sugerencia."),
+    destinationAgent: L("For “Use a profile” write only the subagent's name, without “/” (e.g. executor-qwen4). " +
+      "If you want to force a model, change the way to “Change only the model”.",
+      "Para «Usar un perfil» escribe solo el nombre del subagente, sin «/» (p. ej. executor-qwen4). " +
+      "Si quieres forzar un modelo, cambia la forma a «Cambiar solo el modelo»."),
+    destinationModel: L("For “Change only the model” write provider/model, e.g. refuseless/deepseek-v4.1-flash-fast.",
+      "Para «Cambiar solo el modelo» escribe proveedor/modelo, p. ej. refuseless/deepseek-v4.1-flash-fast."),
+    destinationExternal: L("For “Go to another provider” write providerInstanceId/model (e.g. claudeAgent/claude-opus-5-5) " +
+      "or just claudeAgent/ for its default model. The legacy aliases resolve to the manifest slug.",
+      "Para «Salir a otro proveedor» escribe providerInstanceId/modelo (p. ej. claudeAgent/claude-opus-5-5) " +
+      "o solo claudeAgent/ para su modelo por defecto. Los alias legacy se resuelven al slug del manifiesto."),
+    fallbackFormat: L("Plan B is written as agent:NAME, model:provider/model or " +
+      "external:provider/model (the bare subagent name also works).",
+      "El Plan B se escribe como agent:NOMBRE, model:proveedor/modelo o " +
+      "external:proveedor/modelo (también vale el nombre del subagente a secas)."),
   };
 
   /** Is the text a valid Plan B? */
   function isValidPlanB(value) {
     var v = String(value || "").trim();
     if (!v) return true;
-    if (/^(agente|model|external):.+$/i.test(v)) return true;
+    if (RE_PLANB_PREFIX.test(v)) return true;
     return /^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(v);
   }
 
@@ -1201,16 +1577,16 @@
       if (!model) message = MSG.modelMissing;
       else if (/\s/.test(model)) message = MSG.modelSpaces;
     } else if (field === "r-destination") {
-      if (!destination) message = MSG.destinoFalta;
+      if (!destination) message = MSG.destinationMissing;
       else if (type === "agent" && !/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(destination)) {
-        message = MSG.destinoAgente;
+        message = MSG.destinationAgent;
       } else if (type === "model" && !/^[^/\s]+\/[^/\s]+$/.test(destination)) {
-        message = MSG.destinoModelo;
+        message = MSG.destinationModel;
       } else if (type === "external" && !/^[^/\s]+\/[^/\s]*$/.test(destination)) {
-        message = MSG.destinoExterno;
+        message = MSG.destinationExternal;
       }
     } else if (field === "r-fallback") {
-      if (!isValidPlanB(fallback)) message = MSG.fallbackFormato;
+      if (!isValidPlanB(fallback)) message = MSG.fallbackFormat;
     }
     markField(field, message);
   }
@@ -1229,15 +1605,15 @@
 
   function openModal(rule) {
     editingId = rule ? rule.id : null;
-    $("modal-title").textContent = rule ? "Editar regla " + rule.id : "Nueva regla";
-    $("btn-save-rule").textContent = rule ? "Guardar cambios" : "Crear regla";
+    $("modal-title").textContent = rule ? L("Edit rule ", "Editar regla ") + rule.id : L("New rule", "Nueva regla");
+    $("btn-save-rule").textContent = rule ? L("Save changes", "Guardar cambios") : L("Create rule", "Crear regla");
     $("r-id").value = rule ? rule.id : "";
     $("r-model").value = rule ? rule.model || "" : "";
     $("r-type").value = rule ? rule.type || "agent" : "agent";
     // The target is NOT preloaded: the suggestion (with its reason) appears under the field.
     $("r-destination").value = rule ? rule.destination || "" : "";
     $("r-context").value = rule && (rule.context === "full" || rule.context === "completo") ? "full" : "brief";
-    $("r-fallback").value = rule ? rule.fallback || rule["respaldo"] || "" : "";
+    $("r-fallback").value = rule ? normalizePlanB(rule.fallback || rule["respaldo"] || "") : "";
     $("r-note").value = rule && rule.note ? rule.note : "";
     $("r-enabled").checked = !rule || rule.enabled !== false;
     $("r-model-sel").dataset.manual = "";
@@ -1270,7 +1646,7 @@
     $("r-destination-help-text").textContent = t.destination;
     $("r-destination-example").textContent = t.example;
     $("r-destination-note").textContent = t.note ? "(" + t.note + ")" : "";
-    $("r-destination").placeholder = "p. ej. " + t.example;
+    $("r-destination").placeholder = L("e.g. ", "p. ej. ") + t.example;
     // Target suggestions according to the type.
     var list = $("list-destinations");
     clear(list);
@@ -1281,15 +1657,17 @@
       o.value = v;
       list.appendChild(o);
     });
-    // Dropdowns (model, «Delegar en» and Plan B) with the current catalog.
+    // Dropdowns (model, "Delegate to" and Plan B) with the current catalog.
     fillRuleDropdowns();
     syncDropdown("r-model");
     syncDropdown("r-destination");
     syncDropdown("r-fallback");
     // The form is deduced from the chosen target: it says which one it is and what it does.
     if (!$("r-destination").value.trim() && $("r-destination-sel").value !== OTHER) {
-      $("r-type-help").textContent = "Elige un proveedor (Claude Code, Codex…), un perfil o un modelo: " +
-        "la forma de delegar se deduce de lo que elijas.";
+      $("r-type-help").textContent = L("Choose a provider (Claude Code, Codex…), a profile or a model: " +
+        "the way to delegate is deduced from what you choose.",
+        "Elige un proveedor (Claude Code, Codex…), un perfil o un modelo: " +
+        "la forma de delegar se deduce de lo que elijas.");
     } else {
       $("r-type-help").textContent = typeLabel(type) + ": " + t.type;
     }
@@ -1311,30 +1689,27 @@
       destination: $("r-destination").value.trim(),
       enabled: $("r-enabled").checked,
     };
-    // `note` and `respaldo` are ALWAYS sent (even if empty): otherwise, when editing a
-    // rule and clearing the text or the Plan B, the core's `editar` kept the previous value.
+    // `note` and `fallback` are ALWAYS sent (even if empty): otherwise, when editing a
+    // rule and clearing the text or the Plan B, the core's editRule kept the previous value.
     data.note = $("r-note").value.trim();
     var planB = $("r-fallback").value.trim();
     data.fallback = planB ? normalizePlanB(planB) : "";
-    // If the rule carried the old `fallback` field, it is cleared at the same time: otherwise, when emptying the
-    // Plan B the old `fallback` would resurface (the core uses it as an alias of `respaldo`).
-    data.fallback = "";
     if (data.type === "external") {
       data.context = $("r-context").value;
     }
 
     var wasEdit = !!editingId;
     var request = wasEdit
-      ? api("/api/regla/" + encodeURIComponent(editingId), { method: "PUT", body: data })
-      : api("/api/regla", { method: "POST", body: data });
+      ? api("/api/rule/" + encodeURIComponent(editingId), { method: "PUT", body: data })
+      : api("/api/rule", { method: "POST", body: data });
 
     request
       .then(function () {
         closeModal();
-        var title = wasEdit ? "Regla actualizada." : "Regla creada.";
+        var title = wasEdit ? L("Rule updated.", "Regla actualizada.") : L("Rule created.", "Regla creada.");
         notify("ok", data.enabled
-          ? title + " Se aplica la próxima vez que " + data.model + " delegue."
-          : title + " Está apagada: actívala en la tabla cuando quieras usarla.");
+          ? title + L(" It applies the next time " + data.model + " delegates.", " Se aplica la próxima vez que " + data.model + " delegue.")
+          : title + L(" It is off: turn it on in the table when you want to use it.", " Está apagada: actívala en la tabla cuando quieras usarla."));
         return reload(true);
       })
       .catch(function (e) {
@@ -1346,7 +1721,7 @@
     var box = $("errors-rule");
     clear(box);
     if (!list.length) return;
-    box.appendChild(create("strong", null, "No se ha guardado. Corrige esto y vuelve a pulsar Guardar:"));
+    box.appendChild(create("strong", null, L("Not saved. Fix this and press Save again:", "No se ha guardado. Corrige esto y vuelve a pulsar Guardar:")));
     var ul = create("ul");
     list.forEach(function (t) { ul.appendChild(create("li", null, t)); });
     box.appendChild(ul);
@@ -1357,16 +1732,16 @@
   function renderSettings() {
     var a = currentSettings();
     $("path-settings").textContent = (status && status.settingsFile) || "abliterated-optimizer.json";
-    $("aj-enabled").checked = a.enabled !== false;
-    $("aj-ask-destination").checked = a.askDestination === true;
-    $("aj-plan-always").checked = a.alwaysPlan === true;
+    $("set-enabled").checked = a.enabled !== false;
+    $("set-ask-destination").checked = a.askDestination === true;
+    $("set-plan-always").checked = a.alwaysPlan === true;
     // On by default (same as the plugin): only an explicit `false` turns it off.
-    $("aj-plan-parallel").checked = a.parallelPlan !== false;
-    $("aj-plan-threads-t3").checked = a.planT3Threads !== false;
-    $("aj-fallback-refusal").value = a.refusalFallback || "auto";
-    $("aj-mark").value = a.mark || "";
-    $("aj-subagent").value = a.defaultSubagent || "";
-    $("aj-provider").value = a.provider || "";
+    $("set-plan-parallel").checked = a.parallelPlan !== false;
+    $("set-plan-threads-t3").checked = a.planT3Threads !== false;
+    $("set-fallback-refusal").value = refusalValue(a.refusalFallback);
+    $("set-mark").value = a.mark || "";
+    $("set-subagent").value = a.defaultSubagent || "";
+    $("set-provider").value = a.provider || "";
     renderPairs(a.pairs || {});
     renderChips("chips-respect", a.respectedAgents || [], "respectedAgents");
     renderTools(a.allowed || []);
@@ -1374,9 +1749,15 @@
     renderUnsavedSettings();
   }
 
+  /** Value of the "if the destination refuses" selector; the legacy "preguntar" is "ask". */
+  function refusalValue(v) {
+    if (v === "preguntar") return "ask";
+    return v === "ask" || v === "off" ? v : "auto";
+  }
+
   /** Normalizes the settings to compare them: applies the same defaults that the
    *  form renders and sorts the lists (the plugin merges by short name, the order
-   *  of allowed/respetar does not matter). */
+   *  of allowed/respectedAgents does not matter). */
   function normalizeForCompare(a) {
     return {
       enabled: a.enabled !== false,
@@ -1384,7 +1765,7 @@
       alwaysPlan: a.alwaysPlan === true,
       parallelPlan: a.parallelPlan !== false,
       planT3Threads: a.planT3Threads !== false,
-      refusalFallback: a.refusalFallback || "auto",
+      refusalFallback: refusalValue(a.refusalFallback),
       provider: a.provider || "",
       mark: a.mark || "",
       defaultSubagent: a.defaultSubagent || "",
@@ -1395,8 +1776,8 @@
   }
 
   /** Does the form differ from the loaded state in any key? The base is originalSettings,
-   *  the copy of estado.ajustes that renderSettings() fixed on load or save (comparing against
-   *  the raw estado.ajustes would give false «dirty» results because of the form's default values). */
+   *  the copy of status.settings that renderSettings() fixed on load or save (comparing against
+   *  the raw status.settings would give false "dirty" results because of the form's default values). */
   function settingsDirty() {
     if (!originalSettings) return false;
     return JSON.stringify(normalizeForCompare(originalSettings)) !==
@@ -1411,11 +1792,14 @@
   /** With unsaved Settings changes, asks permission before losing them. true = continue. */
   function canLeaveSettings(reason) {
     if (!settingsDirty()) return true;
-    return window.confirm(
+    return window.confirm(L(
+      "You have unsaved changes in Settings.\n\n" +
+      "If " + reason + " now they will be lost. Save them first with “Save settings” " +
+      "or cancel to keep editing.",
       "Tienes cambios sin guardar en Ajustes.\n\n" +
       "Si " + reason + " ahora se perderán. Guárdalos antes con «Guardar ajustes» " +
       "o cancela para seguir editando.",
-    );
+    ));
   }
 
   function renderPairs(pairs) {
@@ -1424,7 +1808,8 @@
     var entries = Object.entries(pairs);
     if (!entries.length) {
       container.appendChild(create("p", "help",
-        "Sin parejas: todo modelo con la marca irá al subagente de reserva. Añade una para darle a un modelo su propio subagente."));
+        L("No pairs: every model with the mark will go to the fallback subagent. Add one to give a model its own subagent.",
+          "Sin parejas: todo modelo con la marca irá al subagente de reserva. Añade una para darle a un modelo su propio subagente.")));
       return;
     }
     entries.forEach(function (pair) {
@@ -1439,16 +1824,16 @@
     modelInput.value = model || "";
     modelInput.placeholder = "qwen4-35b-abliterated";
     modelInput.setAttribute("list", "list-models");
-    modelInput.setAttribute("aria-label", "Modelo abliterated de la pareja (sin proveedor)");
+    modelInput.setAttribute("aria-label", L("Abliterated model of the pair (without provider)", "Modelo abliterated de la pareja (sin proveedor)"));
     var agentInput = document.createElement("input");
     agentInput.type = "text";
     agentInput.value = agent || "";
     agentInput.placeholder = "executor-qwen4";
     agentInput.setAttribute("list", "list-agents");
-    agentInput.setAttribute("aria-label", "Subagente que hace de pareja");
-    var b = create("button", "btn danger", "Quitar");
+    agentInput.setAttribute("aria-label", L("Subagent acting as the pair", "Subagente que hace de pareja"));
+    var b = create("button", "btn danger", L("Remove", "Quitar"));
     b.type = "button";
-    b.setAttribute("aria-label", "Quitar pareja " + (model || "nueva"));
+    b.setAttribute("aria-label", model ? L("Remove pair ", "Quitar pareja ") + model : L("Remove new pair", "Quitar pareja nueva"));
     b.addEventListener("click", function () { row.parentNode.removeChild(row); });
     row.appendChild(modelInput);
     row.appendChild(agentInput);
@@ -1463,7 +1848,7 @@
       var chip = create("span", "chip", v);
       var b = create("button", null, "×");
       b.type = "button";
-      b.setAttribute("aria-label", "Quitar " + v);
+      b.setAttribute("aria-label", L("Remove ", "Quitar ") + v);
       b.addEventListener("click", function () { removeChip(field, v); });
       chip.appendChild(b);
       container.appendChild(chip);
@@ -1496,19 +1881,19 @@
 
   // ---------------------------------------------------------------- settings: tools catalog
 
-  /** Fallback internal tools (if the server does not send `internas`): always checked.
+  /** Fallback internal tools (if the server does not send `internalTools`): always checked.
    *  Must match INTERNAL_ALLOWED of the plugin/core (v3: plan + management from the chat). */
   var INTERNAL_TOOLS_FALLBACK = [
-    "proponer_plan",
-    "marcar_tarea",
-    "cancelar_plan",
-    "abrir_ui",
-    "ver_reglas",
-    "ver_destinos",
-    "ver_plan",
-    "ver_capacidades",
-    "activar_regla",
-    "fijar_destino",
+    "propose_plan",
+    "mark_task",
+    "cancel_plan",
+    "open_ui",
+    "list_rules",
+    "list_destinations",
+    "get_plan",
+    "list_capabilities",
+    "set_rule_enabled",
+    "set_destination",
   ];
 
   /** Short name of a tool: same logic as the plugin and the core (mcp__x__read -> read). */
@@ -1566,7 +1951,8 @@
       box.hidden = true;
       notice.hidden = false;
       notice.textContent = (toolsCatalog && toolsCatalog.notice) ||
-        "No se pudo leer el catálogo de tools; añade a mano las que quieras permitir con la entrada de abajo.";
+        L("Could not read the tools catalog; add by hand the ones you want to allow with the input below.",
+          "No se pudo leer el catálogo de tools; añade a mano las que quieras permitir con la entrada de abajo.");
       renderChips("chips-allowed", vals, "allowed");
       return;
     }
@@ -1603,7 +1989,7 @@
     cb.className = "tools__check";
     cb.checked = true;
     cb.disabled = true;
-    cb.title = "Tool interna del plugin: siempre permitida (no se puede quitar)";
+    cb.title = L("Plugin internal tool: always allowed (it cannot be removed)", "Tool interna del plugin: siempre permitida (no se puede quitar)");
     row.appendChild(cb);
     row.appendChild(create("span", "tools__name", String(short)));
     return row;
@@ -1643,15 +2029,15 @@
       });
     }
     return {
-      enabled: $("aj-enabled").checked,
-      askDestination: $("aj-ask-destination").checked,
-      alwaysPlan: $("aj-plan-always").checked,
-      parallelPlan: $("aj-plan-parallel").checked,
-      planT3Threads: $("aj-plan-threads-t3").checked,
-      refusalFallback: $("aj-fallback-refusal").value,
-      provider: $("aj-provider").value.trim(),
-      mark: $("aj-mark").value.trim(),
-      defaultSubagent: $("aj-subagent").value.trim(),
+      enabled: $("set-enabled").checked,
+      askDestination: $("set-ask-destination").checked,
+      alwaysPlan: $("set-plan-always").checked,
+      parallelPlan: $("set-plan-parallel").checked,
+      planT3Threads: $("set-plan-threads-t3").checked,
+      refusalFallback: $("set-fallback-refusal").value,
+      provider: $("set-provider").value.trim(),
+      mark: $("set-mark").value.trim(),
+      defaultSubagent: $("set-subagent").value.trim(),
       pairs: pairs,
       respectedAgents: chipsOf("chips-respect"),
       allowed: allowed,
@@ -1665,11 +2051,11 @@
   // Switch -> key in the settings file. Switches are saved ALONE and send only
   // their field (see saveSingleSetting).
   var SWITCH_KEYS = {
-    "aj-enabled": "enabled",
-    "aj-ask-destination": "askDestination",
-    "aj-plan-always": "alwaysPlan",
-    "aj-plan-parallel": "parallelPlan",
-    "aj-plan-threads-t3": "planT3Threads",
+    "set-enabled": "enabled",
+    "set-ask-destination": "askDestination",
+    "set-plan-always": "alwaysPlan",
+    "set-plan-parallel": "parallelPlan",
+    "set-plan-threads-t3": "planT3Threads",
   };
   var SETTINGS_SWITCHES = Object.keys(SWITCH_KEYS);
 
@@ -1703,17 +2089,19 @@
     data[key] = el.checked === true;
     savingSettings = true;
     lockSettingsSwitches(true);
-    api("/api/ajustes", { method: "PUT", body: data })
+    api("/api/settings", { method: "PUT", body: data })
       .then(function (r) {
         if (status) status.settings = r.settings;
         if (r && r.settings) originalSettings = JSON.parse(JSON.stringify(r.settings));
-        notify("ok", "Ajustes guardados. El plugin los usará en la próxima delegación.");
+        notify("ok", L("Settings saved. The plugin will use them on the next delegation.",
+          "Ajustes guardados. El plugin los usará en la próxima delegación."));
         return reload(true);
       })
       .catch(function (e) {
         // Back to what is in the file: what looks on is what is applied.
         el.checked = switchValue(originalSettings || currentSettings(), key);
-        notify("error", "No se ha guardado el interruptor. Corrige esto y vuelve a intentarlo:",
+        notify("error", L("The switch was not saved. Fix this and try again:",
+          "No se ha guardado el interruptor. Corrige esto y vuelve a intentarlo:"),
           problemsOf(e) || [explainError(e)]);
       })
       .then(function () {
@@ -1729,15 +2117,17 @@
     savingSettings = true;
     lockSettingsSwitches(true);
     var data = readSettingsForm();
-    api("/api/ajustes", { method: "PUT", body: data })
+    api("/api/settings", { method: "PUT", body: data })
       .then(function (r) {
-        notify("ok", "Ajustes guardados. El plugin los usará en la próxima delegación.");
+        notify("ok", L("Settings saved. The plugin will use them on the next delegation.",
+          "Ajustes guardados. El plugin los usará en la próxima delegación."));
         if (status) status.settings = r.settings;
         renderSettings();
         return reload(true);
       })
       .catch(function (e) {
-        notify("error", "No se han guardado los ajustes. Corrige esto y vuelve a pulsar «Guardar ajustes»:",
+        notify("error", L("The settings were not saved. Fix this and press “Save settings” again:",
+          "No se han guardado los ajustes. Corrige esto y vuelve a pulsar «Guardar ajustes»:"),
           problemsOf(e) || [explainError(e)]);
       })
       .then(function () {
@@ -1799,7 +2189,7 @@
 
   // ---------------------------------------------------------------- targets
 
-  /** Target catalog as the server sends it ({existe, archivo, catalogo, error}). */
+  /** Target catalog as the server sends it ({exists, file, catalog, error}). */
   function targetsState() {
     var d = status && status.destinations;
     if (!d || typeof d !== "object") return { exists: false, file: "", error: null, catalog: { local: [], external: [] } };
@@ -1833,11 +2223,14 @@
     var notice = $("notice-destinations");
     if (d.error) {
       notice.hidden = false;
-      notice.textContent = "No se puede leer el catálogo: " + d.error + " Mientras tanto mandan las reglas.";
+      notice.textContent = L("The catalog cannot be read: " + d.error + " Meanwhile the rules decide.",
+        "No se puede leer el catálogo: " + d.error + " Mientras tanto mandan las reglas.");
     } else if (!d.exists) {
       notice.hidden = false;
-      notice.textContent = "Todavía no hay catálogo (destinations.json). Pulsa «Refrescar desde T3» para generarlo; " +
-        "hasta entonces el selector no se ofrece y mandan las reglas.";
+      notice.textContent = L("There is no catalog yet (destinations.json). Press “Refresh from T3” to generate it; " +
+        "until then the selector is not offered and the rules decide.",
+        "Todavía no hay catálogo (destinations.json). Pulsa «Refrescar desde T3» para generarlo; " +
+        "hasta entonces el selector no se ofrece y mandan las reglas.");
     } else {
       notice.hidden = true;
       notice.textContent = "";
@@ -1845,7 +2238,8 @@
 
     var updatedAt = (status && status.destinations && status.destinations.catalog && status.destinations.catalog.updatedAt) || "";
     $("destinations-updated").textContent = updatedAt
-      ? "Actualizado: " + updatedAt + " · se lee de T3 Code y de agents/; tus entradas «manual» no se borran."
+      ? L("Updated: " + updatedAt + " · read from T3 Code and agents/; your “manual” entries are not deleted.",
+        "Actualizado: " + updatedAt + " · se lee de T3 Code y de agents/; tus entradas «manual» no se borran.")
       : "";
 
     var n = 0;
@@ -1872,21 +2266,21 @@
 
   // ---------------------------------------------------------------- capabilities
 
-  // Response of /api/capacidades (null = not loaded yet). Read-only: the map is written by
-  // the plugin (first launch), refresh-models.mjs (API, 6 h task) and the «Refrescar» button
+  // Response of /api/capabilities (null = not loaded yet). Read-only: the map is written by
+  // the plugin (first launch), refresh-models.mjs (API, 6 h task) and the "Refresh" button
   // (local sources). Nothing is edited here.
   var capabilities = null;
 
-  /** Requests /api/capacidades. Never throws: a failure is stored as {ok:false, error}. */
+  /** Requests /api/capabilities. Never throws: a failure is stored as {ok:false, error}. */
   function loadCapabilities() {
-    return api("/api/capacidades")
+    return api("/api/capabilities")
       .then(function (r) { capabilities = r || null; })
       .catch(function (e) { capabilities = { ok: false, error: explainError(e) }; });
   }
 
-  /** "sí" / "no" / "sin datos" for boolean capabilities (undefined = unknown). */
+  /** "yes" / "no" / "no data" for boolean capabilities (undefined = unknown). */
   function yesNoText(v) {
-    return v === true ? "sí" : v === false ? "no" : "sin datos";
+    return v === true ? L("yes", "sí") : v === false ? "no" : L("no data", "sin datos");
   }
 
   /**
@@ -1894,7 +2288,7 @@
    * (input_per_m, snake_case) and the models.dev catalog one (inputPerM, camelCase).
    */
   function capabilityPrice(p) {
-    if (!p || typeof p !== "object") return "sin datos";
+    if (!p || typeof p !== "object") return L("no data", "sin datos");
     function n(v) {
       if (v === null || v === undefined || v === "" || !Number.isFinite(Number(v))) return null;
       return Number(v);
@@ -1911,19 +2305,29 @@
     var cache = pick(p.cachedInputPerM, p.cached_input_per_m, p.cache && p.cache.read);
     var currency = typeof p.currency === "string" && p.currency ? p.currency : "USD";
     var parts = [];
-    if (priceIn !== null) parts.push("entrada " + priceIn + "/" + currency + " por M");
-    if (priceOut !== null) parts.push("salida " + priceOut + "/" + currency + " por M");
-    if (cache !== null) parts.push("cache " + cache + "/" + currency + " por M");
-    return parts.length ? parts.join(" · ") : "sin datos";
+    if (priceIn !== null) parts.push(L("input ", "entrada ") + priceIn + "/" + currency + L(" per M", " por M"));
+    if (priceOut !== null) parts.push(L("output ", "salida ") + priceOut + "/" + currency + L(" per M", " por M"));
+    if (cache !== null) parts.push("cache " + cache + "/" + currency + L(" per M", " por M"));
+    return parts.length ? parts.join(" · ") : L("no data", "sin datos");
+  }
+
+  // Capability sources: the English values and the legacy Spanish ones of older maps.
+  var LEGACY_SOURCES = { catalogo: "catalog", manifiesto: "manifest" };
+
+  /** Canonical source value (catalogo -> catalog, manifiesto -> manifest). */
+  function sourceOf(source) {
+    var s = String(source || "");
+    return Object.prototype.hasOwnProperty.call(LEGACY_SOURCES, s) ? LEGACY_SOURCES[s] : s;
   }
 
   /** Source chip: api (accent), catalog (notice: it is inferred), manifest, fallback. */
   function sourceChip(source) {
-    var className = source === "api" ? "chip--agent"
-      : source === "catalogo" ? "chip--manual"
-      : source === "manifiesto" ? "chip--model"
+    var value = sourceOf(source);
+    var className = value === "api" ? "chip--agent"
+      : value === "catalog" ? "chip--manual"
+      : value === "manifest" ? "chip--model"
       : "chip--auto";
-    return create("span", "chip " + className, source || "?");
+    return create("span", "chip " + className, value || "?");
   }
 
   function renderCapabilities() {
@@ -1941,22 +2345,29 @@
     if (c.error) {
       notice.hidden = false;
       notice.textContent = c.corrupt
-        ? "capabilities.json está corrupto y no se pisa: " + c.error +
-          " Corrígelo o bórralo y pulsa «Refrescar» para reconstruirlo."
-        : "No se pueden leer las capacidades: " + c.error;
+        ? L("capabilities.json is corrupt and is not overwritten: " + c.error +
+          " Fix it or delete it and press “Refresh” to rebuild it.",
+          "capabilities.json está corrupto y no se pisa: " + c.error +
+          " Corrígelo o bórralo y pulsa «Refrescar» para reconstruirlo.")
+        : L("The capabilities cannot be read: ", "No se pueden leer las capacidades: ") + c.error;
     } else if (!c.exists) {
       notice.hidden = false;
-      notice.textContent = "Todavía no hay capacidades (capabilities.json). Pulsa «Refrescar» para " +
+      notice.textContent = L("There are no capabilities yet (capabilities.json). Press “Refresh” to " +
+        "rebuild them from the local sources (catalog, T3 manifest and fallback); the refresh " +
+        "with the Refuseless API is done by the 6 h task (refresh-models.mjs).",
+        "Todavía no hay capacidades (capabilities.json). Pulsa «Refrescar» para " +
         "reconstruirlas con las fuentes locales (catálogo, manifiesto de T3 y fallback); el refresco " +
-        "con la API de Refuseless lo hace la tarea de 6 h (refresh-models.mjs).";
+        "con la API de Refuseless lo hace la tarea de 6 h (refresh-models.mjs).");
     } else {
       notice.hidden = true;
       notice.textContent = "";
     }
 
     $("capabilities-updated").textContent = c.updatedAt
-      ? "Actualizado: " + c.updatedAt + " · fuente de cada fila en la columna «Fuente»; " +
-        "lo del catálogo está inferido (models.dev, sin confirmar por la API)."
+      ? L("Updated: " + c.updatedAt + " · source of each row in the “Source” column; " +
+        "what comes from the catalog is inferred (models.dev, not confirmed by the API).",
+        "Actualizado: " + c.updatedAt + " · fuente de cada fila en la columna «Fuente»; " +
+        "lo del catálogo está inferido (models.dev, sin confirmar por la API).")
       : "";
 
     models.forEach(function (m) {
@@ -1975,14 +2386,14 @@
       var tdSource = create("td");
       tdSource.appendChild(sourceChip(m.source));
       tr.appendChild(tdSource);
-      tr.appendChild(create("td", null, m.inferred === true ? "sí" : "no"));
+      tr.appendChild(create("td", null, m.inferred === true ? L("yes", "sí") : "no"));
       body.appendChild(tr);
     });
   }
 
   // ---------------------------------------------------------------- conversations
 
-  // State of the «Conversaciones» tab. Loaded when opened and refreshed on its own every 5 s
+  // State of the "Conversations" tab. Loaded when opened and refreshed on its own every 5 s
   // only while visible (no websockets: they are two read-only queries).
   var conv = {
     projects: [],
@@ -1990,22 +2401,22 @@
     selection: null, // threadId of the open conversation
     tree: null,
     node: null, // selected node within the tree
-    detail: null, // { sesion, contexto } of the selected node
+    detail: null, // { session, context, plan } of the selected node
     options: null, // target catalog (once)
     plan: [], // editable copy of the node's plan
-    planStatus: "draft", // borrador | confirmado | ejecutando | terminado | cancelado
+    planStatus: "draft", // draft | confirmed | running | finished | cancelled
     planPath: "", // folder of the plan's .md files
     planNotice: "", // plan notice (e.g. if session.prompt failed)
     planEdited: false, // there are unsaved local edits: polling must not overwrite them
     showClosed: false, // show conversations with a finished/cancelled plan (hidden by default)
-    step: "list", // list | acciones | accion
-    action: null, // plan | destino | detalle (paso 3)
+    step: "list", // list | actions | action
+    action: null, // plan | destination | detail (step 3)
     timer: null,
     loading: false,
   };
 
-  var ACTION_TITLES = { plan: "Plan de tareas", destination: "Destino", detail: "Coste y mensajes" };
-  // Element of each step-3 action (the action ids stay as they are; the element ids are English).
+  var ACTION_TITLES = { plan: L("Task plan", "Plan de tareas"), destination: L("Destination", "Destino"), detail: L("Cost and messages", "Coste y mensajes") };
+  // Element of each step-3 action.
   var CONV_STEP_IDS = { plan: "conv-step-plan", destination: "conv-step-destination", detail: "conv-step-detail" };
 
   /** Shows a step (1 list, 2 what to do, 3 the chosen action) and adjusts the steps bar. */
@@ -2025,7 +2436,7 @@
 
     $("conv-go-actions").disabled = !conv.selection;
     $("conv-go-action").disabled = !conv.selection || !conv.action;
-    $("conv-paso3-text").textContent = ACTION_TITLES[conv.action] || "Acción";
+    $("conv-step3-text").textContent = ACTION_TITLES[conv.action] || L("Action", "Acción");
     [["list", "conv-go-list"], ["actions", "conv-go-actions"], ["action", "conv-go-action"]].forEach(function (p) {
       if (p[0] === step) $(p[1]).setAttribute("aria-current", "step");
       else $(p[1]).removeAttribute("aria-current");
@@ -2038,11 +2449,14 @@
   /** With unsaved plan edits, asks permission before losing them. true = continue. */
   function canDiscardPlan(reason) {
     if (!conv.planEdited) return true;
-    return window.confirm(
+    return window.confirm(L(
+      "You have unsaved changes in the task plan.\n\n" +
+      "If " + reason + " now they will be lost. Save them first with “Save plan” " +
+      "or cancel to keep editing.",
       "Tienes cambios sin guardar en el plan de tareas.\n\n" +
       "Si " + reason + " ahora se perderán. Guárdalos antes con «Guardar plan» " +
       "o cancela para seguir editando.",
-    );
+    ));
   }
 
   function canRunPlan() {
@@ -2052,11 +2466,11 @@
 
   // Step 2 cards. They are created once and polling only updates their text (does not steal focus).
   var CONV_ACTIONS = [
-    { id: "plan", title: "Plan de tareas", ir: function () { convGo("action", "plan"); } },
-    { id: "add", title: "Añadir una tarea", ir: function () { convGo("action", "plan"); openNewTask(); } },
-    { id: "run", title: "Ejecutar el plan", ir: function () { runPlan(true); } },
-    { id: "destination", title: "Destino de la sesión", ir: function () { convGo("action", "destination"); } },
-    { id: "detail", title: "Coste y mensajes", ir: function () { convGo("action", "detail"); } },
+    { id: "plan", title: L("Task plan", "Plan de tareas"), go: function () { convGo("action", "plan"); } },
+    { id: "add", title: L("Add a task", "Añadir una tarea"), go: function () { convGo("action", "plan"); openNewTask(); } },
+    { id: "run", title: L("Run the plan", "Ejecutar el plan"), go: function () { runPlan(true); } },
+    { id: "destination", title: L("Session destination", "Destino de la sesión"), go: function () { convGo("action", "destination"); } },
+    { id: "detail", title: L("Cost and messages", "Coste y mensajes"), go: function () { convGo("action", "detail"); } },
   ];
 
   function createActionCards() {
@@ -2064,20 +2478,20 @@
     CONV_ACTIONS.forEach(function (a) {
       var b = create("button", "action-card");
       b.type = "button";
-      b.id = "conv-accion-" + a.id;
+      b.id = "conv-action-" + a.id;
       b.setAttribute("role", "listitem");
       var texts = create("span", "action-card__texts");
       texts.appendChild(create("span", "action-card__title", a.title));
       texts.appendChild(create("span", "action-card__desc"));
       b.appendChild(texts);
       b.appendChild(create("span", "action-card__arrow", "›"));
-      b.addEventListener("click", a.ir);
+      b.addEventListener("click", a.go);
       container.appendChild(b);
     });
   }
 
   function targetLabel(id) {
-    if (!id || id === "auto") return "Automático (según las reglas)";
+    if (!id || id === "auto") return L("Automatic (according to the rules)", "Automático (según las reglas)");
     var o = (conv.options || []).filter(function (x) { return x.id === id; })[0];
     return o ? o.label : id;
   }
@@ -2091,39 +2505,46 @@
     var pending = conv.plan.filter(function (t) { return t.status !== "done" && t.status !== "cancelled"; }).length;
     var description = {
       plan: conv.plan.length
-        ? count(conv.plan.length, "tarea", "tareas") + " · " + (PLAN_LABELS[status] || status) + (conv.planEdited ? " · sin guardar" : "")
-        : "Sin plan todavía",
-      add: status === "draft" || !conv.plan.length ? "Al final del plan" : "Al final del plan (vuelve a borrador)",
+        ? count(conv.plan.length, L("task", "tarea"), L("tasks", "tareas")) + " · " + (PLAN_LABELS[status] || status) +
+          (conv.planEdited ? L(" · unsaved", " · sin guardar") : "")
+        : L("No plan yet", "Sin plan todavía"),
+      add: status === "draft" || !conv.plan.length
+        ? L("At the end of the plan", "Al final del plan")
+        : L("At the end of the plan (it goes back to draft)", "Al final del plan (vuelve a borrador)"),
       run: !conv.plan.length
-        ? "Primero añade alguna tarea"
+        ? L("Add some task first", "Primero añade alguna tarea")
         : status === "confirmed" || status === "running"
-          ? "Ya está en marcha"
-          : count(pending, "tarea pendiente", "tareas pendientes") + " · el plugin empieza en unos segundos",
+          ? L("Already running", "Ya está en marcha")
+          : count(pending, L("pending task", "tarea pendiente"), L("pending tasks", "tareas pendientes")) +
+            L(" · the plugin starts within a few seconds", " · el plugin empieza en unos segundos"),
       destination: targetLabel(ctx.destination),
       detail: session
-        ? Number(session.cost || 0).toFixed(4) + " USD · " + count(((session.messages) || []).length, "mensaje", "mensajes")
-        : "Sin datos de sesión",
+        ? Number(session.cost || 0).toFixed(4) + " USD · " + count(((session.messages) || []).length, L("message", "mensaje"), L("messages", "mensajes"))
+        : L("No session data", "Sin datos de sesión"),
     };
     CONV_ACTIONS.forEach(function (a) {
-      var b = $("conv-accion-" + a.id);
+      var b = $("conv-action-" + a.id);
       b.querySelector(".action-card__desc").textContent = description[a.id];
       b.disabled = a.id === "detail" ? false : a.id === "run" ? !canRunPlan() : !hasSession;
     });
     $("conv-without-session").hidden = !conv.node || hasSession;
   }
 
+  // Task states: [value, visible label].
   var TASK_STATES = [
-    ["pending", "pendiente"],
-    ["running", "en curso"],
-    ["done", "hecha"],
+    ["pending", L("pending", "pendiente")],
+    ["running", L("running", "en curso")],
+    ["done", L("done", "hecha")],
     ["error", "error"],
-    ["cancelled", "cancelada"],
+    ["cancelled", L("cancelled", "cancelada")],
   ];
+  // Legacy task states (older .md files) -> current value, so the selector shows them.
+  var LEGACY_TASK_STATES = { pendiente: "pending", en_curso: "running", hecha: "done", cancelada: "cancelled" };
 
   /** Short, readable id of a session: `ses_abc123def` -> `abc123def` (max 10). */
   /**
    * Readable id of a T3 subagent: child threads (`thread:delegated-task:…%3A<uuid>`)
-   * are cut to the first 8 characters of their final uuid; the rest (`task_3`, `lanzando`…)
+   * are cut to the first 8 characters of their final uuid; the rest (`task_3`, `launching`…)
    * is shown as is.
    */
   function shortT3Id(id) {
@@ -2151,7 +2572,7 @@
   }
 
   function formatNumber(n) {
-    return Number(n || 0).toLocaleString("es-ES");
+    return Number(n || 0).toLocaleString(L("en-US", "es-ES"));
   }
 
   function duration(ms) {
@@ -2200,7 +2621,7 @@
 
   function convLoadTargets() {
     if (conv.options) return Promise.resolve();
-    return api("/api/destinos")
+    return api("/api/destinations")
       .then(function (r) { conv.options = r.options || []; })
       .catch(function () { conv.options = []; });
   }
@@ -2211,7 +2632,7 @@
     clear(sel);
     var all = document.createElement("option");
     all.value = "";
-    all.textContent = "Todos los proyectos";
+    all.textContent = L("All projects", "Todos los proyectos");
     sel.appendChild(all);
     conv.projects.forEach(function (p) {
       var op = document.createElement("option");
@@ -2244,7 +2665,7 @@
   function renderConvList() {
     var container = $("conv-list");
     clear(container);
-    // Finished/cancelled plans stay hidden unless «Mostrar…» is checked.
+    // Finished/cancelled plans stay hidden unless "Show…" is checked.
     var visibleOnes = sortConversations(conv.list).filter(function (c) {
       return conv.showClosed || !(c && c.planClosed);
     });
@@ -2252,12 +2673,17 @@
     $("conv-list-empty").hidden = visibleOnes.length > 0;
     if (visibleOnes.length === 0) {
       $("conv-list-empty").textContent = hiddenOnes > 0
-        ? "Solo hay conversaciones con plan terminado o cancelado. Marca «Mostrar planes terminados o cancelados» para verlas."
-        : "No hay conversaciones que mostrar. Abre una en T3 Code y pulsa «Actualizar».";
+        ? L("There are only conversations with a finished or cancelled plan. Check “Show finished or cancelled plans” to see them.",
+          "Solo hay conversaciones con plan terminado o cancelado. Marca «Mostrar planes terminados o cancelados» para verlas.")
+        : L("There are no conversations to show. Open one in T3 Code and press “Refresh”.",
+          "No hay conversaciones que mostrar. Abre una en T3 Code y pulsa «Actualizar».");
     }
     $("conv-account").textContent = visibleOnes.length
-      ? count(visibleOnes.length, "conversación", "conversaciones") +
-        (hiddenOnes > 0 ? " · " + hiddenOnes + " con plan terminado/cancelado oculta" + (hiddenOnes === 1 ? "" : "s") : "")
+      ? count(visibleOnes.length, L("conversation", "conversación"), L("conversations", "conversaciones")) +
+        (hiddenOnes > 0
+          ? " · " + L(hiddenOnes + " with a finished/cancelled plan hidden",
+            hiddenOnes + " con plan terminado/cancelado oculta" + (hiddenOnes === 1 ? "" : "s"))
+          : "")
       : "";
 
     visibleOnes.forEach(function (c) {
@@ -2266,12 +2692,12 @@
       b.type = "button";
       b.setAttribute("aria-pressed", conv.selection === c.threadId ? "true" : "false");
 
-      var header = create("span", "conv__item-cab");
-      header.appendChild(create("span", "conv__item-title", c.title || "(sin título)"));
+      var header = create("span", "conv__item-header");
+      header.appendChild(create("span", "conv__item-title", c.title || L("(untitled)", "(sin título)")));
       if (c.status === "active") {
         var dotEl = create("span", "conv__dot");
-        dotEl.setAttribute("aria-label", "active");
-        dotEl.title = "Activa (sin archivar)";
+        dotEl.setAttribute("aria-label", L("active", "activa"));
+        dotEl.title = L("Active (not archived)", "Activa (sin archivar)");
         header.appendChild(dotEl);
       }
       // Plan state next to the chat: drafts pending confirmation are flagged more
@@ -2279,11 +2705,11 @@
       // hoisted: by render time it already exists.
       if (c.planStatus) {
         var planChip = create("span", "pill conv__item-plan",
-          c.planPending ? "Plan por confirmar" : (PLAN_LABELS[c.planStatus] || c.planStatus));
+          c.planPending ? L("Plan awaiting confirmation", "Plan por confirmar") : (PLAN_LABELS[c.planStatus] || c.planStatus));
         planChip.setAttribute("data-state",
           c.planStatus === "cancelled" ? "error" : c.planStatus === "draft" ? "notice" : "ok");
         planChip.title = "Plan: " + (PLAN_LABELS[c.planStatus] || c.planStatus) +
-          (c.planPending ? " — pendiente de confirmar" : "");
+          (c.planPending ? L(" — awaiting confirmation", " — pendiente de confirmar") : "");
         header.appendChild(planChip);
       }
       b.appendChild(header);
@@ -2291,7 +2717,7 @@
       var footerEl = [];
       if (c.model) footerEl.push(c.model);
       footerEl.push(shortDate(c.updatedAt));
-      if (c.children) footerEl.push(count(c.children, "rama", "ramas"));
+      if (c.children) footerEl.push(count(c.children, L("branch", "rama"), L("branches", "ramas")));
       b.appendChild(create("span", "conv__item-footer", footerEl.join(" · ")));
 
       b.addEventListener("click", function () {
@@ -2313,7 +2739,7 @@
     (function paint(n, level) {
       var op = document.createElement("option");
       op.value = n.threadId;
-      var parts = [n.title || "(sin título)"];
+      var parts = [n.title || L("(untitled)", "(sin título)")];
       if (n.model) parts.push(n.model);
       if (n.status && n.status !== "active") parts.push(n.status);
       op.textContent = (level ? "\u00a0\u00a0".repeat(level - 1) + "└ " : "") + parts.join(" · ");
@@ -2324,21 +2750,21 @@
   }
 
   var PLAN_LABELS = {
-    draft: "Borrador",
-    confirmed: "Confirmado",
-    running: "Ejecutando",
-    finished: "Terminado",
-    cancelled: "Cancelado",
-    // legacy values
-    borrador: "Borrador",
-    confirmado: "Confirmado",
-    ejecutando: "Ejecutando",
-    terminado: "Terminado",
-    cancelado: "Cancelado",
+    draft: L("Draft", "Borrador"),
+    confirmed: L("Confirmed", "Confirmado"),
+    running: L("Running", "Ejecutando"),
+    finished: L("Finished", "Terminado"),
+    cancelled: L("Cancelled", "Cancelado"),
   };
+  // Legacy plan states (older plan.json files) are shown with the label of their current value.
+  PLAN_LABELS.borrador = PLAN_LABELS.draft;
+  PLAN_LABELS.confirmado = PLAN_LABELS.confirmed;
+  PLAN_LABELS.ejecutando = PLAN_LABELS.running;
+  PLAN_LABELS.terminado = PLAN_LABELS.finished;
+  PLAN_LABELS.cancelado = PLAN_LABELS.cancelled;
 
   /** Marks the plan as hand-edited: polling will not overwrite it until it is saved.
-   *  Repaints the header so the «sin guardar» indicator shows up right away. */
+   *  Repaints the header so the "unsaved" indicator shows up right away. */
   function markPlanEdited() { conv.planEdited = true; renderPlanHeader(); }
 
   /** Plan header: state, .md path, notice and buttons. Does not touch the rows. */
@@ -2349,7 +2775,7 @@
     var chip = $("conv-plan-status");
     chip.textContent = PLAN_LABELS[status] || status;
     chip.setAttribute("data-state", status === "cancelled" ? "error" : status === "draft" ? "notice" : "ok");
-    $("conv-plan-path").textContent = conv.planPath ? "Ficheros del plan: " + conv.planPath : "";
+    $("conv-plan-path").textContent = conv.planPath ? L("Plan files: ", "Ficheros del plan: ") + conv.planPath : "";
 
     var notice = $("conv-plan-notice");
     if (conv.planNotice) {
@@ -2360,10 +2786,10 @@
       notice.textContent = "";
     }
 
-    // Persistent unsaved-changes indicator: visible while conv.planEditado
+    // Persistent unsaved-changes indicator: visible while conv.planEdited
     // is true; it disappears on save or discard (switching conversation).
     $("conv-plan-without-save").hidden = !conv.planEdited;
-    $("conv-barra-changes").hidden = !conv.planEdited;
+    $("conv-changes-bar").hidden = !conv.planEdited;
 
     var hasSession = !!(conv.node && conv.node.sessionId);
     $("conv-confirm-plan").disabled = !canRunPlan();
@@ -2383,7 +2809,7 @@
 
     conv.plan.forEach(function (t, i) {
       var box = create("div", "plan-row");
-      var header = create("div", "plan-row__cab");
+      var header = create("div", "plan-row__header");
       header.appendChild(create("span", "plan-row__num", String(i + 1)));
       if (t.id) header.appendChild(create("span", "chip plan-row__id", t.id));
 
@@ -2391,15 +2817,15 @@
       title.type = "text";
       title.className = "plan-row__title";
       title.value = t.title || "";
-      title.placeholder = "Título de la tarea";
-      title.setAttribute("aria-label", "Título de la tarea " + (i + 1));
+      title.placeholder = L("Task title", "Título de la tarea");
+      title.setAttribute("aria-label", L("Title of task ", "Título de la tarea ") + (i + 1));
       title.addEventListener("input", function () { markPlanEdited(); t.title = title.value; });
       header.appendChild(title);
 
       var actions = create("div", "plan-row__actions");
-      actions.appendChild(planButton("↑", "Subir tarea " + (i + 1), function () { moveTask(i, -1); }));
-      actions.appendChild(planButton("↓", "Bajar tarea " + (i + 1), function () { moveTask(i, 1); }));
-      actions.appendChild(planButton("×", "Quitar tarea " + (i + 1), function () {
+      actions.appendChild(planButton("↑", L("Move task " + (i + 1) + " up", "Subir tarea " + (i + 1)), function () { moveTask(i, -1); }));
+      actions.appendChild(planButton("↓", L("Move task " + (i + 1) + " down", "Bajar tarea " + (i + 1)), function () { moveTask(i, 1); }));
+      actions.appendChild(planButton("×", L("Remove task ", "Quitar tarea ") + (i + 1), function () {
         markPlanEdited();
         conv.plan.splice(i, 1);
         renderPlan();
@@ -2408,70 +2834,78 @@
       box.appendChild(header);
 
       var prompt = document.createElement("textarea");
-      prompt.className = "plan-fila__prompt";
+      prompt.className = "plan-row__prompt";
       prompt.rows = 3;
       prompt.value = t.prompt || t.task || "";
-      prompt.placeholder = "Instrucciones completas de la tarea (es el cuerpo del .md)";
-      prompt.setAttribute("aria-label", "Prompt de la tarea " + (i + 1));
+      prompt.placeholder = L("Full instructions of the task (it is the body of the .md)", "Instrucciones completas de la tarea (es el cuerpo del .md)");
+      prompt.setAttribute("aria-label", L("Prompt of task ", "Prompt de la tarea ") + (i + 1));
       prompt.addEventListener("input", function () { markPlanEdited(); t.prompt = prompt.value; });
       box.appendChild(prompt);
 
       var line = create("div", "plan-row__options");
 
       var destination = document.createElement("select");
-      destination.className = "plan-fila__destino";
-      destination.setAttribute("aria-label", "Destino de la tarea " + (i + 1));
+      destination.className = "plan-row__destination";
+      destination.setAttribute("aria-label", L("Destination of task ", "Destino de la tarea ") + (i + 1));
       fillSelect(destination, targetOptions(t.destination), t.destination);
       destination.addEventListener("change", function () { markPlanEdited(); t.destination = destination.value; });
       line.appendChild(destination);
 
       // Task's Plan B: empty = automatic (the target's abliterated twin).
       var fallback = document.createElement("select");
-      fallback.className = "plan-fila__respaldo";
-      fallback.setAttribute("aria-label", "Plan B de la tarea " + (i + 1));
-      fallback.title = "Adónde reintentar si el destino rechaza la tarea. Vacío = automático (gemelo abliterado).";
-      var planBList = [{ value: "", label: "Plan B: automático" }].concat(targetOptions(t.fallback || ""));
+      fallback.className = "plan-row__fallback";
+      fallback.setAttribute("aria-label", L("Plan B of task ", "Plan B de la tarea ") + (i + 1));
+      fallback.title = L("Where to retry if the destination refuses the task. Empty = automatic (abliterated twin).",
+        "Adónde reintentar si el destino rechaza la tarea. Vacío = automático (gemelo abliterado).");
+      var planBList = [{ value: "", label: L("Plan B: automatic", "Plan B: automático") }].concat(targetOptions(t.fallback || ""));
       fillSelect(fallback, planBList, t.fallback || "");
       fallback.addEventListener("change", function () { markPlanEdited(); t.fallback = fallback.value; });
       line.appendChild(fallback);
 
       var taskState = document.createElement("select");
-      taskState.className = "plan-fila__estado";
-      taskState.setAttribute("aria-label", "Estado de la tarea " + (i + 1));
+      taskState.className = "plan-row__status";
+      taskState.setAttribute("aria-label", L("Status of task ", "Estado de la tarea ") + (i + 1));
       fillSelect(taskState, TASK_STATES.map(function (e) { return { value: e[0], label: e[1] }; }), t.status);
       taskState.addEventListener("change", function () { markPlanEdited(); t.status = taskState.value; });
       line.appendChild(taskState);
 
       box.appendChild(line);
 
-      // Parallel path: who is executing the task right now. Without this the plan looks «stalled»
-      // (t1 en_curso, t2 pendiente) and the parent orchestrator tends to delegate the same thing by hand.
+      // Parallel path: who is executing the task right now. Without this the plan looks "stalled"
+      // (t1 running, t2 pending) and the parent orchestrator tends to delegate the same thing by hand.
       if (t.childSession) {
-        // «t3:<taskId>»: T3 subagent (Subagents panel); «t3:lanzando»: still starting.
+        // "t3:<taskId>": T3 subagent (Subagents panel); "t3:launching" (legacy "t3:lanzando"): still starting.
         var fromT3 = String(t.childSession).indexOf("t3:") === 0;
         var t3Id = fromT3 ? shortT3Id(String(t.childSession).slice(3)) : "";
+        var launching = t3Id === "launching" || t3Id === "lanzando";
         var childSession = create(
           "p",
           "help plan-row__child",
           fromT3
-            ? (t3Id === "lanzando"
-              ? "Lanzándose como subagente de T3…"
-              : (t.status === "running" ? "Ejecutando en el subagente de T3 " : "Ejecutada por el subagente de T3 ") + t3Id)
+            ? (launching
+              ? L("Launching as a T3 subagent…", "Lanzándose como subagente de T3…")
+              : (t.status === "running"
+                ? L("Running in the T3 subagent ", "Ejecutando en el subagente de T3 ")
+                : L("Run by the T3 subagent ", "Ejecutada por el subagente de T3 ")) + t3Id)
             : t.status === "running"
-              ? "Ejecutando por sesión hija " + shortSession(t.childSession)
-              : "Ejecutada por la sesión hija " + shortSession(t.childSession),
+              ? L("Running in child session ", "Ejecutando por sesión hija ") + shortSession(t.childSession)
+              : L("Run by the child session ", "Ejecutada por la sesión hija ") + shortSession(t.childSession),
         );
         childSession.title = fromT3
-          ? "Subagente de T3 " + t3Id + " (lanzado por el vigía del plan; míralo en el panel Subagents). " +
-            "No delegues esta tarea a mano: el trabajo ya está en marcha."
-          : "Sesión hija " + t.childSession + " (lanzada por el vigía del plan). " +
-            "No delegues esta tarea a mano: el trabajo ya está en marcha.";
+          ? L("T3 subagent " + t3Id + " (launched by the plan watchdog; see it in the Subagents panel). " +
+            "Do not delegate this task by hand: the work is already in progress.",
+            "Subagente de T3 " + t3Id + " (lanzado por el vigía del plan; míralo en el panel Subagents). " +
+            "No delegues esta tarea a mano: el trabajo ya está en marcha.")
+          : L("Child session " + t.childSession + " (launched by the plan watchdog). " +
+            "Do not delegate this task by hand: the work is already in progress.",
+            "Sesión hija " + t.childSession + " (lanzada por el vigía del plan). " +
+            "No delegues esta tarea a mano: el trabajo ya está en marcha.");
         box.appendChild(childSession);
       }
 
       if (t.file) {
         var path = create("p", "help plan-row__path", t.file);
-        path.title = "Fichero de esta tarea (editable a mano)";
+        path.title = L("File of this task (hand-editable)", "Fichero de esta tarea (editable a mano)");
         box.appendChild(path);
       }
 
@@ -2507,16 +2941,17 @@
 
     var meta = $("conv-node-meta");
     clear(meta);
-    meta.appendChild(create("p", "conv__node-title", node.title || "(sin título)"));
+    meta.appendChild(create("p", "conv__node-title", node.title || L("(untitled)", "(sin título)")));
     var pieces = [];
     if (node.model) pieces.push(node.model);
-    if (node.status) pieces.push("estado: " + node.status);
+    if (node.status) pieces.push(L("status: ", "estado: ") + node.status);
     if (session) {
-      pieces.push("coste: " + Number(session.cost || 0).toFixed(4) + " USD");
-      pieces.push("tokens: " + formatNumber(session.tokens.total) + " (" + formatNumber(session.tokens.input) + " entrada · " + formatNumber(session.tokens.output) + " salida)");
-      if (session.durationMs !== null && session.durationMs !== undefined) pieces.push("duración: " + duration(session.durationMs));
+      pieces.push(L("cost: ", "coste: ") + Number(session.cost || 0).toFixed(4) + " USD");
+      pieces.push("tokens: " + formatNumber(session.tokens.total) + " (" + formatNumber(session.tokens.input) +
+        L(" input · ", " entrada · ") + formatNumber(session.tokens.output) + L(" output)", " salida)"));
+      if (session.durationMs !== null && session.durationMs !== undefined) pieces.push(L("duration: ", "duración: ") + duration(session.durationMs));
     }
-    if (node.sessionId) pieces.push("sesión: " + node.sessionId);
+    if (node.sessionId) pieces.push(L("session: ", "sesión: ") + node.sessionId);
     meta.appendChild(create("p", "help", pieces.join(" · ")));
 
     var hasSession = !!node.sessionId;
@@ -2536,13 +2971,14 @@
     var list = (session && session.messages) || [];
     if (!list.length) {
       msgs.appendChild(create("p", "help", hasSession
-        ? "Sin mensajes guardados para esta sesión."
-        : "Este nodo no tiene sesión de OpenCode asociada: no hay mensajes ni coste que enseñar."));
+        ? L("No saved messages for this session.", "Sin mensajes guardados para esta sesión.")
+        : L("This node has no associated OpenCode session: there are no messages or cost to show.",
+          "Este nodo no tiene sesión de OpenCode asociada: no hay mensajes ni coste que enseñar.")));
       return;
     }
     list.forEach(function (m) {
       var box = create("div", "message message--" + (m.role === "user" ? "user" : "model"));
-      box.appendChild(create("span", "message__role", m.role === "user" ? "tú" : "model"));
+      box.appendChild(create("span", "message__role", m.role === "user" ? L("you", "tú") : L("model", "modelo")));
       var txt = create("p", "message__text", m.text || "");
       if (m.date) txt.title = shortDate(m.date);
       box.appendChild(txt);
@@ -2552,7 +2988,7 @@
 
   /** Copies the server's plan into the editable state and repaints the section. */
   function applyPlan(plan) {
-    if (plan && conv.detail) conv.detail.plan = plan; // last saved version (for «Descartar»)
+    if (plan && conv.detail) conv.detail.plan = plan; // last saved version (for "Discard")
     var p = plan || { exists: false, status: "draft", folder: "", tasks: [], planError: "" };
     conv.planStatus = p.status || "draft";
     conv.planPath = p.folder || "";
@@ -2570,7 +3006,7 @@
         prompt: t.prompt || t.task || "",
         destination: t.destination || "auto",
         fallback: t.fallback || "",
-        status: t.status || "pending",
+        status: LEGACY_TASK_STATES[t.status] || t.status || "pending",
         file: t.file || "",
         // Parallel path: the watchdog launched this task in its own child session. It is rendered so
         // it is visible that work is in progress and the same thing is not delegated by hand.
@@ -2583,7 +3019,7 @@
 
   /**
    * Selects a tree node and loads its detail. `pre` allows reusing the response
-   * of /api/conversaciones/:threadId for the root node (one request fewer).
+   * of /api/conversations/:threadId for the root node (one request fewer).
    */
   function convSelectedNode(node, pre) {
     conv.node = node;
@@ -2598,7 +3034,7 @@
       renderConvNode();
       return Promise.resolve();
     }
-    return api("/api/sesion/" + encodeURIComponent(node.sessionId))
+    return api("/api/session/" + encodeURIComponent(node.sessionId))
       .then(function (r) {
         conv.detail = { session: r.session || null, context: r.context || null, plan: r.plan || null };
         renderConvNode();
@@ -2606,7 +3042,7 @@
       .catch(function (e) {
         conv.detail = null;
         renderConvNode();
-        notify("error", "No se pudo leer el detalle de la sesión.", [explainError(e)]);
+        notify("error", L("Could not read the session detail.", "No se pudo leer el detalle de la sesión."), [explainError(e)]);
       });
   }
 
@@ -2614,7 +3050,7 @@
     // With unsaved local edits, switching conversation loses them: a warning is shown
     // first (same mechanism as when deleting a rule). Re-selecting the already
     // selected conversation loses nothing: applyPlan does not overwrite edits in progress.
-    if (threadId !== conv.selection && !canDiscardPlan("cambias de conversación")) return Promise.resolve(false);
+    if (threadId !== conv.selection && !canDiscardPlan(L("you switch conversation", "cambias de conversación"))) return Promise.resolve(false);
     if (threadId !== conv.selection) {
       conv.planEdited = false; // when switching conversation the previous local edit is discarded
       conv.action = null;
@@ -2622,14 +3058,14 @@
     }
     conv.selection = threadId;
     renderConvList();
-    return api("/api/conversaciones/" + encodeURIComponent(threadId))
+    return api("/api/conversations/" + encodeURIComponent(threadId))
       .then(function (r) {
         conv.tree = r.tree || null;
-        $("conv-title").textContent = (r.tree && r.tree.title) || "(sin título)";
+        $("conv-title").textContent = (r.tree && r.tree.title) || L("(untitled)", "(sin título)");
         var footerEl = [];
         if (r.tree && r.tree.model) footerEl.push(r.tree.model);
         if (r.tree && r.tree.provider) footerEl.push(r.tree.provider);
-        if (r.tree) footerEl.push(count(countNodes(r.tree), "nodo", "nodos"));
+        if (r.tree) footerEl.push(count(countNodes(r.tree), L("node", "nodo"), L("nodes", "nodos")));
         $("conv-meta").textContent = footerEl.join(" · ");
         if (r.tree) {
           convSelectedNode(r.tree, { session: r.session || null, context: r.context || null, plan: r.plan || null });
@@ -2639,14 +3075,14 @@
         return true;
       })
       .catch(function (e) {
-        notify("error", "No se pudo abrir la conversación.", [explainError(e)]);
+        notify("error", L("Could not open the conversation.", "No se pudo abrir la conversación."), [explainError(e)]);
         return false;
       });
   }
 
   function convLoadList(quiet) {
     var project = $("conv-project").value;
-    var path = "/api/conversaciones?limite=80" + (project ? "&proyecto=" + encodeURIComponent(project) : "");
+    var path = "/api/conversations?limit=80" + (project ? "&project=" + encodeURIComponent(project) : "");
     return api(path)
       .then(function (r) {
         conv.projects = r.projects || [];
@@ -2663,11 +3099,11 @@
         }
       })
       .catch(function (e) {
-        if (!quiet) notify("error", "No se pudieron cargar las conversaciones.", [explainError(e)]);
+        if (!quiet) notify("error", L("Could not load the conversations.", "No se pudieron cargar las conversaciones."), [explainError(e)]);
       });
   }
 
-  /** Reloads everything keeping the selection. `silencioso` avoids notices during polling. */
+  /** Reloads everything keeping the selection. `quiet` avoids notices during polling. */
   function convRefresh(quiet) {
     if (conv.loading) return Promise.resolve();
     conv.loading = true;
@@ -2675,7 +3111,7 @@
       .then(function () { return convLoadList(quiet); })
       .then(function () {
         if (!conv.selection) return null;
-        return api("/api/conversaciones/" + encodeURIComponent(conv.selection)).then(function (r) {
+        return api("/api/conversations/" + encodeURIComponent(conv.selection)).then(function (r) {
           conv.tree = r.tree || null;
           if (!conv.tree) return;
           var id = conv.node && conv.node.threadId;
@@ -2691,7 +3127,7 @@
         });
       })
       .catch(function (e) {
-        if (!quiet) notify("error", "No se pudieron actualizar las conversaciones.", [explainError(e)]);
+        if (!quiet) notify("error", L("Could not refresh the conversations.", "No se pudieron actualizar las conversaciones."), [explainError(e)]);
       })
       .then(function () { conv.loading = false; });
   }
@@ -2702,14 +3138,14 @@
       destination: $("conv-destination").value,
       note: $("conv-note").value.trim(),
     };
-    api("/api/sesion/" + encodeURIComponent(conv.node.sessionId), { method: "PUT", body: body })
+    api("/api/session/" + encodeURIComponent(conv.node.sessionId), { method: "PUT", body: body })
       .then(function (r) {
-        notify("ok", "Guardado. Se aplicará en la siguiente delegación de esta conversación.");
+        notify("ok", L("Saved. It will apply to the next delegation of this conversation.", "Guardado. Se aplicará en la siguiente delegación de esta conversación."));
         conv.detail = { session: (conv.detail && conv.detail.session) || null, context: r.context || null, plan: r.plan || null };
         renderConvNode();
       })
       .catch(function (e) {
-        notify("error", "No se pudo guardar.", problemsOf(e) || [explainError(e)]);
+        notify("error", L("Could not save.", "No se pudo guardar."), problemsOf(e) || [explainError(e)]);
       });
   }
 
@@ -2724,15 +3160,15 @@
         if (t.fallback) item.fallback = t.fallback;
         return item;
       });
-    return api("/api/sesion/" + encodeURIComponent(conv.node.sessionId) + "/plan", { method: "PUT", body: { tasks: tasks } })
+    return api("/api/session/" + encodeURIComponent(conv.node.sessionId) + "/plan", { method: "PUT", body: { tasks: tasks } })
       .then(function (r) {
-        if (!quiet) notify("ok", "Plan guardado. Cada tarea es un .md editable a mano.");
+        if (!quiet) notify("ok", L("Plan saved. Each task is a hand-editable .md file.", "Plan guardado. Cada tarea es un .md editable a mano."));
         conv.planEdited = false; // already saved: the server is the source of truth again
         applyPlan(r.plan);
         return true;
       })
       .catch(function (e) {
-        notify("error", "No se pudo guardar el plan.", problemsOf(e) || [explainError(e)]);
+        notify("error", L("Could not save the plan.", "No se pudo guardar el plan."), problemsOf(e) || [explainError(e)]);
         return false;
       });
   }
@@ -2741,21 +3177,24 @@
   function discardPlan() {
     conv.planEdited = false;
     applyPlan(conv.detail && conv.detail.plan);
-    notify("ok", "Cambios descartados: el plan vuelve a como estaba guardado.");
+    notify("ok", L("Changes discarded: the plan is back to how it was saved.", "Cambios descartados: el plan vuelve a como estaba guardado."));
   }
 
-  /** «Ejecutar plan»: first saves pending edits and then confirms it. */
+  /** "Run plan": first saves pending edits and then confirms it. */
   function runPlan(ask) {
     if (!canRunPlan()) return;
-    if (ask && !window.confirm(
+    var tasksText = count(conv.plan.length, L("task", "tarea"), L("tasks", "tareas"));
+    if (ask && !window.confirm(L(
+      "Run the plan of “" + ($("conv-title").textContent || "this conversation") + "”?\n\n" +
+      tasksText + ". The plugin will send the first one to the session within a few seconds.",
       "¿Ejecutar el plan de «" + ($("conv-title").textContent || "esta conversación") + "»?\n\n" +
-      count(conv.plan.length, "tarea", "tareas") + ". El plugin enviará la primera a la sesión en unos segundos.",
-    )) return;
+      tasksText + ". El plugin enviará la primera a la sesión en unos segundos.",
+    ))) return;
     var before = conv.planEdited ? savePlan(true) : Promise.resolve(true);
-    before.then(function (ok) { if (ok) changePlanStateUI("confirmar"); });
+    before.then(function (ok) { if (ok) changePlanStateUI("confirm"); });
   }
 
-  // ---- «Nueva tarea» form: it can be cancelled without leaving a trace in the plan.
+  // ---- "New task" form: it can be cancelled without leaving a trace in the plan.
 
   function openNewTask() {
     if (!conv.node || !conv.node.sessionId) return;
@@ -2793,16 +3232,16 @@
     }
     var btn = $("conv-nt-add");
     btn.disabled = true;
-    api("/api/sesion/" + encodeURIComponent(conv.node.sessionId) + "/plan", { method: "POST", body: task })
+    api("/api/session/" + encodeURIComponent(conv.node.sessionId) + "/plan", { method: "POST", body: task })
       .then(function (r) {
         closeNewTask();
         applyPlan(r.plan);
-        notify("ok", "Tarea añadida y guardada.", (r.plan && r.plan.status === "draft" && conv.plan.length > 1)
-          ? ["Pulsa «Ejecutar plan» cuando quieras que empiece."]
+        notify("ok", L("Task added and saved.", "Tarea añadida y guardada."), (r.plan && r.plan.status === "draft" && conv.plan.length > 1)
+          ? [L("Press “Run plan” when you want it to start.", "Pulsa «Ejecutar plan» cuando quieras que empiece.")]
           : []);
       })
       .catch(function (e) {
-        notify("error", "No se pudo añadir la tarea.", problemsOf(e) || [explainError(e)]);
+        notify("error", L("Could not add the task.", "No se pudo añadir la tarea."), problemsOf(e) || [explainError(e)]);
       })
       .then(function () { btn.disabled = false; });
   }
@@ -2810,23 +3249,25 @@
   /** Confirms / cancels / reopens the plan and refreshes its state. */
   function changePlanStateUI(action) {
     if (!conv.node || !conv.node.sessionId) return;
-    var path = "/api/sesion/" + encodeURIComponent(conv.node.sessionId) + "/plan/" + action;
+    var path = "/api/session/" + encodeURIComponent(conv.node.sessionId) + "/plan/" + action;
     api(path, { method: "PUT", body: {} })
       .then(function (r) {
         conv.planEdited = false; // explicit action: reloads the plan from the server
         applyPlan(r.plan);
-        if (action === "confirmar") {
-          notify("ok", "Plan confirmado. El plugin arranca la sesión solo en unos segundos.", [
-            "No hace falta escribir nada: en cuanto el plugin lo detecte, enviará la primera tarea.",
+        if (action === "confirm") {
+          notify("ok", L("Plan confirmed. The plugin starts the session on its own within a few seconds.",
+            "Plan confirmado. El plugin arranca la sesión solo en unos segundos."), [
+            L("No need to type anything: as soon as the plugin detects it, it will send the first task.",
+              "No hace falta escribir nada: en cuanto el plugin lo detecte, enviará la primera tarea."),
           ]);
-        } else if (action === "cancelar") {
-          notify("ok", "Plan cancelado: no se ejecutará.");
+        } else if (action === "cancel") {
+          notify("ok", L("Plan cancelled: it will not run.", "Plan cancelado: no se ejecutará."));
         } else {
-          notify("ok", "Plan reabierto en borrador: edítalo y vuelve a confirmarlo.");
+          notify("ok", L("Plan reopened as a draft: edit it and confirm it again.", "Plan reabierto en borrador: edítalo y vuelve a confirmarlo."));
         }
       })
       .catch(function (e) {
-        notify("error", "No se pudo cambiar el estado del plan.", problemsOf(e) || [explainError(e)]);
+        notify("error", L("Could not change the plan status.", "No se pudo cambiar el estado del plan."), problemsOf(e) || [explainError(e)]);
       });
   }
 
@@ -2858,10 +3299,10 @@
   function renderState() {
     if (!status) return;
     $("path").textContent = status.dir || "";
-    $("path").title = "Carpeta de configuración: " + (status.dir || "");
+    $("path").title = L("Configuration folder: ", "Carpeta de configuración: ") + (status.dir || "");
     renderRules();
     // With Settings being edited, a state reload does not overwrite the form (same as the
-    // plan being edited): only the «sin guardar» indicator is refreshed.
+    // plan being edited): only the "unsaved" indicator is refreshed.
     if (settingsDirty()) renderUnsavedSettings();
     else renderSettings();
     renderCatalog();
@@ -2870,15 +3311,16 @@
 
     pillByResult(status.problems || [], status.warnings || []);
     if (status.settingsError) {
-      notify("error", "No se pueden leer los ajustes, así que el plugin está desactivado.", [
+      notify("error", L("The settings cannot be read, so the plugin is disabled.", "No se pueden leer los ajustes, así que el plugin está desactivado."), [
         status.settingsError,
-        "Corrige el JSON del fichero a mano o guarda los ajustes desde la pestaña «Ajustes del plugin» para reescribirlo.",
+        L("Fix the file's JSON by hand or save the settings from the “Plugin settings” tab to rewrite it.",
+          "Corrige el JSON del fichero a mano o guarda los ajustes desde la pestaña «Ajustes del plugin» para reescribirlo."),
       ]);
     }
   }
 
   // ---------------------------------------------------------------- native T3 panel
-  // Warns when T3 Code updates and the compiled Delegaciones panel is left on the
+  // Warns when T3 Code updates and the compiled Delegations panel is left on the
   // previous version. Rebuilding ALWAYS goes through a confirm(); while it compiles, the state is polled.
 
   var t3Native = { timer: null };
@@ -2912,20 +3354,27 @@
     box.className = "notice-box notice-t3 notice-box--" + (failure ? "error" : finished && !e.needsRebuild ? "ok" : "notice");
     btn.disabled = !!running || !e.canRebuild;
     btn.hidden = !!finished && !e.needsRebuild;
-    btn.textContent = failure ? "Reintentar la reconstrucción…" : "Reconstruir el panel…";
+    btn.textContent = failure ? L("Retry the rebuild…", "Reintentar la reconstrucción…") : L("Rebuild the panel…", "Reconstruir el panel…");
 
     var text;
     if (running) {
-      text = "Reconstruyendo el panel para T3 Code v" + (job.t3Version || e.t3Version || "?") +
-        "… Tarda uno o dos minutos; al terminar, T3 recarga la ventana sola.";
+      var runningVersion = job.t3Version || e.t3Version || "?";
+      text = L("Rebuilding the panel for T3 Code v" + runningVersion +
+        "… It takes one or two minutes; when it finishes, T3 reloads the window on its own.",
+        "Reconstruyendo el panel para T3 Code v" + runningVersion +
+        "… Tarda uno o dos minutos; al terminar, T3 recarga la ventana sola.");
     } else if (failure) {
-      text = "No se pudo reconstruir: " + (job.hint || job.error || "error desconocido") +
-        " El panel anterior sigue instalado. Si T3 falla con él: Ctrl+K → Custom frontend → Restore bundled frontend.";
+      var cause = job.hint || job.error || L("unknown error", "error desconocido");
+      text = L("Could not rebuild: " + cause +
+        " The previous panel is still installed. If T3 fails with it: Ctrl+K → Custom frontend → Restore bundled frontend.",
+        "No se pudo reconstruir: " + cause +
+        " El panel anterior sigue instalado. Si T3 falla con él: Ctrl+K → Custom frontend → Restore bundled frontend.");
     } else if (finished && !e.needsRebuild) {
-      text = "Panel reconstruido para T3 Code v" + (job.t3Version || e.t3Version) + ".";
+      text = L("Panel rebuilt for T3 Code v", "Panel reconstruido para T3 Code v") + (job.t3Version || e.t3Version) + ".";
     } else {
       text = e.reason + (e.canRebuild ? "" :
-        " No encuentro el paquete t3-orchestrator-optimizer para reconstruirlo: vuelve a instalarlo.");
+        L(" I cannot find the t3-orchestrator-optimizer package to rebuild it: install it again.",
+          " No encuentro el paquete t3-orchestrator-optimizer para reconstruirlo: vuelve a instalarlo."));
     }
     $("t3-native-reason").textContent = text;
     log.hidden = !(running || failure) || !e.log;
@@ -2933,17 +3382,21 @@
   }
 
   function rebuildT3Native() {
-    var ok = window.confirm(
+    var ok = window.confirm(L(
+      "Rebuild the T3 Code Delegations panel?\n\n" +
+      "The code of your T3 version is downloaded, the panel is added to it and it is compiled (one or two minutes). " +
+      "When it finishes it is copied to the folder T3 uses and T3 reloads the window.\n\n" +
+      "If something fails, the current panel stays as it is.",
       "¿Reconstruir el panel Delegaciones de T3 Code?\n\n" +
       "Se descarga el código de tu versión de T3, se le añade el panel y se compila (uno o dos minutos). " +
       "Al terminar se copia a la carpeta que usa T3 y T3 recarga la ventana.\n\n" +
-      "Si algo falla, el panel actual se queda como está.");
+      "Si algo falla, el panel actual se queda como está."));
     if (!ok) return;
     $("btn-t3-rebuild").disabled = true;
-    api("/api/t3-native/rebuild", { method: "POST", body: { confirmar: true } })
+    api("/api/t3-native/rebuild", { method: "POST", body: { confirm: true } })
       .then(function () { return loadT3Native(); })
       .catch(function (e) {
-        notify("error", "No se pudo empezar la reconstrucción.", problemsOf(e) || [explainError(e)]);
+        notify("error", L("Could not start the rebuild.", "No se pudo empezar la reconstrucción."), problemsOf(e) || [explainError(e)]);
         return loadT3Native();
       });
   }
@@ -2951,17 +3404,17 @@
   function reload(quiet) {
     // The tools catalog is read in parallel: renderState() -> renderSettings() -> renderTools()
     // already has it available. loadTools() never rejects (without a catalog: manual mode).
-    // loadCapabilities() does not either: without a map, the Capabilities tab warns and offers «Refrescar».
-    return Promise.all([api("/api/estado"), loadTools(), loadCapabilities()])
+    // loadCapabilities() does not either: without a map, the Capabilities tab warns and offers "Refresh".
+    return Promise.all([api("/api/state"), loadTools(), loadCapabilities()])
       .then(function (results) {
         status = results[0];
         renderState();
         loadT3Native();
-        if (!quiet) notify("ok", "Ficheros releídos.");
+        if (!quiet) notify("ok", L("Files reloaded.", "Ficheros releídos."));
       })
       .catch(function (e) {
-        pill("Sin conexión", "error", "No se pudo leer el estado del servidor.");
-        notify("error", "No se pudo cargar el estado.", [explainError(e)]);
+        pill(L("No connection", "Sin conexión"), "error", L("Could not read the server state.", "No se pudo leer el estado del servidor."));
+        notify("error", L("Could not load the state.", "No se pudo cargar el estado."), [explainError(e)]);
       });
   }
 
@@ -2969,29 +3422,30 @@
 
   $("btn-validate").addEventListener("click", function () {
     clearMessages();
-    api("/api/validar")
+    api("/api/validate")
       .then(function (r) {
         var problems = r.problems || [];
         var warnings = r.warnings || [];
         if (problems.length) {
-          notify("error", count(problems.length, "problema", "problemas") +
-            " que corregir (edita la regla con el botón Editar o el fichero a mano):", problems);
+          notify("error", count(problems.length, L("problem", "problema"), L("problems", "problemas")) +
+            L(" to fix (edit the rule with the Edit button or the file by hand):",
+              " que corregir (edita la regla con el botón Editar o el fichero a mano):"), problems);
         } else {
-          notify("ok", "Todo correcto: las reglas se pueden aplicar.");
+          notify("ok", L("All correct: the rules can be applied.", "Todo correcto: las reglas se pueden aplicar."));
         }
         if (warnings.length) {
-          notify("notice", countInfo(warnings.length) + " (no impiden nada):", warnings);
+          notify("notice", countInfo(warnings.length) + L(" (they block nothing):", " (no impiden nada):"), warnings);
         }
         pillByResult(problems, warnings);
       })
-      .catch(function (e) { notify("error", "No se pudo comprobar.", [explainError(e)]); });
+      .catch(function (e) { notify("error", L("Could not check.", "No se pudo comprobar."), [explainError(e)]); });
   });
 
   $("btn-reload").addEventListener("click", function () { clearMessages(); reload(false); });
 
   $("btn-export").addEventListener("click", function () {
     var a = document.createElement("a");
-    a.href = "/api/exportar?t=" + encodeURIComponent(TOKEN);
+    a.href = "/api/export?t=" + encodeURIComponent(TOKEN);
     a.download = "delegations.json";
     document.body.appendChild(a);
     a.click();
@@ -3000,48 +3454,55 @@
 
   $("btn-import").addEventListener("click", function () { $("file-import").click(); });
 
+  var MSG_IMPORT_CONFLICTS = L(
+    "Nothing was imported: these rules clash with the ones you already have. Delete or edit them and import again.",
+    "No se importó nada: estas reglas chocan con las que ya tienes. Bórralas o edítalas y vuelve a importar.",
+  );
+
   $("file-import").addEventListener("change", function (ev) {
     var file = ev.target.files && ev.target.files[0];
     if (!file) return;
     var reader = new FileReader();
     reader.onload = function () {
-      api("/api/importar", { method: "POST", body: { content: String(reader.result), name: file.name } })
+      api("/api/import", { method: "POST", body: { content: String(reader.result), name: file.name } })
         .then(function (r) {
           var detail = (r.conflicts || []).slice(0, 20);
           if (r.ok) notify("ok", importedPhrase(r.added.length), detail);
-          else notify("notice", "No se importó nada: estas reglas chocan con las que ya tienes. Bórralas o edítalas y vuelve a importar.", detail);
+          else notify("notice", MSG_IMPORT_CONFLICTS, detail);
           return reload(true);
         })
         .catch(function (e) {
-          // The server sends 409 with {ok:false, conflictos:[...]}. api() throws an enriched
-          // Error (e.payload/e.datos), so the detail can be rendered here.
+          // The server sends 409 with {ok:false, conflicts:[...]}. api() throws an enriched
+          // Error (e.payload/e.data), so the detail can be rendered here.
           var body = e.payload || e.data || {};
           var conflicts = (body.conflicts || []).slice(0, 20);
           if (conflicts.length) {
-            notify("notice", "No se importó nada: estas reglas chocan con las que ya tienes. Bórralas o edítalas y vuelve a importar.", conflicts);
+            notify("notice", MSG_IMPORT_CONFLICTS, conflicts);
           } else if (e.status === 400) {
-            notify("error", "Ese fichero no se puede importar.", [
+            notify("error", L("That file cannot be imported.", "Ese fichero no se puede importar."), [
               e.message,
-              "Elige un .json creado con «Exportar» (formato { \"version\": 1, \"reglas\": [...] }).",
+              L("Choose a .json created with “Export” (format { \"version\": 1, \"rules\": [...] }).",
+                "Elige un .json creado con «Exportar» (formato { \"version\": 1, \"rules\": [...] })."),
             ]);
           } else {
-            notify("error", "No se pudo importar.", [explainError(e)]);
+            notify("error", L("Could not import.", "No se pudo importar."), [explainError(e)]);
           }
           return reload(true);
         });
     };
     reader.onerror = function () {
-      notify("error", "No se pudo leer el fichero.", ["Comprueba que existe y que tienes permiso para abrirlo."]);
+      notify("error", L("Could not read the file.", "No se pudo leer el fichero."),
+        [L("Check that it exists and that you have permission to open it.", "Comprueba que existe y que tienes permiso para abrirlo.")]);
     };
     reader.readAsText(file);
     ev.target.value = "";
   });
 
   $("btn-folder").addEventListener("click", function () {
-    api("/api/abrir-carpeta", { method: "POST" }).catch(function (e) {
-      notify("error", "No se pudo abrir la carpeta.", [
+    api("/api/open-folder", { method: "POST" }).catch(function (e) {
+      notify("error", L("Could not open the folder.", "No se pudo abrir la carpeta."), [
         explainError(e),
-        "La ruta está bajo el título: puedes copiarla y abrirla a mano.",
+        L("The path is under the title: you can copy it and open it by hand.", "La ruta está bajo el título: puedes copiarla y abrirla a mano."),
       ]);
     });
   });
@@ -3051,41 +3512,44 @@
   $("btn-go-settings").addEventListener("click", function () { activatePanel("settings", true); });
   $("btn-refresh-destinations").addEventListener("click", function () {
     clearMessages();
-    api("/api/destinos/refrescar", { method: "POST" })
+    api("/api/destinations/refresh", { method: "POST" })
       .then(function (r) {
         notify(
           "ok",
-          "Catálogo actualizado: " + count(r.local.length, "destino local", "destinos locales") + " y " +
-            count(r.external.length, "external", "externos") + ".",
+          L("Catalog updated: ", "Catálogo actualizado: ") +
+            count(r.local.length, L("local destination", "destino local"), L("local destinations", "destinos locales")) + L(" and ", " y ") +
+            count(r.external.length, L("external", "externo"), L("external", "externos")) + ".",
           r.warnings || [],
         );
         return reload(true);
       })
       .catch(function (e) {
-        notify("error", "No se pudo refrescar el catálogo de destinos.", problemsOf(e) || [explainError(e)]);
+        notify("error", L("Could not refresh the destination catalog.", "No se pudo refrescar el catálogo de destinos."), problemsOf(e) || [explainError(e)]);
       });
   });
   $("btn-refresh-capabilities").addEventListener("click", function () {
     clearMessages();
     var b = $("btn-refresh-capabilities");
     b.disabled = true;
-    api("/api/capacidades/refrescar", { method: "POST" })
+    api("/api/capabilities/refresh", { method: "POST" })
       .then(function (r) {
         capabilities = r;
         renderCapabilities();
         notify(
           "ok",
-          "Capacidades reconstruidas con las fuentes locales: " + count((r.models || []).length, "model", "modelos") + ".",
+          L("Capabilities rebuilt from the local sources: ", "Capacidades reconstruidas con las fuentes locales: ") +
+            count((r.models || []).length, L("model", "modelo"), L("models", "modelos")) + ".",
           [
             r.changed
-              ? "Escrito " + (r.file || "capabilities.json") + (r.backup ? " (copia " + r.backup + ")" : "") + "."
-              : "Sin cambios: el mapa ya estaba al día.",
-            "Se conservó lo que trajo la API; el refresco con la API de Refuseless lo hace la tarea de 6 h (refresh-models.mjs).",
+              ? L("Wrote ", "Escrito ") + (r.file || "capabilities.json") + (r.backup ? L(" (backup ", " (copia ") + r.backup + ")" : "") + "."
+              : L("No changes: the map was already up to date.", "Sin cambios: el mapa ya estaba al día."),
+            L("What the API brought was kept; the refresh with the Refuseless API is done by the 6 h task (refresh-models.mjs).",
+              "Se conservó lo que trajo la API; el refresco con la API de Refuseless lo hace la tarea de 6 h (refresh-models.mjs)."),
           ],
         );
       })
       .catch(function (e) {
-        notify("error", "No se pudieron refrescar las capacidades.", problemsOf(e) || [explainError(e)]);
+        notify("error", L("Could not refresh the capabilities.", "No se pudieron refrescar las capacidades."), problemsOf(e) || [explainError(e)]);
       })
       .then(function () { b.disabled = false; });
   });
@@ -3107,14 +3571,14 @@
 
   $("form-settings").addEventListener("submit", saveSettings);
   // The Settings switches are saved on their own when changed: that way what looks on or
-  // off is exactly what the plugin will apply, without depending on pressing «Guardar ajustes»
+  // off is exactly what the plugin will apply, without depending on pressing "Save settings"
   // (which is still needed for the text fields, the pairs and the chip lists).
   SETTINGS_SWITCHES.forEach(function (id) {
     var el = $(id);
     // Only the switch's field (never the whole form: it would overwrite another window's settings).
     if (el) el.addEventListener("change", function () { saveSingleSetting(id); });
   });
-  // The «sin guardar» indicator is repainted on every keystroke, change or form button
+  // The "unsaved" indicator is repainted on every keystroke, change or form button
   // (chips and pairs change with clicks, not with input/change events).
   ["input", "change", "click"].forEach(function (ev) {
     $("form-settings").addEventListener(ev, renderUnsavedSettings);
@@ -3131,7 +3595,7 @@
   $("btn-discard").addEventListener("click", function () {
     if (originalSettings) {
       renderSettings();
-      notify("ok", "Cambios sin guardar deshechos.");
+      notify("ok", L("Unsaved changes undone.", "Cambios sin guardar deshechos."));
     }
   });
   $("btn-pair").addEventListener("click", function () {
@@ -3161,8 +3625,10 @@
     if (hasToolsCatalog() && catalogShorts()[shortOf(v)]) {
       // Catalog tool: it is no longer checked in the panel; it is saved in `allowed` and the
       // plugin honors it, but it is not listed again (it is managed in the JSON).
-      notify("ok", "«" + v + "» es del catálogo de tools: se guarda en permitidas y el plugin la " +
-        "honra, pero ya no se lista en el panel. Para ver o quitar todas, edita el JSON.");
+      notify("ok", L("“" + v + "” is in the tools catalog: it is saved as allowed and the plugin " +
+        "honors it, but it is no longer listed in the panel. To see or remove all of them, edit the JSON.",
+        "«" + v + "» es del catálogo de tools: se guarda en permitidas y el plugin la " +
+        "honra, pero ya no se lista en el panel. Para ver o quitar todas, edita el JSON."));
     }
     $("new-allowed").value = "";
   });
@@ -3186,7 +3652,7 @@
     renderConvList();
   });
   $("conv-project").addEventListener("change", function () {
-    if (!canDiscardPlan("cambias de proyecto")) {
+    if (!canDiscardPlan(L("you switch project", "cambias de proyecto"))) {
       this.value = conv.project || "";
       return;
     }
@@ -3202,7 +3668,7 @@
   $("conv-branch").addEventListener("change", function () {
     var n = findNode(conv.tree, this.value);
     if (!n || (conv.node && conv.node.threadId === n.threadId)) return;
-    if (!canDiscardPlan("cambias de rama")) {
+    if (!canDiscardPlan(L("you switch branch", "cambias de rama"))) {
       this.value = conv.node ? conv.node.threadId : "";
       return;
     }
@@ -3219,8 +3685,8 @@
   $("conv-save-plan").addEventListener("click", function () { savePlan(false); });
   $("conv-discard-plan").addEventListener("click", discardPlan);
   $("conv-confirm-plan").addEventListener("click", function () { runPlan(false); });
-  $("conv-cancel-plan").addEventListener("click", function () { changePlanStateUI("cancelar"); });
-  $("conv-reopen-plan").addEventListener("click", function () { changePlanStateUI("reabrir"); });
+  $("conv-cancel-plan").addEventListener("click", function () { changePlanStateUI("cancel"); });
+  $("conv-reopen-plan").addEventListener("click", function () { changePlanStateUI("reopen"); });
   $("conv-add-task").addEventListener("click", openNewTask);
   $("conv-nt-cancel").addEventListener("click", closeNewTask);
   $("conv-new-task").addEventListener("submit", function (ev) {
@@ -3243,9 +3709,10 @@
 
   updateType();
   if (!TOKEN) {
-    pill("Sin token", "error");
-    notify("error", "Falta el token en la URL.", [
-      "Abre la dirección que imprime el servidor al arrancar (la que termina en ?t=…).",
+    pill(L("No token", "Sin token"), "error");
+    notify("error", L("The token is missing from the URL.", "Falta el token en la URL."), [
+      L("Open the address the server prints when it starts (the one ending in ?t=…).",
+        "Abre la dirección que imprime el servidor al arrancar (la que termina en ?t=…)."),
     ]);
   } else {
     reload(true);

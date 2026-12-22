@@ -1,175 +1,175 @@
 <!doctype html>
-<html lang="es">
+<html lang="en">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="color-scheme" content="light dark" />
-    <title>Delegaciones — t3-orchestrator-optimizer</title>
+    <title data-i18n="page.title">Delegations — t3-orchestrator-optimizer</title>
     <link rel="stylesheet" href="/styles.css" />
   </head>
   <body>
-    <a class="skip" href="#content">Saltar al contenido</a>
+    <a class="skip" href="#content" data-i18n="page.skip">Skip to content</a>
 
-    <header class="barra">
-      <div class="barra__title">
-        <h1>Reglas de delegación</h1>
-        <p class="path" id="path" title="Carpeta de configuración de OpenCode que se está editando">cargando…</p>
+    <header class="topbar">
+      <div class="topbar__title">
+        <h1 data-i18n="page.heading">Delegation rules</h1>
+        <p class="path" id="path" title="OpenCode configuration folder being edited" data-i18n="top.path" data-i18n-attr="title">loading…</p>
       </div>
 
-      <div class="barra__actions">
-        <span class="pill" id="pill" role="status" aria-live="polite">cargando</span>
-        <div class="group-buttons" role="group" aria-label="Comprobación">
+      <div class="topbar__actions">
+        <span class="pill" id="pill" role="status" aria-live="polite" data-i18n="top.pill">loading</span>
+        <div class="group-buttons" role="group" aria-label="Check" data-i18n="top.groupCheck" data-i18n-attr="aria-label">
           <button type="button" class="btn" id="btn-validate"
-                  title="Busca errors en las reglas: ids repetidos, formatos de destino, modelos que no existen">Comprobar reglas</button>
+                  title="Looks for errors in the rules: repeated ids, target formats, models that do not exist" data-i18n="top.validate" data-i18n-attr="title">Check rules</button>
         </div>
-        <div class="group-buttons" role="group" aria-label="Copiar reglas a otro equipo">
+        <div class="group-buttons" role="group" aria-label="Copy rules to another computer" data-i18n="top.groupCopy" data-i18n-attr="aria-label">
           <button type="button" class="btn" id="btn-import"
-                  title="Añade las reglas de un fichero .json exportado antes (no borra las tuyas)">Importar…</button>
+                  title="Adds the rules of a .json file exported earlier (does not delete yours)" data-i18n="top.import" data-i18n-attr="title">Import…</button>
           <button type="button" class="btn" id="btn-export"
-                  title="Descarga todas tus reglas en un fichero .json">Exportar</button>
+                  title="Downloads all your rules in a .json file" data-i18n="top.export" data-i18n-attr="title">Export</button>
         </div>
-        <div class="group-buttons" role="group" aria-label="Carpeta de configuración">
+        <div class="group-buttons" role="group" aria-label="Configuration folder" data-i18n="top.groupFolder" data-i18n-attr="aria-label">
           <button type="button" class="btn" id="btn-reload"
-                  title="Vuelve a leer los ficheros, por si los cambiaste a mano">Releer ficheros</button>
+                  title="Reads the files again, in case you changed them by hand" data-i18n="top.reload" data-i18n-attr="title">Reload files</button>
           <button type="button" class="btn" id="btn-folder"
-                  title="Abre la carpeta de configuración en el explorador de archivos">Abrir carpeta</button>
+                  title="Opens the configuration folder in the file explorer" data-i18n="top.folder" data-i18n-attr="title">Open folder</button>
         </div>
         <input type="file" id="file-import" accept="application/json,.json" hidden />
       </div>
     </header>
 
-    <nav class="tabs" role="tablist" aria-label="Secciones">
+    <nav class="tabs" role="tablist" aria-label="Sections" data-i18n="tabs" data-i18n-attr="aria-label">
       <button type="button" class="tab active" id="tab-rules" data-panel="rules"
-              role="tab" aria-selected="true" aria-controls="panel-rules" tabindex="0">Reglas</button>
+              role="tab" aria-selected="true" aria-controls="panel-rules" tabindex="0" data-i18n="tabs.rules">Rules</button>
       <button type="button" class="tab" id="tab-settings" data-panel="settings"
-              role="tab" aria-selected="false" aria-controls="panel-settings" tabindex="-1">Ajustes del plugin</button>
+              role="tab" aria-selected="false" aria-controls="panel-settings" tabindex="-1" data-i18n="tabs.settings">Plugin settings</button>
       <button type="button" class="tab" id="tab-catalog" data-panel="catalog"
-              role="tab" aria-selected="false" aria-controls="panel-catalog" tabindex="-1">Modelos y agentes</button>
+              role="tab" aria-selected="false" aria-controls="panel-catalog" tabindex="-1" data-i18n="tabs.catalog">Models and agents</button>
       <button type="button" class="tab" id="tab-conversations" data-panel="conversations"
-              role="tab" aria-selected="false" aria-controls="panel-conversations" tabindex="-1">Conversaciones</button>
+              role="tab" aria-selected="false" aria-controls="panel-conversations" tabindex="-1" data-i18n="tabs.conversations">Conversations</button>
       <button type="button" class="tab" id="tab-destinations" data-panel="destinations"
-              role="tab" aria-selected="false" aria-controls="panel-destinations" tabindex="-1">Destinos</button>
+              role="tab" aria-selected="false" aria-controls="panel-destinations" tabindex="-1" data-i18n="tabs.destinations">Destinations</button>
       <button type="button" class="tab" id="tab-capabilities" data-panel="capabilities"
-              role="tab" aria-selected="false" aria-controls="panel-capabilities" tabindex="-1">Capacidades</button>
+              role="tab" aria-selected="false" aria-controls="panel-capabilities" tabindex="-1" data-i18n="tabs.capabilities">Capabilities</button>
     </nav>
 
     <main id="content">
       <div class="messages" id="messages" role="status" aria-live="polite"></div>
-      <!-- Native T3 panel: notice when T3 Code updates and the compiled Delegaciones panel
+      <!-- Native T3 panel: notice when T3 Code updates and the compiled Delegations panel
            stays on the previous version. Rebuilding always asks for confirmation. -->
       <section class="notice-box notice-box--notice notice-t3" id="t3-native" hidden aria-live="polite">
-        <strong id="t3-native-title">Panel Delegaciones de T3 Code</strong>
+        <strong id="t3-native-title" data-i18n="t3.title">T3 Code Delegations panel</strong>
         <p class="notice-t3__text" id="t3-native-reason"></p>
         <pre class="notice-t3__log" id="t3-native-log" hidden></pre>
         <div class="notice-t3__actions">
-          <button type="button" class="btn primary" id="btn-t3-rebuild">Reconstruir el panel…</button>
+          <button type="button" class="btn primary" id="btn-t3-rebuild" data-i18n="t3.rebuild">Rebuild the panel…</button>
         </div>
       </section>
 
       <!-- ------------------------------------------------------- Rules -->
       <section class="panel active" id="panel-rules" role="tabpanel" aria-labelledby="tab-rules" tabindex="0">
         <div class="panel__header">
-          <h2>Tus reglas <span class="count" id="count-rules">0</span></h2>
-          <button type="button" class="btn primary" id="btn-new">Nueva regla</button>
+          <h2 data-i18n="rules.heading">Your rules <span class="count" id="count-rules">0</span></h2>
+          <button type="button" class="btn primary" id="btn-new" data-i18n="rules.new">New rule</button>
         </div>
 
         <!-- Notice that only appears if delegation is off in Settings. -->
-        <p class="notice-box notice-box--notice notice-off" id="notice-off" hidden>
-          <strong>La delegación está apagada en «Ajustes del plugin».</strong>
-          <span>Ni tus reglas ni el comportamiento por defecto se aplican hasta que la enciendas.</span>
+        <p class="notice-box notice-box--notice notice-off" id="notice-off" hidden data-i18n="rules.off">
+          <strong>Delegation is turned off in “Plugin settings”.</strong>
+          <span>Neither your rules nor the default behavior apply until you turn it on.</span>
         </p>
 
         <!-- Legend: a rule read as a sentence. The three keywords correspond to the
-             columns «Modelo de la conversación», «Destino» and «Cómo» of the table. -->
+             columns "Conversation model", "Destination" and "How" of the table. -->
         <div class="legend">
-          <p class="legend__phrase">
-            Cuando el <strong class="legend__key">Modelo de la conversación</strong> esté al mando,
-            manda el trabajo a un <strong class="legend__key">Destino</strong> de esta
-            <strong class="legend__key">forma</strong>.
+          <p class="legend__phrase" data-i18n="legend.phrase">
+            When the <strong class="legend__key">Conversation model</strong> is in charge,
+            send the work to a <strong class="legend__key">Destination</strong> in this
+            <strong class="legend__key">way</strong>.
           </p>
-          <p class="legend__footer">Así se lee cada fila de la tabla. Sin reglas ya hay un comportamiento
-            por defecto (filas atenuadas); tus reglas solo lo cambian o lo amplían.</p>
+          <p class="legend__footer" data-i18n="legend.footer">That is how each row of the table reads. Without rules there is already a default
+            behavior (dimmed rows); your rules only change or extend it.</p>
         </div>
 
         <!-- How it works: diagram + glossary. Closed by default. -->
         <details class="explains explains--main" id="how-works">
-          <summary class="explains__summary">Cómo funciona</summary>
+          <summary class="explains__summary" data-i18n="how.summary">How it works</summary>
           <div class="explains__body">
-            <h3 class="explains__title explains__title--first">El recorrido del trabajo</h3>
-            <ol class="flow" aria-label="Recorrido de un encargo, en tres steps">
-              <li class="flow__step">
+            <h3 class="explains__title explains__title--first" data-i18n="how.path">The path of the work</h3>
+            <ol class="flow" aria-label="Path of a request, in three steps" data-i18n="how.flow" data-i18n-attr="aria-label">
+              <li class="flow__step" data-i18n="how.step1">
                 <span class="flow__num" aria-hidden="true">1</span>
-                <strong class="flow__title">Sesión principal</strong>
-                <span class="flow__text">Trabajas con un modelo, por ejemplo
-                  <code>qwen4-35b-abliterated</code>. Ese es el <em>modelo que orquesta</em>:
-                  planifica, pero no hace el trabajo pesado.</span>
+                <strong class="flow__title">Main session</strong>
+                <span class="flow__text">You work with a model, for example
+                  <code>qwen4-35b-abliterated</code>. That is the <em>orchestrating model</em>:
+                  it plans, but does not do the heavy work.</span>
               </li>
-              <li class="flow__step">
+              <li class="flow__step" data-i18n="how.step2">
                 <span class="flow__num" aria-hidden="true">2</span>
-                <strong class="flow__title">¿Hay una regla para ese modelo?</strong>
-                <span class="flow__branch"><span class="flow__si">Sí</span> se aplica tu regla.</span>
-                <span class="flow__branch"><span class="flow__no">No</span> se usa lo de por defecto:
-                  su <em>pareja</em> o, si no tiene, <code>executor</code>.</span>
+                <strong class="flow__title">Is there a rule for that model?</strong>
+                <span class="flow__branch"><span class="flow__yes">Yes</span> your rule applies.</span>
+                <span class="flow__branch"><span class="flow__no">No</span> the default is used:
+                  its <em>pair</em> or, if it has none, <code>executor</code>.</span>
               </li>
-              <li class="flow__step">
+              <li class="flow__step" data-i18n="how.step3">
                 <span class="flow__num" aria-hidden="true">3</span>
-                <strong class="flow__title">Destino</strong>
-                <span class="flow__text">Un <em>perfil</em> ya preparado («Usar un perfil»),
-                  otro modelo con el mismo perfil («Cambiar solo el modelo») o un <em>hilo hijo</em>
-                  en otro proveedor de T3 Code («Salir a otro proveedor»).</span>
+                <strong class="flow__title">Destination</strong>
+                <span class="flow__text">A ready-made <em>profile</em> (“Use a profile”),
+                  another model with the same profile (“Change only the model”) or a <em>child thread</em>
+                  in another T3 Code provider (“Go to another provider”).</span>
               </li>
             </ol>
-            <p class="help">Orden de prioridad: <strong>tu regla</strong> → <strong>pareja</strong>
-              (Ajustes) → <strong>mark abliterated</strong> → <code>executor</code>. La primera que
-              encaja es la que vale.</p>
+            <p class="help" data-i18n="how.priority">Priority order: <strong>your rule</strong> → <strong>pair</strong>
+              (Settings) → <strong>abliterated mark</strong> → <code>executor</code>. The first one that
+              matches is the one that counts.</p>
 
-            <h3 class="explains__title">Glosario</h3>
+            <h3 class="explains__title" data-i18n="how.glossary">Glossary</h3>
             <dl class="glossary">
-              <div class="glossary__item">
-                <dt>Modelo de la conversación</dt>
-                <dd>El modelo de la sesión principal, el que está «al mando». Es la columna por la que
-                  se busca la regla. (Antes se llamaba «modelo que orquesta»: el nombre chocaba con el
-                  tipo de regla «Cambiar solo el modelo», <code>model</code>.)</dd>
+              <div class="glossary__item" data-i18n="glossary.model">
+                <dt>Conversation model</dt>
+                <dd>The model of the main session, the one “in charge”. It is the column the rule is
+                  looked up by. (It used to be called “orchestrating model”: the name clashed with the
+                  rule type “Change only the model”, <code>model</code>.)</dd>
               </div>
-              <div class="glossary__item">
-                <dt>Subagente</dt>
-                <dd>Un ayudante de OpenCode definido en un fichero <code>agents/&lt;nombre&gt;.md</code>.
-                  Recibe el encargo, lo hace y devuelve el resultado a la sesión principal.</dd>
+              <div class="glossary__item" data-i18n="glossary.subagent">
+                <dt>Subagent</dt>
+                <dd>An OpenCode helper defined in a file <code>agents/&lt;name&gt;.md</code>.
+                  It receives the request, does it and returns the result to the main session.</dd>
               </div>
-              <div class="glossary__item">
-                <dt>Pareja</dt>
-                <dd>El subagente «normal» que acompaña a un modelo abliterated: el mismo modelo sin
+              <div class="glossary__item" data-i18n="glossary.pair">
+                <dt>Pair</dt>
+                <dd>The “normal” subagent that goes with an abliterated model: the same model without
                   abliterated. Qwen4 abliterated → <code>executor-qwen4</code>.</dd>
               </div>
-              <div class="glossary__item">
-                <dt><code>executor</code> y <code>executor-*</code></dt>
-                <dd><code>executor</code> es el subagente <strong>genérico de reserva</strong>: recibe el
-                  trabajo de cualquier modelo abliterated que no tenga pareja (por ejemplo, GLM).
-                  <code>executor-deepseek</code>, <code>executor-qwen4</code> y
-                  <code>executor-kimi</code> son las <strong>parejas concretas</strong> de cada modelo.</dd>
+              <div class="glossary__item" data-i18n="glossary.executor">
+                <dt><code>executor</code> and <code>executor-*</code></dt>
+                <dd><code>executor</code> is the <strong>generic fallback</strong> subagent: it receives the
+                  work of any abliterated model that has no pair (for example, GLM).
+                  <code>executor-deepseek</code>, <code>executor-qwen4</code> and
+                  <code>executor-kimi</code> are the <strong>specific pairs</strong> of each model.</dd>
               </div>
-              <div class="glossary__item">
-                <dt>Hilo hijo</dt>
-                <dd>Solo en «Salir a otro proveedor»: una conversación nueva en otro proveedor de T3
-                  Code (Claude, Codex…). Empieza de cero: no ve el historial de tu sesión.</dd>
+              <div class="glossary__item" data-i18n="glossary.child">
+                <dt>Child thread</dt>
+                <dd>Only in “Go to another provider”: a new conversation in another T3 Code
+                  provider (Claude, Codex…). It starts from scratch: it does not see your session's history.</dd>
               </div>
-              <div class="glossary__item">
-                <dt>Contexto</dt>
-                <dd>Solo al salir a otro proveedor: qué recibe el hilo hijo. <code>brief</code> = un
-                  resumen del encargo con un preámbulo que lo sitúa; <code>full</code> = el texto
-                  del encargo tal cual.</dd>
+              <div class="glossary__item" data-i18n="glossary.context">
+                <dt>Context</dt>
+                <dd>Only when going to another provider: what the child thread receives. <code>brief</code> = a
+                  summary of the request with a preamble that frames it; <code>full</code> = the text
+                  of the request as is.</dd>
               </div>
-              <div class="glossary__item">
-                <dt>Plan B (respaldo)</dt>
-                <dd>Adónde va la tarea si el destino no está disponible (proveedor external sin
-                  <code>delegate_task</code>) <strong>o si rechaza la tarea</strong> por sus
-                  guardarraíles. Si no lo defines, se usa el gemelo abliterado del destino o, si no
-                  hay, el subagente de reserva de Ajustes.</dd>
+              <div class="glossary__item" data-i18n="glossary.planb">
+                <dt>Plan B (fallback)</dt>
+                <dd>Where the task goes if the target is not available (external provider without
+                  <code>delegate_task</code>) <strong>or if it refuses the task</strong> because of its
+                  guardrails. If you do not define it, the target's abliterated twin is used or, if there
+                  is none, the fallback subagent from Settings.</dd>
               </div>
-              <div class="glossary__item">
-                <dt>Por defecto</dt>
-                <dd>Lo que pasa sin ninguna regla. Sale de «Ajustes del plugin» (marca, parejas y
-                  subagente de reserva) y se ve en las filas atenuadas de la tabla.</dd>
+              <div class="glossary__item" data-i18n="glossary.default">
+                <dt>Default</dt>
+                <dd>What happens without any rule. It comes from “Plugin settings” (mark, pairs and
+                  fallback subagent) and shows in the dimmed rows of the table.</dd>
               </div>
             </dl>
           </div>
@@ -177,138 +177,138 @@
 
         <!-- The three types, with target format and examples. Closed by default. -->
         <details class="explains" id="explains-rules">
-          <summary class="explains__summary">¿Qué es esto?</summary>
+          <summary class="explains__summary" data-i18n="types.summary">What is this?</summary>
           <div class="explains__body">
-            <p class="help">
-              Las tres formas de mandar el trabajo (columna <strong>Cómo</strong>, el «tipo» de la
-              regla). El <strong>destino</strong> (columna <strong>Destino</strong>) se escribe distinto
-              según la forma elegida. Los nombres visibles son nuevos; el fichero guarda los ids de
-              siempre (<code>agent</code>, <code>model</code>, <code>external</code>).
+            <p class="help" data-i18n="types.intro">
+              The three ways of sending the work (column <strong>How</strong>, the “type” of the
+              rule). The <strong>destination</strong> (column <strong>Destination</strong>) is written differently
+              depending on the way chosen. The visible names are new; the file keeps the usual
+              ids (<code>agent</code>, <code>model</code>, <code>external</code>).
             </p>
 
             <div class="table-wrapper table-wrapper--text">
               <table class="table table--text">
-                <caption class="hidden">Los tres tipos de regla</caption>
+                <caption class="hidden" data-i18n="types.caption">The three rule types</caption>
                 <thead>
                   <tr>
-                    <th scope="col">Forma</th>
-                    <th scope="col">Qué hace</th>
-                    <th scope="col">Formato del destino</th>
-                    <th scope="col">Ejemplo</th>
+                    <th scope="col" data-i18n="types.colForm">Way</th>
+                    <th scope="col" data-i18n="types.colWhat">What it does</th>
+                    <th scope="col" data-i18n="types.colFormat">Destination format</th>
+                    <th scope="col" data-i18n="types.colExample">Example</th>
                   </tr>
                 </thead>
                 <tbody>
                   <tr>
-                    <td data-label="Forma"><span class="chip chip--agent">Usar un perfil</span></td>
-                    <td data-label="Qué hace">Delega en un agente ya preparado: trae su propio modelo, sus instrucciones y
-                      sus herramientas. Solo escribes su nombre.</td>
-                    <td data-label="Formato del destino">Nombre del agente, sin barra.</td>
-                    <td data-label="Ejemplo"><code>executor-qwen4</code></td>
+                    <td data-label="Way" data-i18n="types.cellForm" data-i18n-attr="data-label"><span class="chip chip--agent" data-i18n="type.agent">Use a profile</span></td>
+                    <td data-label="What it does" data-i18n="types.agentWhat" data-i18n-attr="data-label">Delegates to a ready-made agent: it brings its own model, its instructions and
+                      its tools. You only write its name.</td>
+                    <td data-label="Destination format" data-i18n="types.agentFormat" data-i18n-attr="data-label">Agent name, without a slash.</td>
+                    <td data-label="Example" data-i18n="types.cellExample" data-i18n-attr="data-label"><code>executor-qwen4</code></td>
                   </tr>
                   <tr>
-                    <td data-label="Forma"><span class="chip chip--model">Cambiar solo el modelo</span></td>
-                    <td data-label="Qué hace">Delega igual que siempre, pero tú eliges el modelo. Útil para enviar el trabajo
-                      a otro modelo sin crear un perfil nuevo.</td>
-                    <td data-label="Formato del destino"><code>proveedor/modelo</code></td>
-                    <td data-label="Ejemplo"><code>refuseless/deepseek-v4.1-flash-1017</code></td>
+                    <td data-label="Way" data-i18n="types.cellForm" data-i18n-attr="data-label"><span class="chip chip--model" data-i18n="type.model">Change only the model</span></td>
+                    <td data-label="What it does" data-i18n="types.modelWhat" data-i18n-attr="data-label">Delegates as always, but you choose the model. Useful to send the work
+                      to another model without creating a new profile.</td>
+                    <td data-label="Destination format" data-i18n="types.cellFormat" data-i18n-attr="data-label"><code data-i18n="types.modelFormat">provider/model</code></td>
+                    <td data-label="Example" data-i18n="types.cellExample" data-i18n-attr="data-label"><code>refuseless/deepseek-v4.1-flash-1017</code></td>
                   </tr>
                   <tr>
-                    <td data-label="Forma"><span class="chip chip--external">Salir a otro proveedor</span></td>
-                    <td data-label="Qué hace">Sale a otro programa (Claude, Gemini, Codex…) en un hilo aparte, sin el
-                      contexto de esta conversación.</td>
-                    <td data-label="Formato del destino"><code>providerInstanceId/modelo</code></td>
-                    <td data-label="Ejemplo"><code>claudeAgent/claude-opus-5-5</code></td>
+                    <td data-label="Way" data-i18n="types.cellForm" data-i18n-attr="data-label"><span class="chip chip--external" data-i18n="type.external">Go to another provider</span></td>
+                    <td data-label="What it does" data-i18n="types.externalWhat" data-i18n-attr="data-label">Goes out to another program (Claude, Gemini, Codex…) in a separate thread, without the
+                      context of this conversation.</td>
+                    <td data-label="Destination format" data-i18n="types.cellFormat" data-i18n-attr="data-label"><code data-i18n="types.externalFormat">providerInstanceId/model</code></td>
+                    <td data-label="Example" data-i18n="types.cellExample" data-i18n-attr="data-label"><code>claudeAgent/claude-opus-5-5</code></td>
                   </tr>
                 </tbody>
               </table>
             </div>
 
-            <h3 class="explains__title">Tres ejemplos trabajados</h3>
+            <h3 class="explains__title" data-i18n="types.examples">Three worked examples</h3>
             <ol class="explains__examples">
-              <li>
-                <strong>Qwen4 abliterated</strong> → «Usar un perfil» (<code>agente</code>) → destino
-                <code>executor-qwen4</code>. El <code>.md</code> del agente ya fija
-                <code>model: refuseless/qwen4-35b</code>, así que la regla solo nombra al agente.
+              <li data-i18n="types.example1">
+                <strong>Qwen4 abliterated</strong> → “Use a profile” (<code>agent</code>) → destination
+                <code>executor-qwen4</code>. The agent's <code>.md</code> already sets
+                <code>model: refuseless/qwen4-35b</code>, so the rule only names the agent.
               </li>
-              <li>
-                <strong>GLM abliterated</strong> → «Cambiar solo el modelo» (<code>model</code>) →
-                destino <code>refuseless/deepseek-v4.1-flash-1017</code>. GLM no tiene pareja, así que
-                la regla elige el modelo directamente.
+              <li data-i18n="types.example2">
+                <strong>GLM abliterated</strong> → “Change only the model” (<code>model</code>) →
+                destination <code>refuseless/deepseek-v4.1-flash-1017</code>. GLM has no pair, so
+                the rule picks the model directly.
               </li>
-              <li>
-                <strong>Kimi abliterated</strong> → «Salir a otro proveedor» (<code>external</code>) →
-                destino <code>claudeAgent/claude-opus-5-5</code>, contexto <code>brief</code> y plan B
-                <code>executor-deepseek</code> (si Claude no responde).
+              <li data-i18n="types.example3">
+                <strong>Kimi abliterated</strong> → “Go to another provider” (<code>external</code>) →
+                destination <code>claudeAgent/claude-opus-5-5</code>, context <code>brief</code> and plan B
+                <code>executor-deepseek</code> (if Claude does not answer).
               </li>
             </ol>
 
-            <p class="help">
-              <strong>Ojo con el proveedor al salir fuera:</strong> usa el
-              <code>providerInstanceId</code> de T3 Code (<code>claudeAgent</code>,
-              <code>codex</code>, <code>antigravity</code>…), no <code>refuseless</code>.
+            <p class="help" data-i18n="types.providerNote">
+              <strong>Mind the provider when going outside:</strong> use T3 Code's
+              <code>providerInstanceId</code> (<code>claudeAgent</code>,
+              <code>codex</code>, <code>antigravity</code>…), not <code>refuseless</code>.
             </p>
-            <p class="help">
-              <strong>Contexto y plan B</strong> solo existen al salir a otro proveedor. Y las
-              reglas son opcionales: sin ninguna, sigue valiendo el comportamiento por defecto
-              (marca <code>abliterated</code> → <code>executor</code>/pareja).
+            <p class="help" data-i18n="types.optionalNote">
+              <strong>Context and plan B</strong> only exist when going to another provider. And
+              rules are optional: without any, the default behavior still applies
+              (mark <code>abliterated</code> → <code>executor</code>/pair).
             </p>
           </div>
         </details>
 
         <!-- The scrollable region is keyboard-focusable (containers with overflow are
              in Chrome); role="region" + aria-label gives it a name that justifies that stop. -->
-        <div class="table-wrapper" role="region" aria-label="Tabla de delegaciones: tus reglas y las de por defecto">
+        <div class="table-wrapper" role="region" aria-label="Delegations table: your rules and the default ones" data-i18n="rules.region" data-i18n-attr="aria-label">
           <table class="table table--rules">
-            <caption class="hidden">Delegaciones por modelo: primero tus reglas, después el comportamiento por defecto</caption>
+            <caption class="hidden" data-i18n="rules.caption">Delegations by model: first your rules, then the default behavior</caption>
             <thead>
               <tr>
                 <th scope="col">
-                  <span class="th">Activa<button type="button" class="tip" aria-label="¿Qué es «Activa»?" aria-describedby="tip-active">?</button></span>
+                  <span class="th" data-i18n="th.active">Active<button type="button" class="tip" aria-label="What is “Active”?" aria-describedby="tip-active">?</button></span>
                 </th>
                 <th scope="col" class="col-id">ID</th>
                 <th scope="col">
-                  <span class="th">Modelo de la conversación<button type="button" class="tip" aria-label="¿Qué es «Modelo de la conversación»?" aria-describedby="tip-model">?</button></span>
+                  <span class="th" data-i18n="th.model">Conversation model<button type="button" class="tip" aria-label="What is “Conversation model”?" aria-describedby="tip-model">?</button></span>
                 </th>
                 <th scope="col">
-                  <span class="th">Destino<button type="button" class="tip" aria-label="¿Qué es «Destino»?" aria-describedby="tip-destination">?</button></span>
+                  <span class="th" data-i18n="th.destination">Destination<button type="button" class="tip" aria-label="What is “Destination”?" aria-describedby="tip-destination">?</button></span>
                 </th>
                 <th scope="col">
-                  <span class="th">Cómo<button type="button" class="tip" aria-label="¿Qué es «Cómo»?" aria-describedby="tip-type">?</button></span>
+                  <span class="th" data-i18n="th.type">How<button type="button" class="tip" aria-label="What is “How”?" aria-describedby="tip-type">?</button></span>
                 </th>
                 <th scope="col" class="col-context">
-                  <span class="th">Contexto<button type="button" class="tip" aria-label="¿Qué es «Contexto»?" aria-describedby="tip-context">?</button></span>
+                  <span class="th" data-i18n="th.context">Context<button type="button" class="tip" aria-label="What is “Context”?" aria-describedby="tip-context">?</button></span>
                 </th>
                 <th scope="col" class="col-fallback">
-                  <span class="th">Plan B<button type="button" class="tip" aria-label="¿Qué es «Plan B»?" aria-describedby="tip-fallback">?</button></span>
+                  <span class="th" data-i18n="th.fallback">Plan B<button type="button" class="tip" aria-label="What is “Plan B”?" aria-describedby="tip-fallback">?</button></span>
                 </th>
-                <th scope="col" class="col-note">Nota</th>
-                <th scope="col" class="col-actions"><span class="hidden">Acciones</span></th>
+                <th scope="col" class="col-note" data-i18n="th.note">Note</th>
+                <th scope="col" class="col-actions"><span class="hidden" data-i18n="th.actions">Actions</span></th>
               </tr>
             </thead>
             <tbody class="group">
               <tr>
                 <th scope="colgroup" colspan="9" class="group__title">
-                  <span class="group__line">Tus reglas <span class="group__sub">mandan sobre lo de por defecto</span></span>
+                  <span class="group__line" data-i18n="rules.groupYours">Your rules <span class="group__sub">override the default</span></span>
                 </th>
               </tr>
             </tbody>
             <tbody id="body-rules"></tbody>
             <tbody id="rules-empty" hidden>
               <tr>
-                <td colspan="9" class="empty-cell">
-                  <strong>No hay reglas.</strong> Sin reglas, cada modelo abliterated delega en su
-                  pareja o en <code>executor</code>: es lo que ves en las filas «por defecto».
-                  Crea una con «Nueva regla» solo si quieres cambiarlo.
+                <td colspan="9" class="empty-cell" data-i18n="rules.empty">
+                  <strong>There are no rules.</strong> Without rules, each abliterated model delegates to its
+                  pair or to <code>executor</code>: that is what you see in the “default” rows.
+                  Create one with “New rule” only if you want to change it.
                 </td>
               </tr>
             </tbody>
             <tbody class="group group--default">
               <tr>
                 <th scope="colgroup" colspan="9" class="group__title">
-                  <span class="group__line">
-                    Por defecto
-                    <span class="group__sub" id="default-sub">lo que pasa sin reglas · no se edita aquí, sale de Ajustes</span>
-                    <button type="button" class="btn btn--link" id="btn-go-settings">Cambiar en Ajustes</button>
+                  <span class="group__line" data-i18n="rules.groupDefault">
+                    Default
+                    <span class="group__sub" id="default-sub">what happens without rules · not edited here, it comes from Settings</span>
+                    <button type="button" class="btn btn--link" id="btn-go-settings">Change in Settings</button>
                   </span>
                 </th>
               </tr>
@@ -320,169 +320,169 @@
         <!-- Texts of the header pop-up helps (read by the screen reader via
              aria-describedby; app.js copies them to the visible bubble). -->
         <div hidden>
-          <p id="tip-active">Apágala para guardar la regla sin que se aplique. Las filas «por defecto» se apagan todas a la vez desde Ajustes.</p>
-          <p id="tip-model">El modelo con el que corre la conversación principal. Cuando trabajas con ese modelo, se aplica la fila.</p>
-          <p id="tip-destination">Adónde se manda el trabajo: un perfil (executor, executor-qwen4…), otro modelo (proveedor/modelo) o, al salir a otro proveedor, provider/model de T3 Code.</p>
-          <p id="tip-type">Usar un perfil: un agente ya preparado, con el modelo de su .md. Cambiar solo el modelo: mismo perfil, pero el modelo que fija la regla. Salir a otro proveedor: hilo aparte en otro programa de T3 Code.</p>
-          <p id="tip-context">Solo al salir a otro proveedor. brief: resumen del encargo con un preámbulo. full: el texto tal cual. El hilo hijo nunca ve el historial.</p>
-          <p id="tip-fallback">Plan B: adónde va la tarea si el destino no está disponible o rechaza el encargo. Si no lo defines, se usa el gemelo abliterado del destino o el subagente de reserva.</p>
+          <p id="tip-active" data-i18n="tip.active">Turn it off to keep the rule without applying it. The “default” rows are all turned off at once from Settings.</p>
+          <p id="tip-model" data-i18n="tip.model">The model the main conversation runs with. When you work with that model, the row applies.</p>
+          <p id="tip-destination" data-i18n="tip.destination">Where the work is sent: a profile (executor, executor-qwen4…), another model (provider/model) or, when going to another provider, T3 Code's provider/model.</p>
+          <p id="tip-type" data-i18n="tip.type">Use a profile: a ready-made agent, with the model of its .md. Change only the model: same profile, but the model the rule sets. Go to another provider: a separate thread in another T3 Code program.</p>
+          <p id="tip-context" data-i18n="tip.context">Only when going to another provider. brief: summary of the request with a preamble. full: the text as is. The child thread never sees the history.</p>
+          <p id="tip-fallback" data-i18n="tip.fallback">Plan B: where the task goes if the target is not available or refuses the request. If you do not define it, the target's abliterated twin or the fallback subagent is used.</p>
         </div>
       </section>
 
       <!-- ------------------------------------------------------- Settings -->
       <section class="panel" id="panel-settings" role="tabpanel" aria-labelledby="tab-settings" tabindex="0">
         <form id="form-settings" novalidate>
-          <h2>Ajustes del plugin
+          <h2 data-i18n="settings.heading">Plugin settings
             <span class="pill" id="settings-without-save" data-state="notice" hidden
-                  title="Hay cambios en este formulario que aún no se han guardado. Se perderían al cambiar de pestaña o cerrar la página.">Cambios sin guardar</span>
+                  title="There are changes in this form that have not been saved yet. They would be lost when switching tab or closing the page.">Unsaved changes</span>
           </h2>
-          <p class="help">
-            Definen el comportamiento <strong>por defecto</strong>, el que se aplica cuando no hay
-            ninguna regla. Se guardan en <code id="path-settings">abliterated-optimizer.json</code> y el
-            plugin los relee solo, sin reiniciar OpenCode. Los <strong>interruptores se guardan
-            solos</strong> al cambiarlos; los textos, parejas y listas se guardan con «Guardar ajustes».
+          <p class="help" data-i18n="settings.intro">
+            They define the <strong>default</strong> behavior, the one that applies when there is
+            no rule. They are saved in <code id="path-settings">abliterated-optimizer.json</code> and the
+            plugin rereads them on its own, without restarting OpenCode. The <strong>switches save
+            themselves</strong> when changed; texts, pairs and lists are saved with “Save settings”.
           </p>
 
           <div class="field field--switch">
-            <label for="aj-enabled">Delegación encendida</label>
-            <input type="checkbox" class="switch" role="switch" id="aj-enabled" aria-describedby="aj-enabled-help" />
-            <span class="help" id="aj-enabled-help">Apagada, el plugin no delega nada ni bloquea herramientas: ni reglas ni comportamiento por defecto.</span>
+            <label for="set-enabled" data-i18n="settings.enabled">Delegation on</label>
+            <input type="checkbox" class="switch" role="switch" id="set-enabled" aria-describedby="set-enabled-help" />
+            <span class="help" id="set-enabled-help" data-i18n="settings.enabledHelp">When off, the plugin delegates nothing and blocks no tools: neither rules nor default behavior.</span>
           </div>
 
           <div class="field field--switch">
-            <label for="aj-plan-always">Planificar antes de ejecutar</label>
-            <input type="checkbox" class="switch" role="switch" id="aj-plan-always"
-                   aria-describedby="aj-plan-always-help" />
-            <span class="help" id="aj-plan-always-help">Antes de trabajar o delegar, el orquestador tiene que proponer
-              un plan de tareas. No se ejecuta nada hasta que eliges el agente de cada tarea y pulsas «Ejecutar plan» en
-              Conversaciones. Con esto apagado, se delega directamente según las reglas.</span>
+            <label for="set-plan-always" data-i18n="settings.planAlways">Plan before running</label>
+            <input type="checkbox" class="switch" role="switch" id="set-plan-always"
+                   aria-describedby="set-plan-always-help" />
+            <span class="help" id="set-plan-always-help" data-i18n="settings.planAlwaysHelp">Before working or delegating, the orchestrator has to propose
+              a task plan. Nothing runs until you choose each task's agent and press “Run plan” in
+              Conversations. With this off, it delegates directly according to the rules.</span>
           </div>
 
           <div class="field field--switch">
-            <label for="aj-plan-parallel">Ejecutar el plan en paralelo</label>
-            <input type="checkbox" class="switch" role="switch" id="aj-plan-parallel"
-                   aria-describedby="aj-plan-parallel-help" />
-            <span class="help" id="aj-plan-parallel-help">Encendido, el vigía lanza a la vez las tareas del plan que no se
-              pisan, cada una en su propio subagente (sesión hija). Si dos tareas mencionan la misma ruta o fichero en su
-              prompt, esas se ejecutan en serie. Apagado, todo el plan se ejecuta en serie, como siempre.</span>
+            <label for="set-plan-parallel" data-i18n="settings.planParallel">Run the plan in parallel</label>
+            <input type="checkbox" class="switch" role="switch" id="set-plan-parallel"
+                   aria-describedby="set-plan-parallel-help" />
+            <span class="help" id="set-plan-parallel-help" data-i18n="settings.planParallelHelp">When on, the watchdog launches at the same time the plan's tasks that do not
+              overlap, each in its own subagent (child session). If two tasks mention the same path or file in their
+              prompt, those run in series. When off, the whole plan runs in series, as always.</span>
           </div>
 
           <div class="field field--switch">
-            <label for="aj-plan-threads-t3">Ejecutar el plan con subagentes de T3</label>
-            <input type="checkbox" class="switch" role="switch" id="aj-plan-threads-t3"
-                   aria-describedby="aj-plan-threads-t3-help" />
-            <span class="help" id="aj-plan-threads-t3-help">Dentro de T3 Code, cada tarea del plan se lanza como un subagente
-              de T3: aparece en el panel Subagents y puede ir a cualquier proveedor (Claude, Codex, Antigravity, OpenCode…).
-              Apagado, o fuera de T3, se usan sesiones hijas de OpenCode.</span>
+            <label for="set-plan-threads-t3" data-i18n="settings.planThreads">Run the plan with T3 subagents</label>
+            <input type="checkbox" class="switch" role="switch" id="set-plan-threads-t3"
+                   aria-describedby="set-plan-threads-t3-help" />
+            <span class="help" id="set-plan-threads-t3-help" data-i18n="settings.planThreadsHelp">Inside T3 Code, each task of the plan is launched as a T3
+              subagent: it shows up in the Subagents panel and can go to any provider (Claude, Codex, Antigravity, OpenCode…).
+              When off, or outside T3, OpenCode child sessions are used.</span>
           </div>
 
           <div class="field field--switch">
-            <label for="aj-ask-destination">Preguntar destino al empezar</label>
-            <input type="checkbox" class="switch" role="switch" id="aj-ask-destination"
-                   aria-describedby="aj-ask-destination-help" />
-            <span class="help" id="aj-ask-destination-help">Pregunta a qué destino delegar en el primer turno de cada conversación,
-              con la lista de la pestaña «Destinos». Esa elección manda sobre las reglas durante esa conversación.
-              Con esto apagado, mandan siempre las reglas.</span>
+            <label for="set-ask-destination" data-i18n="settings.askDestination">Ask for a destination at the start</label>
+            <input type="checkbox" class="switch" role="switch" id="set-ask-destination"
+                   aria-describedby="set-ask-destination-help" />
+            <span class="help" id="set-ask-destination-help" data-i18n="settings.askDestinationHelp">Asks which destination to delegate to on the first turn of each conversation,
+              with the list from the “Destinations” tab. That choice overrides the rules during that conversation.
+              With this off, the rules always decide.</span>
           </div>
 
           <div class="field">
-            <label for="aj-fallback-refusal">Si el destino rechaza la tarea</label>
-            <select id="aj-fallback-refusal" aria-describedby="aj-fallback-refusal-help">
-              <option value="auto">Automático: reintentar con el gemelo abliterado</option>
-              <option value="preguntar">Preguntar antes de reintentar</option>
-              <option value="off">No hacer nada</option>
+            <label for="set-fallback-refusal" data-i18n="settings.refusal">If the destination refuses the task</label>
+            <select id="set-fallback-refusal" aria-describedby="set-fallback-refusal-help">
+              <option value="auto" data-i18n="settings.refusalAuto">Automatic: retry with the abliterated twin</option>
+              <option value="ask" data-i18n="settings.refusalAsk">Ask before retrying</option>
+              <option value="off" data-i18n="settings.refusalOff">Do nothing</option>
             </select>
-            <p class="help" id="aj-fallback-refusal-help">
-              Cuando un subagente responde «no puedo…» en vez de trabajar, el plugin puede reenviar
-              la <strong>misma</strong> tarea a un modelo abliterado. <strong>Automático</strong>: usa
-              el gemelo abliterado del destino (si existe) o el Plan B de la regla.
-              <strong>Preguntar</strong>: pide confirmación al modelo antes de reintentar.
-              <strong>No hacer nada</strong>: el rechazo se queda como está.
+            <p class="help" id="set-fallback-refusal-help" data-i18n="settings.refusalHelp">
+              When a subagent answers “I can't…” instead of working, the plugin can resend
+              the <strong>same</strong> task to an abliterated model. <strong>Automatic</strong>: uses
+              the target's abliterated twin (if there is one) or the rule's Plan B.
+              <strong>Ask</strong>: asks the model for confirmation before retrying.
+              <strong>Do nothing</strong>: the refusal stays as it is.
             </p>
           </div>
 
           <div class="grid">
             <div class="field">
-              <label for="aj-mark">Marca de los modelos abliterated</label>
-              <input type="text" id="aj-mark" autocomplete="off" aria-describedby="aj-mark-help" />
-              <p class="help" id="aj-mark-help">Texto que delata a un modelo abliterated en su nombre. Si lo lleva y no tiene pareja, delega en el subagente de reserva.</p>
+              <label for="set-mark" data-i18n="settings.mark">Mark of the abliterated models</label>
+              <input type="text" id="set-mark" autocomplete="off" aria-describedby="set-mark-help" />
+              <p class="help" id="set-mark-help" data-i18n="settings.markHelp">Text in a model's name that gives it away as abliterated. If it has it and has no pair, it delegates to the fallback subagent.</p>
             </div>
             <div class="field">
-              <label for="aj-subagent">Subagente de reserva</label>
-              <input type="text" id="aj-subagent" autocomplete="off" list="list-agents" aria-describedby="aj-subagent-help" />
-              <p class="help" id="aj-subagent-help">El genérico, para modelos con la marca pero sin pareja. Normalmente <code>executor</code>.</p>
+              <label for="set-subagent" data-i18n="settings.subagent">Fallback subagent</label>
+              <input type="text" id="set-subagent" autocomplete="off" list="list-agents" aria-describedby="set-subagent-help" />
+              <p class="help" id="set-subagent-help" data-i18n="settings.subagentHelp">The generic one, for models with the mark but without a pair. Usually <code>executor</code>.</p>
             </div>
             <div class="field">
-              <label for="aj-provider">Proveedor</label>
-              <input type="text" id="aj-provider" autocomplete="off" aria-describedby="aj-provider-help" />
-              <p class="help" id="aj-provider-help">Las parejas y la marca solo miran modelos de este proveedor. Tus reglas valen para cualquiera.</p>
+              <label for="set-provider" data-i18n="settings.provider">Provider</label>
+              <input type="text" id="set-provider" autocomplete="off" aria-describedby="set-provider-help" />
+              <p class="help" id="set-provider-help" data-i18n="settings.providerHelp">Pairs and the mark only look at models of this provider. Your rules work for any.</p>
             </div>
           </div>
 
           <fieldset class="block">
-            <legend>Parejas: modelo abliterated → su subagente</legend>
-            <p class="help">Cada modelo abliterated delega en su pareja «normal» (p. ej.
-              <code>qwen4-35b-abliterated</code> → <code>executor-qwen4</code>). Escribe el modelo sin
-              proveedor. Una regla para el mismo modelo tiene prioridad.</p>
+            <legend data-i18n="settings.pairs">Pairs: abliterated model → its subagent</legend>
+            <p class="help" data-i18n="settings.pairsHelp">Each abliterated model delegates to its “normal” pair (e.g.
+              <code>qwen4-35b-abliterated</code> → <code>executor-qwen4</code>). Write the model without
+              the provider. A rule for the same model takes priority.</p>
             <div id="pairs" class="pairs"></div>
-            <button type="button" class="btn" id="btn-pair">Añadir pareja</button>
+            <button type="button" class="btn" id="btn-pair" data-i18n="settings.addPair">Add pair</button>
           </fieldset>
 
           <fieldset class="block">
-            <legend>Agentes que no se tocan</legend>
-            <p class="help">Si la sesión pide expresamente uno de estos agentes (p. ej. <code>reviewer</code>),
-              se respeta en lugar de redirigirlo al destino de la regla.</p>
+            <legend data-i18n="settings.respected">Agents that are left alone</legend>
+            <p class="help" data-i18n="settings.respectedHelp">If the session explicitly asks for one of these agents (e.g. <code>reviewer</code>),
+              it is respected instead of being redirected to the rule's target.</p>
             <div class="chips" id="chips-respect"></div>
             <div class="row-input">
-              <label class="hidden" for="new-respect">Nombre del agente que no se toca</label>
+              <label class="hidden" for="new-respect" data-i18n="settings.respectedLabel">Name of the agent that is left alone</label>
               <input type="text" id="new-respect" placeholder="reviewer" list="list-agents" autocomplete="off" />
-              <button type="button" class="btn" id="btn-add-respect">Añadir</button>
+              <button type="button" class="btn" id="btn-add-respect" data-i18n="settings.add">Add</button>
             </div>
           </fieldset>
 
           <fieldset class="block">
-            <legend>Herramientas que el modelo al mando puede usar él mismo</legend>
-            <p class="help">El resto se bloquea para obligarle a delegar. Es una whitelist por nombre corto:
-              permitir <code>read</code> permite también todas las <code>mcp__x__read</code> de
-              cualquier servidor MCP. Las tools del plugin (<code>proponer_plan</code>,
-              <code>marcar_tarea</code>, …) siempre están activas y no se pueden quitar. El catálogo
-              largo (tools del host y de servidores MCP) ya no se lista aquí: lo que hubiera guardado
-              se conserva y el plugin lo honra; para verlo o editarlo, abre directamente
-              <code>abliterated-optimizer.json</code>. ¿Falta alguna? Escríbela aquí abajo y se guarda
-              como entrada manual (se suma a las de arriba).</p>
+            <legend data-i18n="settings.allowed">Tools the model in charge can use itself</legend>
+            <p class="help" data-i18n="settings.allowedHelp">The rest are blocked to force it to delegate. It is a whitelist by short
+              name: allowing <code>read</code> also allows every <code>mcp__x__read</code> of
+              any MCP server. The plugin's tools (<code>propose_plan</code>,
+              <code>mark_task</code>, …) are always active and cannot be removed. The long
+              catalog (host tools and MCP server tools) is no longer listed here: whatever was saved
+              is kept and the plugin honors it; to see or edit it, open
+              <code>abliterated-optimizer.json</code> directly. Missing one? Type it below and it is saved
+              as a manual entry (added to the ones above).</p>
             <p class="notice-box notice-box--notice" id="tools-notice" hidden></p>
             <div class="tools" id="tools-box" hidden>
               <div class="tools__list" id="list-tools" role="group"
-                   aria-label="Tools internas del plugin (siempre activas)"></div>
+                   aria-label="Plugin internal tools (always active)" data-i18n="settings.toolsList" data-i18n-attr="aria-label"></div>
             </div>
             <div class="chips" id="chips-allowed"></div>
             <div class="row-input">
-              <label class="hidden" for="new-allowed">Nombre de la herramienta permitida</label>
+              <label class="hidden" for="new-allowed" data-i18n="settings.allowedLabel">Name of the allowed tool</label>
               <input type="text" id="new-allowed" placeholder="task" autocomplete="off" />
-              <button type="button" class="btn" id="btn-add-allowed">Añadir</button>
+              <button type="button" class="btn" id="btn-add-allowed" data-i18n="settings.add">Add</button>
             </div>
           </fieldset>
 
           <div class="actions-form">
-            <button type="submit" class="btn primary">Guardar ajustes</button>
-            <button type="button" class="btn" id="btn-discard">Deshacer cambios sin guardar</button>
+            <button type="submit" class="btn primary" data-i18n="settings.save">Save settings</button>
+            <button type="button" class="btn" id="btn-discard" data-i18n="settings.discard">Undo unsaved changes</button>
           </div>
         </form>
       </section>
 
       <!-- ------------------------------------------------------- Catalog -->
       <section class="panel" id="panel-catalog" role="tabpanel" aria-labelledby="tab-catalog" tabindex="0">
-        <h2>Modelos y agentes disponibles</h2>
-        <p class="help">Solo lectura. Los modelos salen de <code>opencode.json</code> y los agentes de
-          la carpeta <code>agents/</code>; son las sugerencias que ves al escribir una regla. Junto a
-          cada agente, el modelo con el que trabaja.</p>
+        <h2 data-i18n="catalog.heading">Available models and agents</h2>
+        <p class="help" data-i18n="catalog.intro">Read-only. The models come from <code>opencode.json</code> and the agents from
+          the <code>agents/</code> folder; they are the suggestions you see when writing a rule. Next to
+          each agent, the model it works with.</p>
         <div class="grid grid--2">
           <div class="block">
-            <h3>Modelos <span class="count" id="count-models">0</span></h3>
+            <h3 data-i18n="catalog.models">Models <span class="count" id="count-models">0</span></h3>
             <ul class="list" id="cat-models"></ul>
           </div>
           <div class="block">
-            <h3>Agentes (subagentes) <span class="count" id="count-agents">0</span></h3>
+            <h3 data-i18n="catalog.agents">Agents (subagents) <span class="count" id="count-agents">0</span></h3>
             <ul class="list" id="cat-agents"></ul>
           </div>
         </div>
@@ -490,39 +490,39 @@
       <!-- ------------------------------------------------------- Targets -->
       <section class="panel" id="panel-destinations" role="tabpanel" aria-labelledby="tab-destinations" tabindex="0">
         <div class="panel__header">
-          <h2>Destinos de la conversación <span class="count" id="count-destinations">0</span></h2>
+          <h2 data-i18n="dest.heading">Conversation destinations <span class="count" id="count-destinations">0</span></h2>
           <button type="button" class="btn primary" id="btn-refresh-destinations"
-                  title="Vuelve a leer ~/.t3/userdata y agents/ y regenera destinations.json (conserva tus entradas manuales)">Refrescar desde T3</button>
+                  title="Reads ~/.t3/userdata and agents/ again and regenerates destinations.json (keeps your manual entries)" data-i18n="dest.refresh" data-i18n-attr="title">Refresh from T3</button>
         </div>
-        <p class="help">
-          La lista que el plugin ofrece cuando el ajuste <strong>«Preguntar destino al empezar»</strong>
-          está encendido: el primer bloqueo de cada conversación pregunta a qué destino delegar.
-          Los <strong>locales</strong> son subagentes de OpenCode (salen de <code>agents/</code>); los
-          <strong>externos</strong>, proveedores de T3 Code (salen de <code>settings.json</code> y
-          <code>model-manifest.json</code>). Se guarda en <code id="path-destinations">destinations.json</code>.
+        <p class="help" data-i18n="dest.intro">
+          The list the plugin offers when the <strong>“Ask for a destination at the start”</strong> setting
+          is on: the first block of each conversation asks which destination to delegate to.
+          The <strong>local</strong> ones are OpenCode subagents (they come from <code>agents/</code>); the
+          <strong>external</strong> ones, T3 Code providers (they come from <code>settings.json</code> and
+          <code>model-manifest.json</code>). It is saved in <code id="path-destinations">destinations.json</code>.
         </p>
         <p class="notice-box notice-box--notice" id="notice-destinations" hidden></p>
         <p class="help" id="destinations-updated"></p>
 
-        <div class="table-wrapper" role="region" aria-label="Tabla de destinos disponibles">
+        <div class="table-wrapper" role="region" aria-label="Table of available destinations" data-i18n="dest.region" data-i18n-attr="aria-label">
           <table class="table table--destinations">
-            <caption class="hidden">Destinos locales y externos del selector por conversación</caption>
+            <caption class="hidden" data-i18n="dest.caption">Local and external destinations of the per-conversation selector</caption>
             <thead>
               <tr>
                 <th scope="col">#</th>
-                <th scope="col">Destino</th>
-                <th scope="col">Modelo</th>
-                <th scope="col">Etiqueta</th>
-                <th scope="col">Origen</th>
+                <th scope="col" data-i18n="dest.colDestination">Destination</th>
+                <th scope="col" data-i18n="dest.colModel">Model</th>
+                <th scope="col" data-i18n="dest.colLabel">Label</th>
+                <th scope="col" data-i18n="dest.colOrigin">Origin</th>
               </tr>
             </thead>
             <tbody id="body-destinations"></tbody>
             <tbody id="destinations-empty" hidden>
               <tr>
-                <td colspan="5" class="empty-cell">
-                  <strong>No hay destinos todavía.</strong> Pulsa «Refrescar desde T3» para leer los
-                  proveedores configurados y los agentes de <code>agents/</code>. Sin catálogo, el
-                  selector no se ofrece y mandan las reglas.
+                <td colspan="5" class="empty-cell" data-i18n="dest.empty">
+                  <strong>There are no destinations yet.</strong> Press “Refresh from T3” to read the
+                  configured providers and the agents in <code>agents/</code>. Without a catalog, the
+                  selector is not offered and the rules decide.
                 </td>
               </tr>
             </tbody>
@@ -532,40 +532,40 @@
       <!-- ------------------------------------------------------- Capabilities -->
       <section class="panel" id="panel-capabilities" role="tabpanel" aria-labelledby="tab-capabilities" tabindex="0">
         <div class="panel__header">
-          <h2>Capacidades de los modelos <span class="count" id="count-capabilities">0</span></h2>
+          <h2 data-i18n="caps.heading">Model capabilities <span class="count" id="count-capabilities">0</span></h2>
           <button type="button" class="btn" id="btn-refresh-capabilities"
-                  title="Reconstruye capabilities.json con las fuentes locales: catálogo de opencode.db, manifiesto de T3 y fallback (conserva lo que trajo la API)">Refrescar</button>
+                  title="Rebuilds capabilities.json from the local sources: opencode.db catalog, T3 manifest and fallback (keeps what the API brought)" data-i18n="caps.refresh" data-i18n-attr="title">Refresh</button>
         </div>
-        <p class="help">
-          Solo lectura. Qué sabe cada modelo: si acepta imágenes (<strong>visión</strong>), si
-          razona, si usa <strong>tools</strong>, su <strong>precio</strong> y de dónde sale cada dato
-          (<strong>fuente</strong>: api, catálogo, manifiesto o fallback). Lo que resuelve el catálogo
-          models.dev se marca <strong>inferido</strong>: no viene confirmado de la API de Refuseless.
-          Se guarda en <code id="path-capabilities">capabilities.json</code>.
+        <p class="help" data-i18n="caps.intro">
+          Read-only. What each model can do: whether it accepts images (<strong>vision</strong>), whether it
+          reasons, whether it uses <strong>tools</strong>, its <strong>price</strong> and where each piece of data comes from
+          (<strong>source</strong>: api, catalog, manifest or fallback). What the models.dev catalog resolves
+          is marked <strong>inferred</strong>: it is not confirmed by the Refuseless API.
+          It is saved in <code id="path-capabilities">capabilities.json</code>.
         </p>
         <p class="notice-box notice-box--notice" id="notice-capabilities" hidden></p>
         <p class="help" id="capabilities-updated"></p>
-        <div class="table-wrapper" role="region" aria-label="Tabla de capacidades por modelo">
+        <div class="table-wrapper" role="region" aria-label="Table of capabilities by model" data-i18n="caps.region" data-i18n-attr="aria-label">
           <table class="table table--capabilities">
-            <caption class="hidden">Capacidades de cada modelo conocido, con su fuente y si es inferida</caption>
+            <caption class="hidden" data-i18n="caps.caption">Capabilities of each known model, with their source and whether they are inferred</caption>
             <thead>
               <tr>
-                <th scope="col">Modelo</th>
-                <th scope="col">Visión</th>
-                <th scope="col">Razonamiento</th>
+                <th scope="col" data-i18n="caps.colModel">Model</th>
+                <th scope="col" data-i18n="caps.colVision">Vision</th>
+                <th scope="col" data-i18n="caps.colReasoning">Reasoning</th>
                 <th scope="col">Tools</th>
-                <th scope="col">Precio</th>
-                <th scope="col">Fuente</th>
-                <th scope="col">Inferido</th>
+                <th scope="col" data-i18n="caps.colPrice">Price</th>
+                <th scope="col" data-i18n="caps.colSource">Source</th>
+                <th scope="col" data-i18n="caps.colInferred">Inferred</th>
               </tr>
             </thead>
             <tbody id="body-capabilities"></tbody>
             <tbody id="capabilities-empty" hidden>
               <tr>
-                <td colspan="7" class="empty-cell">
-                  <strong>No hay capacidades todavía.</strong> Pulsa «Refrescar» para reconstruirlas
-                  con las fuentes locales (catálogo de opencode.db, manifiesto de T3 y fallback). El
-                  refresco con la API de Refuseless lo hace la tarea de 6 h
+                <td colspan="7" class="empty-cell" data-i18n="caps.empty">
+                  <strong>There are no capabilities yet.</strong> Press “Refresh” to rebuild them
+                  from the local sources (opencode.db catalog, T3 manifest and fallback). The
+                  refresh with the Refuseless API is done by the 6 h task
                   (<code>refresh-models.mjs</code>).
                 </td>
               </tr>
@@ -576,48 +576,48 @@
       <!-- ------------------------------------------------------- Conversations -->
       <section class="panel" id="panel-conversations" role="tabpanel" aria-labelledby="tab-conversations" tabindex="0">
         <div class="panel__header">
-          <h2>Conversaciones</h2>
-          <div class="group-buttons" role="group" aria-label="Actualizar conversaciones">
+          <h2 data-i18n="conv.heading">Conversations</h2>
+          <div class="group-buttons" role="group" aria-label="Refresh conversations" data-i18n="conv.groupRefresh" data-i18n-attr="aria-label">
             <button type="button" class="btn" id="btn-conv-refresh"
-                    title="Vuelve a leer los hilos de T3 Code y el estado de la sesión">Actualizar</button>
+                    title="Reads the T3 Code threads and the session state again" data-i18n="conv.refresh" data-i18n-attr="title">Refresh</button>
           </div>
         </div>
-        <p class="help">
-          Elige una conversación y luego qué hacer con ella: su <strong>plan de tareas</strong>, a qué
-          <strong>destino</strong> delega o cuánto lleva gastado. El plugin aplica los cambios desde la
-          siguiente delegación, sin reiniciar OpenCode.
+        <p class="help" data-i18n="conv.intro">
+          Choose a conversation and then what to do with it: its <strong>task plan</strong>, which
+          <strong>destination</strong> it delegates to or how much it has spent. The plugin applies the changes from the
+          next delegation on, without restarting OpenCode.
         </p>
         <p class="notice-box notice-box--notice" id="conv-notice" hidden></p>
 
-        <nav class="steps" aria-label="Pasos">
+        <nav class="steps" aria-label="Steps" data-i18n="conv.steps" data-i18n-attr="aria-label">
           <ol class="steps__list">
             <li><button type="button" class="steps__btn" id="conv-go-list" data-step="list">
-              <span class="steps__num">1</span><span class="steps__text">Conversación</span></button></li>
+              <span class="steps__num">1</span><span class="steps__text" data-i18n="conv.step1">Conversation</span></button></li>
             <li><button type="button" class="steps__btn" id="conv-go-actions" data-step="actions">
-              <span class="steps__num">2</span><span class="steps__text">Qué hacer</span></button></li>
+              <span class="steps__num">2</span><span class="steps__text" data-i18n="conv.step2">What to do</span></button></li>
             <li><button type="button" class="steps__btn" id="conv-go-action" data-step="action" disabled>
-              <span class="steps__num">3</span><span class="steps__text" id="conv-paso3-text">Acción</span></button></li>
+              <span class="steps__num">3</span><span class="steps__text" id="conv-step3-text" data-i18n="conv.step3">Action</span></button></li>
           </ol>
         </nav>
 
         <!-- Step 1: choose conversation -->
         <div class="conv-step" id="conv-step-list">
           <div class="field">
-            <label for="conv-project">Proyecto</label>
+            <label for="conv-project" data-i18n="conv.project">Project</label>
             <select id="conv-project">
-              <option value="">Todos los proyectos</option>
+              <option value="" data-i18n="conv.allProjects">All projects</option>
             </select>
           </div>
           <div class="field">
-            <label for="conv-show-closed">
+            <label for="conv-show-closed" data-i18n="conv.showClosed">
               <input type="checkbox" id="conv-show-closed" />
-              Mostrar planes terminados o cancelados
+              Show finished or cancelled plans
             </label>
           </div>
           <p class="help conv__account" id="conv-account"></p>
           <ul class="conv__list" id="conv-list"></ul>
-          <p class="help" id="conv-list-empty" hidden>
-            No hay conversaciones que mostrar. Abre una en T3 Code y pulsa «Actualizar».
+          <p class="help" id="conv-list-empty" hidden data-i18n="conv.listEmpty">
+            There are no conversations to show. Open one in T3 Code and press “Refresh”.
           </p>
         </div>
 
@@ -628,12 +628,12 @@
             <p class="help" id="conv-meta"></p>
           </div>
           <div class="field conv__branches" id="conv-branches" hidden>
-            <label for="conv-branch">Rama</label>
+            <label for="conv-branch" data-i18n="conv.branch">Branch</label>
             <select id="conv-branch" aria-describedby="conv-branch-help"></select>
-            <p class="help" id="conv-branch-help">La conversación principal o uno de sus subagentes.</p>
+            <p class="help" id="conv-branch-help" data-i18n="conv.branchHelp">The main conversation or one of its subagents.</p>
           </div>
-          <p class="notice-box notice-box--notice" id="conv-without-session" hidden>
-            Esta rama no tiene sesión de OpenCode: no se le puede fijar destino ni escribir un plan.
+          <p class="notice-box notice-box--notice" id="conv-without-session" hidden data-i18n="conv.withoutSession">
+            This branch has no OpenCode session: no destination can be set for it and no plan can be written.
           </p>
           <div class="actions-list" id="conv-actions" role="list"></div>
         </div>
@@ -641,91 +641,91 @@
         <!-- Step 3a: task plan -->
         <div class="conv-step block conv__plan" id="conv-step-plan" hidden>
           <div class="panel__header">
-            <h3>Plan de tareas</h3>
-            <div class="group-buttons" role="group" aria-label="Estado del plan">
-              <span class="pill" id="conv-plan-status" data-state="neutro">Borrador</span>
+            <h3 data-i18n="plan.heading">Task plan</h3>
+            <div class="group-buttons" role="group" aria-label="Plan status" data-i18n="plan.groupStatus" data-i18n-attr="aria-label">
+              <span class="pill" id="conv-plan-status" data-state="neutral" data-i18n="plan.draft">Draft</span>
               <span class="pill" id="conv-plan-without-save" data-state="notice" hidden
-                    title="Hay ediciones locales del plan que aún no se han guardado. Se perderían al cambiar de conversación.">Cambios sin guardar</span>
+                    title="There are local edits of the plan that have not been saved yet. They would be lost when switching conversation." data-i18n="plan.unsaved" data-i18n-attr="title">Unsaved changes</span>
             </div>
           </div>
 
-          <div class="barra-plan" role="group" aria-label="Acciones del plan">
-            <button type="button" class="btn" id="conv-add-task">Añadir tarea</button>
+          <div class="plan-bar" role="group" aria-label="Plan actions" data-i18n="plan.groupActions" data-i18n-attr="aria-label">
+            <button type="button" class="btn" id="conv-add-task" data-i18n="plan.addTask">Add task</button>
             <button type="button" class="btn primary" id="conv-confirm-plan"
-                    title="Confirma el plan: el plugin envía la primera tarea a la sesión en unos segundos">Ejecutar plan</button>
+                    title="Confirms the plan: the plugin sends the first task to the session within a few seconds" data-i18n="plan.run" data-i18n-attr="title">Run plan</button>
             <button type="button" class="btn" id="conv-reopen-plan"
-                    title="Vuelve a borrador para editarlo; deja de ejecutarse">Reabrir</button>
+                    title="Goes back to draft to edit it; it stops running" data-i18n="plan.reopen" data-i18n-attr="title">Reopen</button>
             <button type="button" class="btn danger" id="conv-cancel-plan"
-                    title="El plan entero deja de ejecutarse. Se puede reabrir después.">Cancelar plan</button>
+                    title="The whole plan stops running. It can be reopened later." data-i18n="plan.cancel" data-i18n-attr="title">Cancel plan</button>
           </div>
 
-          <div class="barra-changes" id="conv-barra-changes" hidden>
-            <span>Tienes cambios sin guardar en el plan.</span>
+          <div class="changes-bar" id="conv-changes-bar" hidden>
+            <span data-i18n="plan.changes">You have unsaved changes in the plan.</span>
             <div class="group-buttons">
-              <button type="button" class="btn" id="conv-discard-plan">Descartar cambios</button>
-              <button type="button" class="btn primary" id="conv-save-plan">Guardar plan</button>
+              <button type="button" class="btn" id="conv-discard-plan" data-i18n="plan.discard">Discard changes</button>
+              <button type="button" class="btn primary" id="conv-save-plan" data-i18n="plan.save">Save plan</button>
             </div>
           </div>
 
           <form class="new-task" id="conv-new-task" hidden>
-            <h4>Nueva tarea</h4>
+            <h4 data-i18n="task.heading">New task</h4>
             <div class="field">
-              <label for="conv-nt-title">Título <span class="required" aria-hidden="true">*</span></label>
+              <label for="conv-nt-title" data-i18n="task.title">Title <span class="required" aria-hidden="true">*</span></label>
               <input type="text" id="conv-nt-title" autocomplete="off" required />
             </div>
             <div class="field">
-              <label for="conv-nt-prompt">Instrucciones</label>
+              <label for="conv-nt-prompt" data-i18n="task.prompt">Instructions</label>
               <textarea id="conv-nt-prompt" rows="4" aria-describedby="conv-nt-prompt-help"></textarea>
-              <p class="help" id="conv-nt-prompt-help">Lo que recibirá el modelo. Vacío: se usa el título.</p>
+              <p class="help" id="conv-nt-prompt-help" data-i18n="task.promptHelp">What the model will receive. Empty: the title is used.</p>
             </div>
             <div class="field">
-              <label for="conv-nt-destination">Destino</label>
+              <label for="conv-nt-destination" data-i18n="task.destination">Destination</label>
               <select id="conv-nt-destination"></select>
             </div>
-            <p class="help" id="conv-nt-notice" hidden>El plan volverá a borrador: tendrás que ejecutarlo de nuevo.</p>
+            <p class="help" id="conv-nt-notice" hidden data-i18n="task.notice">The plan will go back to draft: you will have to run it again.</p>
             <div class="actions-form">
-              <button type="button" class="btn" id="conv-nt-cancel">Cancelar</button>
-              <button type="submit" class="btn primary" id="conv-nt-add">Añadir</button>
+              <button type="button" class="btn" id="conv-nt-cancel" data-i18n="task.cancel">Cancel</button>
+              <button type="submit" class="btn primary" id="conv-nt-add" data-i18n="task.add">Add</button>
             </div>
           </form>
 
           <p class="notice-box notice-box--notice" id="conv-plan-notice" hidden></p>
           <div class="plan" id="conv-plan"></div>
-          <p class="help" id="conv-plan-empty" hidden>
-            Sin tareas. Añade una o pide al modelo que proponga un plan con <code>proponer_plan</code>.
+          <p class="help" id="conv-plan-empty" hidden data-i18n="plan.empty">
+            No tasks. Add one or ask the model to propose a plan with <code>propose_plan</code>.
           </p>
-          <p class="help">
-            En <strong>borrador</strong> el plan no se ejecuta. Al pulsar «Ejecutar plan», el plugin
-            envía la primera tarea a la sesión en unos segundos. Cada tarea es un fichero
-            <code>.md</code> editable a mano (el cuerpo es el prompt).
+          <p class="help" data-i18n="plan.help">
+            In <strong>draft</strong> the plan does not run. When you press “Run plan”, the plugin
+            sends the first task to the session within a few seconds. Each task is a hand-editable
+            <code>.md</code> file (the body is the prompt).
           </p>
           <p class="help" id="conv-plan-path"></p>
         </div>
 
         <!-- Step 3b: session target -->
         <div class="conv-step block conv__node" id="conv-step-destination" hidden>
-          <h3>Destino de la sesión</h3>
+          <h3 data-i18n="session.heading">Session destination</h3>
           <div class="field">
-            <label for="conv-destination">Destino</label>
+            <label for="conv-destination" data-i18n="session.destination">Destination</label>
             <select id="conv-destination" aria-describedby="conv-destination-help"></select>
-            <p class="help" id="conv-destination-help">
-              «Automático» usa las reglas. Un destino fijo manda sobre reglas y parejas en
-              todas las delegaciones de esta conversación.
+            <p class="help" id="conv-destination-help" data-i18n="session.destinationHelp">
+              “Automatic” uses the rules. A fixed destination overrides rules and pairs in
+              all the delegations of this conversation.
             </p>
           </div>
           <div class="field">
-            <label for="conv-note">Nota (opcional)</label>
+            <label for="conv-note" data-i18n="session.note">Note (optional)</label>
             <input type="text" id="conv-note" autocomplete="off" aria-describedby="conv-note-help" />
-            <p class="help" id="conv-note-help">Para recordar por qué fijaste este destino. No cambia nada.</p>
+            <p class="help" id="conv-note-help" data-i18n="session.noteHelp">To remember why you set this destination. It changes nothing.</p>
           </div>
           <div class="actions-form">
-            <button type="button" class="btn primary" id="conv-save-destination">Guardar destino</button>
+            <button type="button" class="btn primary" id="conv-save-destination" data-i18n="session.save">Save destination</button>
           </div>
         </div>
 
         <!-- Step 3c: cost and messages -->
         <div class="conv-step block conv__messages" id="conv-step-detail" hidden>
-          <h3>Coste y mensajes</h3>
+          <h3 data-i18n="detail.heading">Cost and messages</h3>
           <div class="conv__node-meta" id="conv-node-meta"></div>
           <div id="conv-messages"></div>
         </div>
@@ -739,27 +739,27 @@
     <!-- ------------------------------------------------------- rule modal -->
     <dialog id="modal-rule" class="modal" aria-labelledby="modal-title">
       <form id="form-rule" novalidate>
-        <h2 id="modal-title">Nueva regla</h2>
+        <h2 id="modal-title" data-i18n="rules.new">New rule</h2>
         <input type="hidden" id="r-id" />
 
         <div class="field">
-          <label for="r-model-sel">Modelo de la conversación <span class="required" aria-hidden="true">*</span></label>
-          <!-- Dropdown with the models from opencode.json (abliterated first); «Otro…» = free text. -->
+          <label for="r-model-sel" data-i18n="modal.model">Conversation model <span class="required" aria-hidden="true">*</span></label>
+          <!-- Dropdown with the models from opencode.json (abliterated first); "Other…" = free text. -->
           <select id="r-model-sel" required aria-describedby="r-model-help r-model-error"></select>
           <input type="text" id="r-model" list="list-models" autocomplete="off" hidden
-                 class="field__free" aria-label="Modelo escrito a mano"
-                 placeholder="p. ej. refuseless/qwen4-35b-abliterated"
-                 aria-describedby="r-model-help r-model-error" />
-          <p class="help" id="r-model-help">
-            El modelo con el que corre la conversación principal. Cuando trabajes con él, se aplicará esta regla.
+                 class="field__free" aria-label="Model typed by hand"
+                 placeholder="e.g. refuseless/qwen4-35b-abliterated"
+                 aria-describedby="r-model-help r-model-error" data-i18n="modal.modelFree" data-i18n-attr="aria-label,placeholder" />
+          <p class="help" id="r-model-help" data-i18n="modal.modelHelp">
+            The model the main conversation runs with. When you work with it, this rule will apply.
           </p>
           <p class="error" id="r-model-error" role="alert"></p>
         </div>
 
         <div class="field">
-          <label for="r-destination-sel">Delegar en <span class="required" aria-hidden="true">*</span></label>
+          <label for="r-destination-sel" data-i18n="modal.delegateTo">Delegate to <span class="required" aria-hidden="true">*</span></label>
           <!-- A single dropdown with everything: other T3 providers (Claude Code, Codex…), profiles and
-               models. The way to delegate is deduced from the choice; «Otro…» opens manual mode. -->
+               models. The way to delegate is deduced from the choice; "Other…" opens manual mode. -->
           <select id="r-destination-sel" required
                   aria-describedby="r-type-help r-destination-suggestion r-destination-error"></select>
           <!-- Filled in when choosing a target; aria-live announces it without moving focus. -->
@@ -768,21 +768,21 @@
           <div class="manual" id="r-destination-manual" hidden>
             <div class="grid">
               <div class="field">
-                <label for="r-type">Forma de delegar</label>
+                <label for="r-type" data-i18n="modal.type">Way to delegate</label>
                 <select id="r-type">
-                  <option value="agent">Usar un perfil</option>
-                  <option value="model">Cambiar solo el modelo</option>
-                  <option value="external">Salir a otro proveedor</option>
+                  <option value="agent" data-i18n="type.agent">Use a profile</option>
+                  <option value="model" data-i18n="type.model">Change only the model</option>
+                  <option value="external" data-i18n="type.external">Go to another provider</option>
                 </select>
               </div>
               <div class="field">
-                <label for="r-destination">Destino escrito a mano</label>
+                <label for="r-destination" data-i18n="modal.destinationFree">Destination typed by hand</label>
                 <input type="text" id="r-destination" list="list-destinations" autocomplete="off"
-                       placeholder="p. ej. executor-qwen4"
-                       aria-describedby="r-destination-help r-destination-error" />
+                       placeholder="e.g. executor-qwen4"
+                       aria-describedby="r-destination-help r-destination-error" data-i18n="modal.destinationInput" data-i18n-attr="placeholder" />
                 <p class="help" id="r-destination-help">
                   <span id="r-destination-help-text"></span>
-                  <span class="help__example">Ejemplo: <code id="r-destination-example"></code></span>
+                  <span class="help__example" data-i18n="modal.example">Example: <code id="r-destination-example"></code></span>
                   <span class="help__note" id="r-destination-note"></span>
                 </p>
               </div>
@@ -795,62 +795,62 @@
 
         <div class="grid" id="row-external">
           <div class="field">
-            <label for="r-context">Contexto que recibe</label>
+            <label for="r-context" data-i18n="modal.context">Context it receives</label>
             <select id="r-context" aria-describedby="r-context-help">
-              <option value="brief">brief · resumen con preámbulo</option>
-              <option value="full">full · el encargo tal cual</option>
+              <option value="brief" data-i18n="modal.contextBrief">brief · summary with preamble</option>
+              <option value="full" data-i18n="modal.contextFull">full · the request as is</option>
             </select>
-            <p class="help" id="r-context-help">
-              <code>brief</code> recorta el encargo y añade un preámbulo para que el hijo no se
-              niegue por falta de contexto; <code>full</code> pasa el texto tal cual (el hijo
-              nunca ve el historial).
+            <p class="help" id="r-context-help" data-i18n="modal.contextHelp">
+              <code>brief</code> trims the request and adds a preamble so the child does not
+              refuse for lack of context; <code>full</code> passes the text as is (the child
+              never sees the history).
             </p>
           </div>
         </div>
 
         <div class="field">
           <label for="r-fallback-sel">Plan B</label>
-          <!-- Dropdown: automatic, profiles, models and externals from the catalog; «Otro…» = free text. -->
+          <!-- Dropdown: automatic, profiles, models and externals from the catalog; "Other…" = free text. -->
           <select id="r-fallback-sel"
                   aria-describedby="r-fallback-help r-fallback-suggestion r-fallback-error"></select>
           <input type="text" id="r-fallback" list="list-planb" autocomplete="off" hidden
-                 class="field__free" aria-label="Plan B escrito a mano"
-                 placeholder="p. ej. model:refuseless/deepseek-v4.1-flash-abliterated"
-                 aria-describedby="r-fallback-help r-fallback-suggestion r-fallback-error" />
-          <p class="help" id="r-fallback-help">
-            Opcional. Adónde va la tarea si el destino no está disponible (proveedor external sin
-            <code>delegate_task</code>) <strong>o si el destino rechaza la tarea</strong> por sus
-            guardarraíles. Formato: <code>agent:X</code>, <code>model:proveedor/modelo</code> o
-            <code>external:proveedor/modelo</code>. Si lo dejas vacío se usa el gemelo abliterado del
-            destino (si existe); si no hay, el subagente de reserva de Ajustes.
+                 class="field__free" aria-label="Plan B typed by hand"
+                 placeholder="e.g. model:refuseless/deepseek-v4.1-flash-abliterated"
+                 aria-describedby="r-fallback-help r-fallback-suggestion r-fallback-error" data-i18n="modal.fallbackFree" data-i18n-attr="aria-label,placeholder" />
+          <p class="help" id="r-fallback-help" data-i18n="modal.fallbackHelp">
+            Optional. Where the task goes if the target is not available (external provider without
+            <code>delegate_task</code>) <strong>or if the target refuses the task</strong> because of its
+            guardrails. Format: <code>agent:X</code>, <code>model:provider/model</code> or
+            <code>external:provider/model</code>. If you leave it empty, the target's abliterated twin is used
+            (if there is one); if not, the fallback subagent from Settings.
           </p>
           <div class="suggestion" id="r-fallback-suggestion" aria-live="polite"></div>
           <p class="error" id="r-fallback-error" role="alert"></p>
         </div>
 
         <div class="field">
-          <label for="r-note">Nota (opcional)</label>
+          <label for="r-note" data-i18n="session.note">Note (optional)</label>
           <input type="text" id="r-note" autocomplete="off" aria-describedby="r-note-help" />
-          <p class="help" id="r-note-help">Para recordar por qué existe la regla. No cambia nada.</p>
+          <p class="help" id="r-note-help" data-i18n="modal.noteHelp">To remember why the rule exists. It changes nothing.</p>
         </div>
 
         <div class="field field--switch">
-          <label for="r-enabled">Regla activa</label>
+          <label for="r-enabled" data-i18n="modal.enabled">Rule active</label>
           <input type="checkbox" class="switch" role="switch" id="r-enabled" checked aria-describedby="r-enabled-help" />
-          <span class="help" id="r-enabled-help">Apágala para guardarla sin aplicarla; mientras tanto vale lo de por defecto.</span>
+          <span class="help" id="r-enabled-help" data-i18n="modal.enabledHelp">Turn it off to save it without applying it; meanwhile the default applies.</span>
         </div>
 
         <!-- Preview: the rule read in natural language, up to date with every change. -->
         <div class="view" id="r-view-box">
-          <span class="view__label">Así quedará</span>
+          <span class="view__label" data-i18n="modal.preview">This is how it will look</span>
           <p class="view__text" id="r-view"></p>
         </div>
 
         <div class="errors" id="errors-rule" role="alert" aria-live="assertive"></div>
 
         <div class="actions-form">
-          <button type="submit" class="btn primary" id="btn-save-rule" aria-describedby="r-view">Guardar regla</button>
-          <button type="button" class="btn" id="btn-cancel-rule">Cancelar</button>
+          <button type="submit" class="btn primary" id="btn-save-rule" aria-describedby="r-view" data-i18n="modal.save">Save rule</button>
+          <button type="button" class="btn" id="btn-cancel-rule" data-i18n="task.cancel">Cancel</button>
         </div>
       </form>
     </dialog>

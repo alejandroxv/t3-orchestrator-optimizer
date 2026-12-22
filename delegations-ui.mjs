@@ -9,21 +9,48 @@
 //   node delegations-ui.mjs --reset-token   regenerates token and port
 //   node delegations-ui.mjs --dir C:\...    another OpenCode configuration folder
 //   node delegations-ui.mjs --idle-timeout 30
+//   node delegations-ui.mjs --watch-parent  closes when the owning OpenCode server dies
+//                                           (old name --vigilar-padre, still accepted)
 //
 // The server listens only on 127.0.0.1, uses a session token and sends no telemetry.
 // Port and token are PERSISTENT (<folder>\delegations-ui.json): the URL does not change between
 // launches. The OpenCode plugin uses this same launcher to start the UI on its own when
-// T3 Code opens (with --no-open; see `autoUi`/`abrirUi` in abliterated-optimizer.json).
+// T3 Code opens (with --no-open; see `autoUi`/`openUi` in abliterated-optimizer.json).
 
 import fs from "node:fs";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { defaultDir, UI_DEFAULT_PORT } from "./lib/delegations-core.mjs";
+import { defaultDir, UI_DEFAULT_PORT, L, migrateLegacyKeys } from "./lib/delegations-core.mjs";
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 
-const HELP = `delegaciones-ui — interfaz visual para las reglas de delegación
+/** Help text, in the interface language. */
+function helpText() {
+  return L(
+    `delegations-ui — visual interface for the delegation rules
+
+Usage:
+  node delegations-ui.mjs [options]
+
+Options:
+  --dir DIR              OpenCode configuration folder (default ${defaultDir()})
+  --port N               EXACT port (default: the persisted one, ${UI_DEFAULT_PORT} the first time)
+  --no-open              do not open the browser automatically
+  --no-token             do not ask for a token (Host/Origin/Content-Type and loopback checks stay)
+  --reset-token          regenerates token and port (deletes the persisted state)
+  --idle-timeout MIN     close after N minutes without use (default: 0 = never)
+  --watch-parent         close if the owning OpenCode server (delegations-ui-parent.json)
+                         dies: the interface shuts down together with T3 Code (used by the plugin)
+  -h, --help             this help
+
+The interface opens at http://127.0.0.1:<port>/?t=<token>. Port and token are saved in
+<folder>\\delegations-ui.json and do NOT change between launches: the URL can be bookmarked in the
+browser and the OpenCode plugin starts the interface by itself when T3 Code opens.
+
+If you would rather not use Node, build the portable executable with:  node build-exe.mjs
+`,
+    `delegations-ui — interfaz visual para las reglas de delegación
 
 Uso:
   node delegations-ui.mjs [opciones]
@@ -35,7 +62,7 @@ Opciones:
   --no-token             no pedir token (se mantienen Host/Origin/Content-Type y loopback)
   --reset-token          regenera token y puerto (borra el estado persistido)
   --idle-timeout MIN     cerrar tras N minutos sin uso (defecto: 0 = nunca)
-  --vigilar-padre        cerrar si el servidor OpenCode dueño (delegations-ui-parent.json)
+  --watch-parent         cerrar si el servidor OpenCode dueño (delegations-ui-parent.json)
                          muere: la interfaz se apaga junto a T3 Code (lo usa el plugin)
   -h, --help             esta ayuda
 
@@ -44,7 +71,9 @@ La interfaz abre en http://127.0.0.1:<puerto>/?t=<token>. Puerto y token se guar
 navegador y el plugin de OpenCode arranca la interfaz sola al abrir T3 Code.
 
 Si prefieres no usar Node, compila el ejecutable portable con:  node build-exe.mjs
-`;
+`,
+  );
+}
 
 function parseArgs(argv) {
   const o = { dir: undefined, port: 0, noOpen: false, noToken: false, resetToken: false, idleMin: 0, watchParent: false, help: false };
@@ -54,7 +83,7 @@ function parseArgs(argv) {
     else if (a === "--no-open") o.noOpen = true;
     else if (a === "--no-token") o.noToken = true;
     else if (a === "--reset-token") o.resetToken = true;
-    else if (a === "--vigilar-padre") o.watchParent = true;
+    else if (a === "--watch-parent" || a === "--vigilar-padre") o.watchParent = true; // legacy alias
     else if (a === "--dir") o.dir = argv[++i];
     else if (a.startsWith("--dir=")) o.dir = a.slice("--dir=".length);
     else if (a === "--port") o.port = Number(argv[++i] ?? 0) || 0;
@@ -62,8 +91,8 @@ function parseArgs(argv) {
     else if (a === "--idle-timeout") o.idleMin = Number(argv[++i] ?? 0) || 0;
     else if (a.startsWith("--idle-timeout=")) o.idleMin = Number(a.slice("--idle-timeout=".length)) || 0;
     else if (a.startsWith("-")) {
-      console.error(`error: opción desconocida: ${a}`);
-      console.error("usa --help para ver las opciones");
+      console.error(L(`error: unknown option: ${a}`, `error: opción desconocida: ${a}`));
+      console.error(L("use --help to see the options", "usa --help para ver las opciones"));
       process.exit(2);
     }
   }
@@ -73,13 +102,13 @@ function parseArgs(argv) {
 const args = parseArgs(process.argv.slice(2));
 
 if (args.help) {
-  console.log(HELP);
+  console.log(helpText());
   process.exit(0);
 }
 
 // The server must not start by itself: we control it from here.
 globalThis.__ABLITERATED_OPTIMIZER_NO_AUTOSTART__ = true;
-const { start, openBrowser: openBrowser } = await import("./ui/server.mjs");
+const { start, openBrowser } = await import("./ui/server.mjs");
 let session;
 try {
   session = await start({
@@ -95,9 +124,10 @@ try {
   });
 } catch (e) {
   // The UI was already running (same port and token): a second server is not launched.
-  if (e?.code === "UI_YA_EN_MARCHA") {
+  // (UI_YA_EN_MARCHA is the code's old name, in case an older ui/server.mjs is next to this file.)
+  if (e?.code === "UI_ALREADY_RUNNING" || e?.code === "UI_YA_EN_MARCHA") {
     console.log("");
-    console.log(`  La interfaz ya estaba en marcha: ${e.url}`);
+    console.log(L(`  The interface was already running: ${e.url}`, `  La interfaz ya estaba en marcha: ${e.url}`));
     console.log("");
     if (!args.noOpen) openBrowser(e.url);
     process.exit(0);
@@ -107,25 +137,25 @@ try {
 }
 
 console.log("");
-console.log("  Interfaz visual de delegaciones");
+console.log(L("  Delegations visual interface", "  Interfaz visual de delegaciones"));
 console.log("  -------------------------------");
 console.log(`  URL:     ${session.url}`);
-console.log(`  Carpeta: ${session.dir}`);
+console.log(L(`  Folder:  ${session.dir}`, `  Carpeta: ${session.dir}`));
 if (!session.noToken) console.log(`  Token:   ${session.token}`);
-console.log(`  Estado:  ${session.stateFile}`);
+console.log(L(`  State:   ${session.stateFile}`, `  Estado:  ${session.stateFile}`));
 console.log("");
-console.log("  Ctrl+C para cerrar.");
+console.log(L("  Ctrl+C to close.", "  Ctrl+C para cerrar."));
 console.log("");
 
 if (!args.noOpen) openBrowser(session.url);
 
 process.on("SIGINT", () => {
-  console.log("\nCerrando…");
+  console.log(L("\nClosing…", "\nCerrando…"));
   session.close();
 });
 process.on("SIGTERM", () => session.close());
 
-// -------------------------------------------------- reverse watchdog (--vigilar-padre)
+// -------------------------------------------------- reverse watchdog (--watch-parent)
 //
 // The interface must live AND die with the OpenCode server (T3 Code). On Windows that
 // process is closed with a forced termination, so no shutdown hook would ever run:
@@ -208,8 +238,8 @@ if (args.watchParent) {
   // Is the process occupying `pid` really the one that wrote delegations-ui-parent.json?
   // The file carries `ts` (when the parent wrote it, refreshed every minute). A
   // process that reuses the pid after the parent died started AFTER that ts, so its
-  // start time > ts. If the file also carries an explicit marker (`arranque`/`inicio`),
-  // it is compared against that.
+  // start time > ts. If the file also carries an explicit marker (`startup`/`start`, formerly
+  // `arranque`/`inicio`), it is compared against that.
   const identityValid = (pid, raw) => {
     const startMark = processStartTime(pid);
     if (startMark == null) return true; // cannot be verified: the UI is not closed by mistake
@@ -224,7 +254,7 @@ if (args.watchParent) {
     let pid = 0;
     let raw = null;
     try {
-      raw = JSON.parse(fs.readFileSync(parentFile, "utf8").replace(/^\uFEFF/, ""));
+      raw = migrateLegacyKeys(JSON.parse(fs.readFileSync(parentFile, "utf8").replace(/^\uFEFF/, "")));
       pid = Number(raw?.pid);
     } catch {
       pid = 0; // no file or corrupt: nothing to watch, the UI stays alive
@@ -247,7 +277,12 @@ if (args.watchParent) {
         lastIdentityCheck = now;
         identityOk = identityValid(pid, raw);
         if (!identityOk) {
-          console.log(`  El pid ${pid} ya no es el servidor OpenCode que escribió el fichero (pid reutilizado).`);
+          console.log(
+            L(
+              `  pid ${pid} is no longer the OpenCode server that wrote the file (reused pid).`,
+              `  El pid ${pid} ya no es el servidor OpenCode que escribió el fichero (pid reutilizado).`,
+            ),
+          );
         }
       }
       if (identityOk) {
@@ -259,14 +294,19 @@ if (args.watchParent) {
     }
     if (!deadSince) {
       deadSince = Date.now();
-      console.log(`  El servidor OpenCode (pid ${pid}) ya no está; la interfaz se cerrará en ~${GRACE_MS / 1000} s si no hay reinicio.`);
+      console.log(
+        L(
+          `  The OpenCode server (pid ${pid}) is gone; the interface will close in ~${GRACE_MS / 1000} s unless it restarts.`,
+          `  El servidor OpenCode (pid ${pid}) ya no está; la interfaz se cerrará en ~${GRACE_MS / 1000} s si no hay reinicio.`,
+        ),
+      );
       return;
     }
     if (Date.now() - deadSince < GRACE_MS) return;
     // Grace period expired and the pid is still dead (or reused by another process): close. (If the
     // file pointed to another live pid with a valid identity, the first `if` would already have
     // reset deadSince.)
-    console.log("  El servidor OpenCode murió: cerrando la interfaz junto a él.");
+    console.log(L("  The OpenCode server died: closing the interface along with it.", "  El servidor OpenCode murió: cerrando la interfaz junto a él."));
     session.close();
   };
 

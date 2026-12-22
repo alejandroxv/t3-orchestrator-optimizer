@@ -1,18 +1,19 @@
 #!/usr/bin/env node
 // Existing assertions check the Spanish interface texts; checks for English set it themselves.
 process.env.ABLITERATED_OPTIMIZER_LANG ??= "es";
-// tests/capacidades-smoke.mjs — pruebas de descubrimiento y almacenamiento de capacidades.
+// tests/capabilities-smoke.mjs — capability discovery and storage tests.
 //
-// Cubre:
-//   C) lib/capabilities.mjs: prioritized merge api > catalogo > manifiesto > fallback,
-//      `inferido:true` on catalog entries, atomic write + .bak-*, corrupt JSON left intact.
-//   D) fetchModels conserva pricing / reasoning_default / abliterated; refreshModels vuelca
+// Covers:
+//   C) lib/capabilities.mjs: prioritized merge api > catalog > manifest > fallback,
+//      `inferred:true` on catalog entries, atomic write + .bak-*, corrupt JSON left intact,
+//      legacy `source` values (manifiesto/catalogo) and keys read as English.
+//   D) fetchModels keeps pricing / reasoning_default / abliterated; refreshModels writes
 //      the refuseless/* block from the API into capabilities.json.
 //   E) Offline-first installer (no network): capabilities.json is populated from local sources.
 //   F) Plugin mirror: setup() creates capabilities.json on first start and does not overwrite
 //      corrupt JSON.
 //
-// Todo en carpetas temporales. Uso: node tests/capacidades-smoke.mjs
+// Everything in temporary folders. Usage: node tests/capabilities-smoke.mjs
 
 import fs from "node:fs";
 import os from "node:os";
@@ -149,11 +150,11 @@ console.log("\n=== C) lib/capabilities.mjs: prioritized merge ===");
 
   const only = doc.models["refuseless/solo-catalogo"];
   check("catalog-only model exists", Boolean(only), Object.keys(doc.models).join(", "));
-  check("catalog marks inferido:true", only?.inferred === true && only?.source === "catalogo", JSON.stringify(only));
+  check("catalog marks inferred:true", only?.inferred === true && only?.source === "catalog", JSON.stringify(only));
   check("catalog infers vision/tools/pricing", only?.vision === false && only?.tools === false && only?.pricing?.inputPerM === 0.02, JSON.stringify(only));
 
   const man = doc.models["claudeAgent/claude-opus-5-5"];
-  check("T3 manifest contributes efforts/context", man?.source === "manifiesto" && man?.contextWindow === 1000000 && man?.efforts?.includes("high"), JSON.stringify(man));
+  check("T3 manifest contributes efforts/context", man?.source === "manifest" && man?.contextWindow === 1000000 && man?.efforts?.includes("high"), JSON.stringify(man));
   check("manifest is not marked inferred", man?.inferred === false, JSON.stringify(man));
 
   const fb = doc.models["refuseless/ergo-1.0"];
@@ -164,9 +165,9 @@ console.log("\n=== C) lib/capabilities.mjs: prioritized merge ===");
 
 console.log("\n=== C1b) offline rebuild keeps the api layer (without duplicating the prefix) ===");
 {
-  // The offline refresh (apiModels = null) must keep the `fuente: "api"` entries of a previous
+  // The offline refresh (apiModels = null) must keep the `source: "api"` entries of a previous
   // capabilities.json WITHOUT a double prefix (`refuseless/refuseless/…`): the preserved
-  // entries already come merged (id = "provider/modelo") and apiEntries puts the
+  // entries already come merged (id = "provider/model") and apiEntries puts the
   // `refuseless/` prefix back.
   const dir = tmpDir("cap-preserva");
   const doc = await cap.buildCapabilities({
@@ -189,7 +190,33 @@ console.log("\n=== C1b) offline rebuild keeps the api layer (without duplicating
   check("the api entry keeps its price", glm?.pricing?.input_per_m === 1 && glm?.pricing?.output_per_m === 2, JSON.stringify(glm?.pricing));
   check("the provider prefix is not duplicated", !doc2.models["refuseless/refuseless/glm-5.3-abliterated"], Object.keys(doc2.models).join(", "));
   check("the api layer count is still 1", doc2.sources.api === 1, JSON.stringify(doc2.sources));
-  check("the other layers are still present", doc2.models["claudeAgent/claude-opus-5-5"]?.source === "manifiesto" && doc2.models["refuseless/ergo-1.0"]?.source === "fallback");
+  check("the other layers are still present", doc2.models["claudeAgent/claude-opus-5-5"]?.source === "manifest" && doc2.models["refuseless/ergo-1.0"]?.source === "fallback");
+}
+
+console.log("\n=== C1c) legacy capabilities.json (Spanish keys and source values) ===");
+{
+  check("normalizeCapabilitySource maps the legacy values", cap.normalizeCapabilitySource("manifiesto") === "manifest" && cap.normalizeCapabilitySource("catalogo") === "catalog" && cap.normalizeCapabilitySource("api") === "api");
+  const dir = tmpDir("cap-legacy");
+  fs.writeFileSync(
+    path.join(dir, "capabilities.json"),
+    JSON.stringify({
+      version: 1,
+      actualizado: "2026-01-01T00:00:00.000Z",
+      fuentes: { api: 0, catalog: 1, manifiesto: 1 },
+      modelos: {
+        "refuseless/viejo": { fuente: "catalogo", inferido: true, vision: false },
+        "claudeAgent/viejo": { source: "manifiesto", inferred: false, sources: ["manifiesto", "fallback"] },
+      },
+    }),
+    "utf8",
+  );
+  const r = cap.loadCapabilities(dir);
+  const a = r.doc?.models?.["refuseless/viejo"];
+  const b = r.doc?.models?.["claudeAgent/viejo"];
+  check("legacy file: read without errors", r.exists && !r.corrupt && !!r.doc, JSON.stringify(r));
+  check("legacy file: modelos/fuentes/actualizado -> models/sources/updatedAt", !!r.doc?.models && r.doc?.sources?.manifest === 1 && r.doc?.updatedAt === "2026-01-01T00:00:00.000Z", JSON.stringify(r.doc));
+  check("legacy entry: fuente catalogo / inferido -> source catalog / inferred", a?.source === "catalog" && a?.inferred === true && !("fuente" in (a ?? {})) && !("inferido" in (a ?? {})), JSON.stringify(a));
+  check("legacy entry: source manifiesto -> manifest (also in sources[])", b?.source === "manifest" && JSON.stringify(b?.sources) === '["manifest","fallback"]', JSON.stringify(b));
 }
 
 console.log("\n=== C2) atomic write, .bak-* and corrupt JSON ===");
@@ -288,7 +315,7 @@ console.log("\n=== E) install.mjs offline-first (no network) ===");
   if (fs.existsSync(file)) {
     const doc = readJson(file);
     const e = doc.models["refuseless/glm-5.3-abliterated"];
-    check("offline uses the catalog (inferido true)", e?.source === "catalogo" && e?.inferred === true, JSON.stringify(e));
+    check("offline uses the catalog (inferred true)", e?.source === "catalog" && e?.inferred === true, JSON.stringify(e));
     check("offline includes manifest and fallback", Boolean(doc.models["claudeAgent/claude-opus-5-5"]) && Boolean(doc.models["refuseless/ergo-1.0"]), Object.keys(doc.models).join(", "));
     check("offline without an api layer", doc.sources.api === 0, JSON.stringify(doc.sources));
   }
@@ -324,7 +351,7 @@ console.log("\n=== F) plugin: offline-first first start ===");
     if (fs.existsSync(file)) {
       const doc = readJson(file);
       const e = doc.models["refuseless/solo-catalogo"];
-      check("mirror marks the catalog's entries inferido true", e?.source === "catalogo" && e?.inferred === true, JSON.stringify(e));
+      check("mirror marks the catalog's entries inferred true", e?.source === "catalog" && e?.inferred === true, JSON.stringify(e));
       check("mirror includes manifest and fallback", Boolean(doc.models["claudeAgent/claude-opus-5-5"]) && Boolean(doc.models["refuseless/ergo-1.0"]), Object.keys(doc.models).join(", "));
     }
 
@@ -401,5 +428,5 @@ console.log("\n=== H) legacy name migration (ES -> EN) ===");
   check("writes the settings in English", writtenSettings.alwaysPlan === true && writtenSettings.provider === "refuseless" && !("proveedor" in writtenSettings), JSON.stringify(writtenSettings));
 }
 
-console.log(`\n${testCount - failures}/${testCount} tests ok${failures ? `, ${failures} FALLOS` : ""}`);
+console.log(`\n${testCount - failures}/${testCount} tests ok${failures ? `, ${failures} FAILED` : ""}`);
 process.exit(failures ? 1 : 0);

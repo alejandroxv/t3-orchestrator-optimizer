@@ -1,15 +1,17 @@
 #!/usr/bin/env node
 // hooks/claude-plan-hook.mjs
 //
-// Claude Code PreToolUse hook for «Planificar antes de ejecutar» (`planificarSiempre`)
+// Claude Code PreToolUse hook for «Plan before running» (`alwaysPlan`, legacy key `planificarSiempre`)
 // in T3 Code's Claude threads: the same thing the plugin does in OpenCode threads.
 //
-//   * Outside T3 (no T3CODE_THREAD_ID) or with `planificarSiempre` off: does nothing.
+//   * Outside T3 (no T3CODE_THREAD_ID) or with `alwaysPlan` off: does nothing.
 //   * Subagents (threads with a parent): never blocked (they execute the plan's tasks).
 //   * Confirmed or running plan: lets work and delegation through (the watchdog asks to launch the tasks).
 //   * Draft plan: blocks work until the user confirms or cancels it.
-//   * No plan (or finished/cancelled): blocks work and asks to propose one (proponer_plan
-//     of the delegaciones MCP).
+//   * No plan (or finished/cancelled): blocks work and asks to propose one (propose_plan
+//     of the delegations MCP).
+//
+// The texts are read by the model, so they are in English.
 //
 // Only registered for the work tools (matcher in ~/.claude/settings.json, set by
 // install.mjs), so read tools never go through here. Any failure lets the call through:
@@ -47,8 +49,9 @@ export async function decide({ entry: input, thread: thread, dir, threadInfo: th
   if (!thread) return null;
   if ((settings?.alwaysPlan ?? settings?.["planificarSiempre"]) !== true) return null;
   const tool = String(input?.tool_name ?? "");
-  // The plan's own tools (delegaciones MCP) always pass.
-  if (/delegaciones/i.test(tool)) return null;
+  // The plan's own tools (delegations MCP, legacy server name «delegaciones») always pass,
+  // e.g. mcp__delegations__propose_plan and mcp__delegaciones__proponer_plan.
+  if (/delegations|delegaciones/i.test(tool)) return null;
   const info = threadInfo(thread);
   if (info?.parent) return null; // subagent: it executes a plan task
   // In T3 PLAN MODE the agent runs read-only and its children cannot escalate
@@ -56,8 +59,8 @@ export async function decide({ entry: input, thread: thread, dir, threadInfo: th
   // executed here. All blocks carry a warning so the model tells the user.
   const planModeNotice =
     String(info?.mode ?? "default") === "plan"
-      ? "Ojo: este hilo está en MODO PLAN de T3 (solo lectura, los subagentes no pueden escalar). " +
-        "Avisa al usuario y pídele que cambie el hilo al modo normal para ejecutar. "
+      ? "Note: this thread is in T3's PLAN MODE (read-only, subagents cannot escalate). " +
+        "Tell the user and ask them to switch the thread to the normal mode to execute. "
       : "";
   const plan = plansLib.readPlan(dir, plansLib.threadKey(thread));
   const status = plan.exists && plan.tasks.length ? plan.status : "";
@@ -65,24 +68,25 @@ export async function decide({ entry: input, thread: thread, dir, threadInfo: th
   if (status === "draft") {
     return (
       planModeNotice +
-      "El plan de esta conversación está en BORRADOR: todavía no se ejecuta. Pide al usuario que lo revise y lo " +
-      "confirme en el panel Delegaciones de T3 (Conversaciones → Plan), o que lo cancele. Mientras tanto no " +
-      "trabajes ni delegues."
+      "The plan of this conversation is a DRAFT: it is not executed yet. Ask the user to review it and " +
+      "confirm it in T3's Delegations panel (Conversations → Plan), or to cancel it. Meanwhile do not " +
+      "work or delegate. Reply to the user in the language they use."
     );
   }
   const previous =
     status === "finished"
-      ? "El plan anterior de esta conversación ya terminó: para trabajo nuevo hace falta un plan nuevo. "
+      ? "The previous plan of this conversation has already finished: new work needs a new plan. "
       : status === "cancelled"
-        ? "El plan de esta conversación está cancelado. "
+        ? "The plan of this conversation is cancelled. "
         : "";
   return (
     planModeNotice +
     previous +
-    "Está activado «Planificar antes de ejecutar» (Delegaciones → Ajustes): todavía no puedes trabajar ni delegar. " +
-    "Propón primero un plan con la tool `proponer_plan` del MCP delegaciones (una tarea por paso, con instrucciones " +
-    "completas en cada una). El usuario elegirá qué agente hace cada tarea y lo confirmará en el panel Delegaciones; " +
-    "entonces recibirás la orden de lanzarlas. Puedes leer ficheros para preparar el plan."
+    "“Plan before running” is enabled (Delegations → Settings): you cannot work or delegate yet. " +
+    "First propose a plan with the `propose_plan` tool of the delegations MCP (one task per step, with complete " +
+    "instructions in each one). The user will choose which agent does each task and confirm it in the Delegations panel; " +
+    "then you will receive the order to launch them. You may read files to prepare the plan. " +
+    "Reply to the user in the language they use."
   );
 }
 

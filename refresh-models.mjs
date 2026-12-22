@@ -1,14 +1,14 @@
 #!/usr/bin/env node
 // refresh-models.mjs — updates the Refuseless models from its API.
 //
-// Uso:
+// Usage:
 //   node refresh-models.mjs                 refreshes OpenCode and Pi (the detected ones)
 //   node refresh-models.mjs --opencode      OpenCode only (and therefore T3 Code)
 //   node refresh-models.mjs --pi            Pi only
 //   node refresh-models.mjs --all           both, even if they don't exist yet
 //   node refresh-models.mjs --dry-run       shows what it would do without writing
 //   node refresh-models.mjs --json          JSON output (for scripts/cron)
-//   node refresh-models.mjs --quiet         silencioso salvo errores
+//   node refresh-models.mjs --quiet         silent except for errors
 //   node refresh-models.mjs --api-key K     forces the key (otherwise: env, T3 Code/OpenCode, auth.json)
 //   node refresh-models.mjs --opencode-dir DIR / --pi-dir DIR
 //
@@ -16,6 +16,7 @@
 // normally nothing needs to be passed.
 
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import {
@@ -26,6 +27,59 @@ import {
   REFUSELESS_BASE_URL,
 } from "./lib/refuseless-models.mjs";
 
+// ------------------------------------------------------------------ interface language
+// Same rules as uiLanguage() in lib/delegations-core.mjs.
+
+const LANGUAGE_ENV = "ABLITERATED_OPTIMIZER_LANG";
+
+function pickLanguage(locale) {
+  return /^es(?:[-_]|$)/i.test(String(locale ?? "").trim()) ? "es" : "en";
+}
+
+let languageCache = { file: "", mtimeMs: -1, lang: "" };
+
+function uiLanguage() {
+  const forced = process.env[LANGUAGE_ENV];
+  if (forced && String(forced).trim()) return pickLanguage(forced);
+  const t3DirEnv = String(process.env.ABLITERATED_OPTIMIZER_T3_DIR ?? "").trim();
+  const t3Dir = t3DirEnv ? path.resolve(t3DirEnv) : path.join(os.homedir(), ".t3", "userdata");
+  const file = path.join(t3Dir, "client-settings.json");
+  let mtimeMs = -2;
+  try {
+    mtimeMs = fs.statSync(file).mtimeMs;
+  } catch {
+    // no T3 settings: fall back to the system locale
+  }
+  if (languageCache.file === file && languageCache.mtimeMs === mtimeMs && languageCache.lang) return languageCache.lang;
+  let chosen = "";
+  if (mtimeMs >= 0) {
+    try {
+      const doc = JSON.parse(fs.readFileSync(file, "utf8").replace(/^\uFEFF/, ""));
+      const value = doc && typeof doc === "object" ? String(doc.language ?? "").trim() : "";
+      if (value && value.toLowerCase() !== "auto") chosen = pickLanguage(value);
+    } catch {
+      // unreadable settings: fall back to the system locale
+    }
+  }
+  if (!chosen) {
+    let locale = "";
+    try {
+      locale = Intl.DateTimeFormat().resolvedOptions().locale || "";
+    } catch {
+      locale = "";
+    }
+    chosen = pickLanguage(locale || process.env.LC_ALL || process.env.LANG || "");
+  }
+  languageCache = { file, mtimeMs, lang: chosen };
+  return chosen;
+}
+
+/** Picks the text for the interface language: `L("Saved", "Guardado")`. */
+function L(en, es) {
+  return uiLanguage() === "es" ? es : en;
+}
+
+
 const args = process.argv.slice(2);
 const has = (f) => args.includes(f);
 const val = (f) => {
@@ -33,14 +87,30 @@ const val = (f) => {
   if (i < 0) return undefined;
   const v = args[i + 1];
   if (!v || v.startsWith("--")) {
-    console.error(`error: falta el valor de ${f}`);
+    console.error(L(`error: missing value for ${f}`, `error: falta el valor de ${f}`));
     process.exit(2);
   }
   return v;
 };
 
 if (has("--help") || has("-h")) {
-  console.log(`Uso: node refresh-models.mjs [opciones]
+  console.log(
+    L(
+      `Usage: node refresh-models.mjs [options]
+
+  --opencode          OpenCode / T3 Code only
+  --pi                Pi only
+  --all               both (even if the folders do not exist yet)
+  --api-key KEY       forces the Refuseless key
+  --base-url URL      alternative endpoint (default ${REFUSELESS_BASE_URL})
+  --opencode-dir DIR  OpenCode config (default ${defaultOpencodeDir()})
+  --pi-dir DIR        Pi agent (default ${defaultPiDir()})
+  --dry-run           simulates without writing
+  --json              JSON output
+  --quiet             no informational messages
+  -h, --help          this help
+`,
+      `Uso: node refresh-models.mjs [opciones]
 
   --opencode          solo OpenCode / T3 Code
   --pi                solo Pi
@@ -53,7 +123,9 @@ if (has("--help") || has("-h")) {
   --json              salida JSON
   --quiet             sin mensajes informativos
   -h, --help          esta ayuda
-`);
+`,
+    ),
+  );
   process.exit(0);
 }
 
@@ -90,13 +162,16 @@ if (asJson) {
 } else if (!res.ok) {
   console.error(`error: ${res.error}`);
 } else {
-  console.log(`Refuseless: ${res.models.length} modelos desde ${res.keySource}`);
+  console.log(L(`Refuseless: ${res.models.length} models from ${res.keySource}`, `Refuseless: ${res.models.length} modelos desde ${res.keySource}`));
   if (targets.opencode) {
     const r = res.results.opencode ?? {};
     console.log(
       r.error
         ? `  OpenCode: ERROR ${r.error}`
-        : `  OpenCode: ${r.count} modelos -> ${r.path}${r.removed?.length ? ` (retirados: ${r.removed.join(", ")})` : ""}`,
+        : L(
+            `  OpenCode: ${r.count} models -> ${r.path}${r.removed?.length ? ` (removed: ${r.removed.join(", ")})` : ""}`,
+            `  OpenCode: ${r.count} modelos -> ${r.path}${r.removed?.length ? ` (retirados: ${r.removed.join(", ")})` : ""}`,
+          ),
     );
   }
   if (targets.pi) {
@@ -104,16 +179,32 @@ if (asJson) {
     console.log(
       r.error
         ? `  Pi: ERROR ${r.error}`
-        : `  Pi: ${r.count} modelos -> ${r.path}${r.removed?.length ? ` (retirados: ${r.removed.join(", ")})` : ""}`,
+        : L(
+            `  Pi: ${r.count} models -> ${r.path}${r.removed?.length ? ` (removed: ${r.removed.join(", ")})` : ""}`,
+            `  Pi: ${r.count} modelos -> ${r.path}${r.removed?.length ? ` (retirados: ${r.removed.join(", ")})` : ""}`,
+          ),
     );
   }
   const state = readRefreshState(targets.opencode ? opencodeDir : piDir);
-  if (state.updatedAt) console.log(`  actualizado: ${state.updatedAt}`);
+  if (state.updatedAt) console.log(L(`  updated: ${state.updatedAt}`, `  actualizado: ${state.updatedAt}`));
   for (const cap of Object.values(res.results?.capabilities ?? {})) {
-    if (cap.ok) console.log(`  capacidades: ${cap.file}${cap.changed === false ? " (sin cambios)" : ""}`);
-    else console.log(`  capacidades: AVISO ${cap.error}`);
+    if (cap.ok) {
+      console.log(
+        L(
+          `  capabilities: ${cap.file}${cap.changed === false ? " (no changes)" : ""}`,
+          `  capacidades: ${cap.file}${cap.changed === false ? " (sin cambios)" : ""}`,
+        ),
+      );
+    } else console.log(L(`  capabilities: WARNING ${cap.error}`, `  capacidades: AVISO ${cap.error}`));
   }
-  if (!quiet) console.log("\nReinicia OpenCode / Pi / T3 Code (o pulsa Refresh en Providers) para ver los cambios.");
+  if (!quiet) {
+    console.log(
+      L(
+        "\nRestart OpenCode / Pi / T3 Code (or press Refresh in Providers) to see the changes.",
+        "\nReinicia OpenCode / Pi / T3 Code (o pulsa Refresh en Providers) para ver los cambios.",
+      ),
+    );
+  }
 }
 
 process.exit(res.ok ? 0 : 1);

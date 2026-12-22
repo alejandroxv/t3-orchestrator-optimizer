@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// build.mjs — builds the T3 Code interface with «Delegaciones» as a NATIVE surface of the
+// build.mjs — builds the T3 Code interface with «Delegations» as a NATIVE surface of the
 // right panel and leaves it ready to load with «Custom frontend».
 //
 // Only our own stuff lives in this repo: surface.patch (changes to T3 files) and
@@ -18,18 +18,23 @@
 // Usage:
 //   node t3/native/build.mjs                    everything above
 //   node t3/native/build.mjs --version 0.1.17   another T3 version
-//   node t3/native/build.mjs --guardar-parche   after editing in the cache, dumps the
-//                                                   changes into surface.patch and the panel
-//   --cache <dir>     T3 code cache (default %LOCALAPPDATA%\delegations-t3\t3code)
-//   --destino <dir>   output (default ~/.config/opencode/t3-frontend-native)
-//   --mapas           keeps the .map files (to debug with DevTools)
+//   node t3/native/build.mjs --save-patch       after editing in the cache, dumps the
+//                                               changes into surface.patch and the panel
+//   node t3/native/build.mjs --check [--json]   is a rebuild needed? (exit 0 up to date, 3 rebuild)
+//   --cache <dir>        T3 code cache (default %LOCALAPPDATA%\delegations-t3\t3code)
+//   --destination <dir>  output (default ~/.config/opencode/t3-frontend-native)
+//   --sourcemaps         keeps the .map files (to debug with DevTools)
+//   --job <file>         job state file to update (used by lib/t3-native.mjs)
+//   --notify             system dialog with the result when it finishes
+//   The old Spanish flags are still accepted: --ayuda, --comprobar, --destino, --guardar-parche,
+//   --mapas, --trabajo, --avisar.
 
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { defaultDir } from "../../lib/delegations-core.mjs";
+import { defaultDir, L, migrateLegacyKeys } from "../../lib/delegations-core.mjs";
 import { filesUnder, readAsarHeader, asarNode, defaultAsarPath } from "../frontend-t3.mjs";
 import {
   writeFingerprint,
@@ -92,7 +97,7 @@ export function installedVersion(asar = defaultAsarPath()) {
   return installedT3Version(asar);
 }
 
-// ------------------------------------------------------------------ utilidades
+// ------------------------------------------------------------------ utilities
 
 function step(t) {
   console.log(`\n== ${t}`);
@@ -111,36 +116,99 @@ function run(cmd, args, { cwd, env, quiet: silent = false } = {}) {
   if (r.error) throw new Error(`${cmd}: ${r.error.message}`);
   if (r.status !== 0) {
     const detail = silent ? `\n${(r.stderr || r.stdout || "").trim()}` : "";
-    throw new Error(`${cmd} ${args.join(" ")} terminó con código ${r.status}${detail}`);
+    throw new Error(L(`${cmd} ${args.join(" ")} exited with code ${r.status}${detail}`, `${cmd} ${args.join(" ")} terminó con código ${r.status}${detail}`));
   }
   return r.stdout ?? "";
 }
 
 const git = (cache, args, options = {}) => run("git", ["-C", cache, ...args], options);
 
+/** Options with a value: flag -> key (legacy Spanish aliases included). */
+const VALUE_FLAGS = {
+  "--version": "version",
+  "--cache": "cache",
+  "--destination": "destination",
+  "--job": "job",
+  "--destino": "destination",
+  "--trabajo": "job",
+};
+/** Boolean flags: legacy Spanish alias -> canonical name. */
+const FLAG_ALIASES = {
+  "--ayuda": "--help",
+  "--comprobar": "--check",
+  "--guardar-parche": "--save-patch",
+  "--mapas": "--sourcemaps",
+  "--avisar": "--notify",
+};
+
 function parseArgs(argv) {
   const a = { flags: new Set() };
   for (let i = 0; i < argv.length; i++) {
     const v = argv[i];
-    if (v === "--version" || v === "--cache" || v === "--destino" || v === "--trabajo") a[v.slice(2)] = argv[++i];
-    else a.flags.add(v);
+    if (Object.prototype.hasOwnProperty.call(VALUE_FLAGS, v)) a[VALUE_FLAGS[v]] = argv[++i];
+    else a.flags.add(FLAG_ALIASES[v] ?? v);
   }
   return a;
 }
 
-// ------------------------------------------------------------------ pasos
+function helpText() {
+  return L(
+    `build.mjs — builds the T3 Code interface with “Delegations” as a native surface of the
+right panel, ready to load with “Custom frontend”.
+
+Usage:
+  node t3/native/build.mjs                    downloads T3's code (same version as installed),
+                                              applies surface.patch + DelegationsPanel.tsx, builds
+                                              and copies the result to the destination
+  node t3/native/build.mjs --version 0.1.17   another T3 version
+  node t3/native/build.mjs --save-patch       after editing in the cache, dumps the changes
+                                              into surface.patch and the panel
+  node t3/native/build.mjs --check [--json]   is a rebuild needed? (exit 0 up to date, 3 rebuild)
+
+Options:
+  --cache <dir>        T3 code cache (default ${defaultCacheDir()})
+  --destination <dir>  output (default ${defaultDestination()})
+  --sourcemaps         keeps the .map files (to debug with DevTools)
+  --job <file>         job state file to update (used by the rebuild launcher)
+  --notify             system dialog with the result when it finishes
+  -h, --help           this help
+`,
+    `build.mjs — compila la interfaz de T3 Code con «Delegaciones» como superficie nativa del
+panel derecho, lista para cargar con «Custom frontend».
+
+Uso:
+  node t3/native/build.mjs                    descarga el código de T3 (la misma versión instalada),
+                                              aplica surface.patch + DelegationsPanel.tsx, compila
+                                              y copia el resultado al destino
+  node t3/native/build.mjs --version 0.1.17   otra versión de T3
+  node t3/native/build.mjs --save-patch       tras editar en la caché, vuelca los cambios
+                                              en surface.patch y el panel
+  node t3/native/build.mjs --check [--json]   ¿hace falta reconstruir? (sale 0 al día, 3 reconstruir)
+
+Opciones:
+  --cache <dir>        caché del código de T3 (defecto ${defaultCacheDir()})
+  --destination <dir>  salida (defecto ${defaultDestination()})
+  --sourcemaps         conserva los .map (para depurar con DevTools)
+  --job <fichero>      fichero de estado del trabajo a actualizar (lo usa el lanzador)
+  --notify             diálogo del sistema con el resultado al terminar
+  -h, --help           esta ayuda
+`,
+  );
+}
+
+// ------------------------------------------------------------------ steps
 
 function prepareCache(cache, label) {
   if (!fs.existsSync(path.join(cache, ".git"))) {
     fs.mkdirSync(path.dirname(cache), { recursive: true });
-    console.log(`  clonando ${REPO_T3} (${label}, parcial) en ${cache}`);
+    console.log(L(`  cloning ${REPO_T3} (${label}, partial) into ${cache}`, `  clonando ${REPO_T3} (${label}, parcial) en ${cache}`));
     run("git", ["clone", "--filter=blob:none", "--no-checkout", "--depth", "1", "--branch", label, REPO_T3, cache]);
   } else {
-    console.log(`  caché existente: ${cache}`);
+    console.log(L(`  existing cache: ${cache}`, `  caché existente: ${cache}`));
     git(cache, ["fetch", "--depth", "1", "--filter=blob:none", "origin", "tag", label, "--no-tags"]);
   }
   // Read-only: so that no push can leave the cache.
-  git(cache, ["remote", "set-url", "--push", "origin", "DISABLED-solo-local"]);
+  git(cache, ["remote", "set-url", "--push", "origin", "DISABLED-local-only"]);
   git(cache, ["config", "core.sparseCheckout", "true"]);
   git(cache, ["config", "core.sparseCheckoutCone", "false"]);
   fs.writeFileSync(path.join(cache, ".git", "info", "sparse-checkout"), `${SPARSE_PATTERNS.join("\n")}\n`);
@@ -164,7 +232,7 @@ function applyChanges(cache) {
   try {
     git(cache, ["apply", "--whitespace=nowarn", patch], { quiet: true });
   } catch {
-    console.log("  el parche no entra limpio; probando fusión a 3 bandas");
+    console.log(L("  the patch does not apply cleanly; trying a 3-way merge", "  el parche no entra limpio; probando fusión a 3 bandas"));
     adapted = true;
     try {
       git(cache, ["apply", "--3way", "--whitespace=nowarn", patch]);
@@ -176,31 +244,35 @@ function applyChanges(cache) {
       const others = conflicts.filter((f) => !TRANSLATIONS.test(f));
       if (others.length) {
         throw new Error(
-          `el parche choca con esta versión de T3 en: ${others.join(", ")}. Hay que adaptarlo a mano ` +
-            "(edita en la caché y guarda con --guardar-parche).",
+          L(
+            `the patch conflicts with this T3 version in: ${others.join(", ")}. It has to be adapted by hand ` +
+              "(edit in the cache and save with --save-patch).",
+            `el parche choca con esta versión de T3 en: ${others.join(", ")}. Hay que adaptarlo a mano ` +
+              "(edita en la caché y guarda con --save-patch).",
+          ),
         );
       }
       for (const f of conflicts) {
         const t3 = git(cache, ["show", `:2:${f}`], { quiet: true });
         const panel = git(cache, ["show", `:3:${f}`], { quiet: true });
         const mergeResult = mergeTranslations(t3, panel);
-        if (mergeResult === null) throw new Error(`no pude fusionar las traducciones de ${f}`);
+        if (mergeResult === null) throw new Error(L(`could not merge the translations of ${f}`, `no pude fusionar las traducciones de ${f}`));
         fs.writeFileSync(path.join(cache, ...f.split("/")), mergeResult);
         git(cache, ["add", "--", f]);
-        console.log(`  traducciones fusionadas: ${f}`);
+        console.log(L(`  translations merged: ${f}`, `  traducciones fusionadas: ${f}`));
       }
     }
   }
   const panelDestination = path.join(cache, ...PANEL_IN_T3.split("/"));
   fs.mkdirSync(path.dirname(panelDestination), { recursive: true });
   fs.copyFileSync(PANEL, panelDestination);
-  console.log("  parche aplicado y panel copiado");
+  console.log(L("  patch applied and panel copied", "  parche aplicado y panel copiado"));
   return adapted;
 }
 
 function packageManager(cache) {
   const pm = JSON.parse(fs.readFileSync(path.join(cache, "package.json"), "utf8")).packageManager;
-  if (!/^pnpm@[\w.+-]+$/.test(pm ?? "")) throw new Error(`packageManager inesperado en T3: ${pm}`);
+  if (!/^pnpm@[\w.+-]+$/.test(pm ?? "")) throw new Error(L(`unexpected packageManager in T3: ${pm}`, `packageManager inesperado en T3: ${pm}`));
   return pm.split("+")[0];
 }
 
@@ -214,10 +286,10 @@ function prepareEnv(cache) {
   // Only T3 Connect's public keys (login and relay) from .env.example: no telemetry.
   const example = fs.readFileSync(path.join(cache, ".env.example"), "utf8");
   const lines = example.split(/\r?\n/).filter((l) => /^T3CODE_(CLERK_|RELAY_URL)/.test(l));
-  fs.writeFileSync(env, `# Generado por build.mjs desde .env.example (identificadores públicos)\n${lines.join("\n")}\n`);
+  fs.writeFileSync(env, `# Generated by build.mjs from .env.example (public identifiers)\n${lines.join("\n")}\n`);
 }
 
-function compile(cache, pm, { maps: maps }) {
+function compile(cache, pm, { maps }) {
   const web = path.join(cache, "apps", "web");
   const dist = path.join(web, "dist");
   run("corepack", [pm, "run", "build"], {
@@ -244,9 +316,13 @@ function listFiles(dir, pre = "") {
 
 /** Compares with the installed T3 interface. Names carry a content hash: they are normalized. */
 function verify(dist, asar) {
-  const { header: header, dataStart: dataStart } = readAsarHeader(asar);
+  const { header, dataStart } = readAsarHeader(asar);
   const client = asarNode(header, "apps/server/dist/client");
-  if (!client) return console.log("  el server.asar no trae apps/server/dist/client: no se compara");
+  if (!client) {
+    return console.log(
+      L("  the server.asar does not include apps/server/dist/client: not compared", "  el server.asar no trae apps/server/dist/client: no se compara"),
+    );
+  }
   const HASH = /-[A-Za-z0-9_-]{8}(?=\.(js|css|wasm|woff2?|png|svg|json|mjs|ttf|otf|data|bin)\b)/g;
   // Several files may normalize to the same name (themes, languages): those are not compared.
   const repeated = new Set();
@@ -257,7 +333,7 @@ function verify(dist, asar) {
   const official = new Map();
   const fd = fs.openSync(asar, "r");
   try {
-    for (const { rel, entry: entry } of filesUnder(client)) {
+    for (const { rel, entry } of filesUnder(client)) {
       if (entry.unpacked) continue;
       const b = Buffer.alloc(Number(entry.size));
       fs.readSync(fd, b, 0, b.length, dataStart + Number(entry.offset));
@@ -280,8 +356,18 @@ function verify(dist, asar) {
     if (same) identical++;
     else different.push(k);
   }
-  console.log(`  T3 instalado: ${official.size} ficheros | esta compilación: ${ours.size} | idénticos: ${identical}`);
-  console.log(`  distintos (lo esperado: los trozos que tocan la superficie): ${different.join(", ") || "ninguno"}`);
+  console.log(
+    L(
+      `  installed T3: ${official.size} files | this build: ${ours.size} | identical: ${identical}`,
+      `  T3 instalado: ${official.size} ficheros | esta compilación: ${ours.size} | idénticos: ${identical}`,
+    ),
+  );
+  console.log(
+    L(
+      `  different (expected: the chunks that touch the surface): ${different.join(", ") || "none"}`,
+      `  distintos (lo esperado: los trozos que tocan la superficie): ${different.join(", ") || "ninguno"}`,
+    ),
+  );
 }
 
 /** Copies dist to the destination: deletes what is left over and index.html goes last. */
@@ -307,7 +393,12 @@ function savePatch(cache) {
   } finally {
     git(cache, ["reset", "-q"]);
   }
-  console.log(`surface.patch y DelegationsPanel.tsx actualizados desde la caché (${label}).`);
+  console.log(
+    L(
+      `surface.patch and DelegationsPanel.tsx updated from the cache (${label}).`,
+      `surface.patch y DelegationsPanel.tsx actualizados desde la caché (${label}).`,
+    ),
+  );
 }
 
 // ------------------------------------------------------------------ main
@@ -315,64 +406,87 @@ function savePatch(cache) {
 async function main() {
   const a = parseArgs(process.argv.slice(2));
   const cache = path.resolve(a.cache ?? defaultCacheDir());
-  if (a.flags.has("--ayuda") || a.flags.has("--help")) {
-    console.log(fs.readFileSync(fileURLToPath(import.meta.url), "utf8").split("\n").slice(1, 26).join("\n"));
+  if (a.flags.has("--help") || a.flags.has("-h")) {
+    console.log(helpText());
     return;
   }
-  if (a.flags.has("--guardar-parche")) return savePatch(cache);
-  if (a.flags.has("--comprobar")) return check(a);
+  if (a.flags.has("--save-patch")) return savePatch(cache);
+  if (a.flags.has("--check")) return check(a);
 
   const asar = defaultAsarPath();
   const version = a.version ?? installedVersion(asar);
-  if (!version) throw new Error(`no encuentro T3 instalado (${asar}); indica la versión con --version X.Y.Z`);
+  if (!version) {
+    throw new Error(
+      L(
+        `installed T3 not found (${asar}); give the version with --version X.Y.Z`,
+        `no encuentro T3 instalado (${asar}); indica la versión con --version X.Y.Z`,
+      ),
+    );
+  }
   const destination = path.resolve(a.destination ?? defaultDestination());
 
-  step(`1/5 código de T3 v${version}`);
+  step(L(`1/5 T3 code v${version}`, `1/5 código de T3 v${version}`));
   prepareCache(cache, `v${version}`);
-  step("2/5 superficie «Delegaciones»");
+  step(L("2/5 “Delegations” surface", "2/5 superficie «Delegaciones»"));
   if (applyChanges(cache)) {
     // Adapted to this version: it is saved, so next time it applies cleanly.
     savePatch(cache);
   }
   const pm = packageManager(cache);
-  step(`3/5 dependencias (${pm})`);
+  step(L(`3/5 dependencies (${pm})`, `3/5 dependencias (${pm})`));
   install(cache, pm);
-  step("4/5 compilación");
+  step(L("4/5 build", "4/5 compilación"));
   prepareEnv(cache);
-  const dist = compile(cache, pm, { maps: a.flags.has("--mapas") });
-  step("5/5 comprobación y copia");
+  const dist = compile(cache, pm, { maps: a.flags.has("--sourcemaps") });
+  step(L("5/5 check and copy", "5/5 comprobación y copia"));
   if (fs.existsSync(asar)) verify(dist, asar);
   publish(dist, destination);
   writeFingerprint(destination, { t3Version: version, packageDir: path.resolve(HERE, "..", "..") });
   return { version, destination };
 
-  console.log(`\nListo: ${destination}`);
-  console.log("En T3: Ctrl+K -> «Custom frontend» -> Configure… y elige esa carpeta.");
-  console.log("Para volver: Ctrl+K -> «Custom frontend» -> Restore bundled frontend.");
+  console.log(L(`\nDone: ${destination}`, `\nListo: ${destination}`));
+  console.log(L("In T3: Ctrl+K -> “Custom frontend” -> Configure… and choose that folder.", "En T3: Ctrl+K -> «Custom frontend» -> Configure… y elige esa carpeta."));
+  console.log(L("To go back: Ctrl+K -> “Custom frontend” -> Restore bundled frontend.", "Para volver: Ctrl+K -> «Custom frontend» -> Restore bundled frontend."));
 }
 
-/** --comprobar: is a rebuild needed? Exits 0 if up to date and 3 if a rebuild is advisable. */
+/** --check: is a rebuild needed? Exits 0 if up to date and 3 if a rebuild is advisable. */
 function check(a) {
   const e = nativeState({ dir: defaultDir(), ...(a.destination ? { destination: path.resolve(a.destination) } : {}) });
   if (a.flags.has("--json")) console.log(JSON.stringify(e, null, 2));
-  else if (!e.active) console.log("T3 no está usando el panel nativo (Custom frontend): nada que comprobar.");
-  else if (e.needsRebuild) console.log(`${e.reason}\nReconstruir: node t3/native/build.mjs`);
-  else console.log(`Panel al día: compilado para T3 v${e.builtVersion}.`);
+  else if (!e.active) {
+    console.log(
+      L(
+        "T3 is not using the native panel (Custom frontend): nothing to check.",
+        "T3 no está usando el panel nativo (Custom frontend): nada que comprobar.",
+      ),
+    );
+  } else if (e.needsRebuild) console.log(L(`${e.reason}\nRebuild: node t3/native/build.mjs`, `${e.reason}\nReconstruir: node t3/native/build.mjs`));
+  else console.log(L(`Panel up to date: built for T3 v${e.builtVersion}.`, `Panel al día: compilado para T3 v${e.builtVersion}.`));
   process.exitCode = e.needsRebuild ? 3 : 0;
 }
 
 /** Hint for the user depending on the error (appears in the log, in the UI and in the notice). */
 function errorHint(message) {
   if (/MISSING_EXPORT|is not exported|Cannot find module|error TS\d+/i.test(message)) {
-    return "T3 cambió algo que usa el panel (por ejemplo, una función que ya no existe). Hay que adaptar t3/native/DelegationsPanel.tsx: pídeselo a Claude con el log.";
+    return L(
+      "T3 changed something the panel uses (for example, a function that no longer exists). t3/native/DelegationsPanel.tsx has to be adapted: ask Claude to do it with the log.",
+      "T3 cambió algo que usa el panel (por ejemplo, una función que ya no existe). Hay que adaptar t3/native/DelegationsPanel.tsx: pídeselo a Claude con el log.",
+    );
   }
-  if (/el parche choca/.test(message)) {
-    return "T3 cambió los ficheros donde se engancha el panel. Hay que adaptar t3/native/surface.patch: pídeselo a Claude con el log.";
+  // (Matches the message thrown by applyChanges in either language.)
+  if (/the patch conflicts|el parche choca/.test(message)) {
+    return L(
+      "T3 changed the files the panel hooks into. t3/native/surface.patch has to be adapted: ask Claude to do it with the log.",
+      "T3 cambió los ficheros donde se engancha el panel. Hay que adaptar t3/native/surface.patch: pídeselo a Claude con el log.",
+    );
   }
   if (/clone|fetch|Could not resolve host|unable to access/i.test(message)) {
-    return "No se pudo descargar el código de esta versión de T3: sin conexión, o la versión aún no está publicada en GitHub. Vuelve a intentarlo más tarde.";
+    return L(
+      "The code of this T3 version could not be downloaded: no connection, or the version is not published on GitHub yet. Try again later.",
+      "No se pudo descargar el código de esta versión de T3: sin conexión, o la versión aún no está publicada en GitHub. Vuelve a intentarlo más tarde.",
+    );
   }
-  return "Revisa el log de la reconstrucción.";
+  return L("Check the rebuild log.", "Revisa el log de la reconstrucción.");
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
@@ -385,31 +499,39 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
       // Keeps what the job launcher noted (start, pid…) and adds the result.
       let previous = {};
       try {
-        previous = JSON.parse(fs.readFileSync(job, "utf8"));
+        previous = migrateLegacyKeys(JSON.parse(fs.readFileSync(job, "utf8")));
       } catch {}
-      writeJobAt(job, { start: start, ...previous, ...data, end: new Date().toISOString() });
+      writeJobAt(job, { start, ...previous, ...data, end: new Date().toISOString() });
     } catch {}
   };
   main()
     .then((r) => {
       if (!r?.version) return;
       record({ status: "ok", t3Version: r.version, destination: r.destination });
-      if (a.flags.has("--avisar")) {
+      if (a.flags.has("--notify")) {
         notifyUser(
-          "Delegaciones · panel reconstruido",
-          `El panel Delegaciones ya está compilado para T3 Code v${r.version}. T3 recarga la ventana sola.`,
+          L("Delegations · panel rebuilt", "Delegaciones · panel reconstruido"),
+          L(
+            `The Delegations panel is now built for T3 Code v${r.version}. T3 reloads the window by itself.`,
+            `El panel Delegaciones ya está compilado para T3 Code v${r.version}. T3 recarga la ventana sola.`,
+          ),
         );
       }
     })
     .catch((e) => {
       const hint = errorHint(String(e?.message ?? e));
       console.error(`\nerror: ${e.message}\n${hint}`);
-      record({ status: "error", error: String(e?.message ?? e), hint: hint });
-      if (a.flags.has("--avisar")) {
+      record({ status: "error", error: String(e?.message ?? e), hint });
+      if (a.flags.has("--notify")) {
+        const detail = String(e?.message ?? e).slice(0, 600);
         notifyUser(
-          "Delegaciones · no se pudo reconstruir",
-          `${hint}\n\nEl panel anterior sigue instalado; si T3 falla con él: Ctrl+K → Custom frontend → ` +
-            "Restore bundled frontend.\n\nDetalle: " + String(e?.message ?? e).slice(0, 600),
+          L("Delegations · could not rebuild", "Delegaciones · no se pudo reconstruir"),
+          L(
+            `${hint}\n\nThe previous panel is still installed; if T3 fails with it: Ctrl+K → Custom frontend → ` +
+              `Restore bundled frontend.\n\nDetail: ${detail}`,
+            `${hint}\n\nEl panel anterior sigue instalado; si T3 falla con él: Ctrl+K → Custom frontend → ` +
+              `Restore bundled frontend.\n\nDetalle: ${detail}`,
+          ),
           { error: true },
         );
       }

@@ -1,5 +1,5 @@
 blank_issues_enabled: true
 contact_links:
-  - name: Vulnerabilidad de seguridad
+  - name: Security vulnerability
     url: https://github.com/alejandroxv/t3-orchestrator-optimizer/security/advisories/new
-    about: Avísalo en privado, no en un issue público.
+    about: Report it privately, not in a public issue.

@@ -1,11 +1,11 @@
 #!/usr/bin/env node
 // build-exe.mjs — builds the visual interface into a single executable for Windows.
 //
-// Result: dist/delegaciones.exe  (self-contained: HTML/CSS/JS embedded, no Node install needed)
+// Result: dist/delegations.exe  (self-contained: HTML/CSS/JS embedded, no Node install needed)
 //
 // Two paths, in this order:
 //   1. bun, if it is on the PATH:
-//        bun build --compile --minify --target=bun-windows-x64 ui/server.mjs --outfile dist/delegaciones.exe
+//        bun build --compile --minify --target=bun-windows-x64 ui/server.mjs --outfile dist/delegations.exe
 //   2. Node SEA (Single Executable Applications), if bun is not available:
 //        - a CommonJS bundle is generated at dist/sea-main.cjs (core + server + embedded UI)
 //        - node --experimental-sea-config
@@ -18,15 +18,72 @@
 //   node build-exe.mjs --sea      forces Node SEA
 //   node build-exe.mjs --no-embed  does not regenerate ui/public.generated.mjs
 //   node build-exe.mjs --clean    deletes dist/ before building
+//
+// (Versions before 3.1 produced dist/delegaciones.exe and delegaciones.vbs.)
 
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
 const ROOT_DIR = path.dirname(fileURLToPath(import.meta.url));
+
+// ------------------------------------------------------------------ interface language
+// Same rules as uiLanguage() in lib/delegations-core.mjs.
+
+const LANGUAGE_ENV = "ABLITERATED_OPTIMIZER_LANG";
+
+function pickLanguage(locale) {
+  return /^es(?:[-_]|$)/i.test(String(locale ?? "").trim()) ? "es" : "en";
+}
+
+let languageCache = { file: "", mtimeMs: -1, lang: "" };
+
+function uiLanguage() {
+  const forced = process.env[LANGUAGE_ENV];
+  if (forced && String(forced).trim()) return pickLanguage(forced);
+  const t3DirEnv = String(process.env.ABLITERATED_OPTIMIZER_T3_DIR ?? "").trim();
+  const t3Dir = t3DirEnv ? path.resolve(t3DirEnv) : path.join(os.homedir(), ".t3", "userdata");
+  const file = path.join(t3Dir, "client-settings.json");
+  let mtimeMs = -2;
+  try {
+    mtimeMs = fs.statSync(file).mtimeMs;
+  } catch {
+    // no T3 settings: fall back to the system locale
+  }
+  if (languageCache.file === file && languageCache.mtimeMs === mtimeMs && languageCache.lang) return languageCache.lang;
+  let chosen = "";
+  if (mtimeMs >= 0) {
+    try {
+      const doc = JSON.parse(fs.readFileSync(file, "utf8").replace(/^\uFEFF/, ""));
+      const value = doc && typeof doc === "object" ? String(doc.language ?? "").trim() : "";
+      if (value && value.toLowerCase() !== "auto") chosen = pickLanguage(value);
+    } catch {
+      // unreadable settings: fall back to the system locale
+    }
+  }
+  if (!chosen) {
+    let locale = "";
+    try {
+      locale = Intl.DateTimeFormat().resolvedOptions().locale || "";
+    } catch {
+      locale = "";
+    }
+    chosen = pickLanguage(locale || process.env.LC_ALL || process.env.LANG || "");
+  }
+  languageCache = { file, mtimeMs, lang: chosen };
+  return chosen;
+}
+
+/** Picks the text for the interface language: `L("Saved", "Guardado")`. */
+function L(en, es) {
+  return uiLanguage() === "es" ? es : en;
+}
+
+
 const DIST = path.join(ROOT_DIR, "dist");
-const OUTPUT_EXE = path.join(DIST, "delegaciones.exe");
+const OUTPUT_EXE = path.join(DIST, "delegations.exe");
 const PUBLIC_DIR = path.join(ROOT_DIR, "ui", "public");
 const GENERATED_FILE = path.join(ROOT_DIR, "ui", "public.generated.mjs");
 const SERVER_FILE = path.join(ROOT_DIR, "ui", "server.mjs");
@@ -76,13 +133,13 @@ function generatePublic() {
   ].join("\n");
   fs.writeFileSync(GENERATED_FILE, `${header}export const PUBLIC = ${JSON.stringify(filesMap)};\n`, "utf8");
   const kb = (fs.statSync(GENERATED_FILE).size / 1024).toFixed(1);
-  info(`generado ui/public.generated.mjs (${kb} KB)`);
+  info(L(`generated ui/public.generated.mjs (${kb} KB)`, `generado ui/public.generated.mjs (${kb} KB)`));
 }
 
 // ------------------------------------------------------------------ bun path
 
 function buildWithBun() {
-  info("bun detectado: compilando con `bun build --compile`");
+  info(L("bun detected: building with `bun build --compile`", "bun detectado: compilando con `bun build --compile`"));
   const bunArgs = [
     "build",
     "--compile",
@@ -96,11 +153,11 @@ function buildWithBun() {
   let r = spawnSync("bun", bunArgs, { cwd: ROOT_DIR, encoding: "utf8", stdio: "inherit" });
   if (r.status !== 0) {
     // Some bun versions do not support --windows-hide-console: retry without it.
-    info("reintento sin --windows-hide-console (versión de bun antigua)");
+    info(L("retrying without --windows-hide-console (old bun version)", "reintento sin --windows-hide-console (versión de bun antigua)"));
     const noConsole = bunArgs.filter((a) => a !== "--windows-hide-console");
     r = spawnSync("bun", noConsole, { cwd: ROOT_DIR, encoding: "utf8", stdio: "inherit" });
   }
-  if (r.status !== 0) die("bun build falló (mira la salida de arriba)");
+  if (r.status !== 0) die(L("bun build failed (see the output above)", "bun build falló (mira la salida de arriba)"));
 }
 
 // ------------------------------------------------------------------ Node SEA path
@@ -113,7 +170,7 @@ const RE_EXPORT = /^export\s+(const|let|var|function|async function|class)\s+(\w
  * Converts a dependency-free ESM module into a CommonJS body:
  * - import of node:* -> const ... = require(...)
  * - leading `export ` on a declaration -> removed
- * Returns { cuerpo, imports: Map(module -> declaration), exportados: [] }.
+ * Returns { body, imports: [declaration], exported: [] }.
  */
 function toCommonJs(source) {
   const imports = new Map();
@@ -125,7 +182,7 @@ function toCommonJs(source) {
       imports.set(`const ${bindingName} = require(${JSON.stringify(specifier)});`, true);
       return "";
     }
-    return `/* import omitido: ${specifier} */`;
+    return `/* import skipped: ${specifier} */`;
   });
 
   body = body.replace(RE_IMPORT_NAMES, (_, importedNames, specifier) => {
@@ -133,7 +190,7 @@ function toCommonJs(source) {
       imports.set(`const { ${importedNames.trim()} } = require(${JSON.stringify(specifier)});`, true);
       return "";
     }
-    return `/* import omitido: ${specifier} */`;
+    return `/* import skipped: ${specifier} */`;
   });
 
   body = body.replace(RE_EXPORT, (_, type, bindingName) => {
@@ -141,7 +198,7 @@ function toCommonJs(source) {
     return `${type} ${bindingName}`;
   });
 
-  return { body, imports: [...imports.keys()], exported: exported };
+  return { body, imports: [...imports.keys()], exported };
 }
 
 /** Strips the shebang from a source file. */
@@ -150,7 +207,12 @@ function stripShebang(text) {
 }
 
 function buildWithSea() {
-  info("bun no está disponible: compilando con Node SEA (Single Executable Application)");
+  info(
+    L(
+      "bun is not available: building with Node SEA (Single Executable Application)",
+      "bun no está disponible: compilando con Node SEA (Single Executable Application)",
+    ),
+  );
 
   // 1) CommonJS bundle: core + context + threads + server + embedded UI.
   const coreSrc = toCommonJs(stripShebang(fs.readFileSync(CORE, "utf8")));
@@ -173,24 +235,30 @@ function buildWithSea() {
   };
 
   const requiresCore = /import\s+\*\s+as\s+core\s+from\s+["']\.\.\/lib\/delegations-core\.mjs["'];?/;
-  if (!requiresCore.test(srvSrc.body)) die("ui/server.mjs ya no importa el core como `core`; revisa build-exe.mjs");
+  if (!requiresCore.test(srvSrc.body)) {
+    die(L("ui/server.mjs no longer imports the core as `core`; check build-exe.mjs", "ui/server.mjs ya no importa el core como `core`; revisa build-exe.mjs"));
+  }
 
   // New modules: the server uses them with `import * as`, and threads/context use pieces of the
   // core by name. Each one goes inside a function (IIFE) so its internal names
-  // (`json`, `texto`, `RE_AGENT`…) do not clash with those of the core or the server: only the
+  // (`json`, `text`, `RE_AGENT`…) do not clash with those of the core or the server: only the
   // object it returns is exported, just like an ESM module.
   const requiresContext = /import\s+\*\s+as\s+context\s+from\s+["']\.\.\/lib\/context\.mjs["'];?/;
   const requiresThreads = /import\s+\*\s+as\s+threads\s+from\s+["']\.\.\/lib\/threads\.mjs["'];?/;
   const requiresPlans = /import\s+\*\s+as\s+plans\s+from\s+["']\.\.\/lib\/plans\.mjs["'];?/;
-  if (!requiresContext.test(srvSrc.body)) die("ui/server.mjs ya no importa lib/context.mjs; revisa build-exe.mjs");
-  if (!requiresThreads.test(srvSrc.body)) die("ui/server.mjs ya no importa lib/threads.mjs; revisa build-exe.mjs");
-  if (!requiresPlans.test(srvSrc.body)) die("ui/server.mjs ya no importa lib/plans.mjs; revisa build-exe.mjs");
+  for (const [re, rel] of [
+    [requiresContext, "lib/context.mjs"],
+    [requiresThreads, "lib/threads.mjs"],
+    [requiresPlans, "lib/plans.mjs"],
+  ]) {
+    if (!re.test(srvSrc.body)) die(L(`ui/server.mjs no longer imports ${rel}; check build-exe.mjs`, `ui/server.mjs ya no importa ${rel}; revisa build-exe.mjs`));
+  }
 
   const serverBody = srvSrc.body
-    .replace(requiresCore, "/* core en línea */")
-    .replace(requiresContext, "/* contexto en línea */")
-    .replace(requiresThreads, "/* hilos en línea */")
-    .replace(requiresPlans, "/* planes en línea */");
+    .replace(requiresCore, "/* core inlined */")
+    .replace(requiresContext, "/* context inlined */")
+    .replace(requiresThreads, "/* threads inlined */")
+    .replace(requiresPlans, "/* plans inlined */");
   const requires = [
     ...new Set([...coreSrc.imports, ...contextSrc.imports, ...threadsSrc.imports, ...plansSrc.imports, ...srvSrc.imports]),
   ].join("\n");
@@ -201,7 +269,7 @@ function buildWithSea() {
     const paramName = usesCore ? "core" : "";
     const destructure = usesCore ? `  const { ${[...new Set(usedCoreNames)].join(", ")} } = core;\n` : "";
     return [
-      `// ${bindingName} (aislado: sus nombres internos no chocan con el resto del bundle)`,
+      `// ${bindingName} (isolated: its internal names do not clash with the rest of the bundle)`,
       `const ${bindingName} = (function (${paramName}) {`,
       destructure + src.body,
       `  return { ${src.exported.join(", ")} };`,
@@ -221,7 +289,7 @@ function buildWithSea() {
   }
 
   const bundle = [
-    `// dist/sea-main.cjs — GENERADO por build-exe.mjs. Bundle CommonJS autocontenido.`,
+    `// dist/sea-main.cjs — GENERATED by build-exe.mjs. Self-contained CommonJS bundle.`,
     `"use strict";`,
     requires,
     `globalThis.__ABLITERATED_OPTIMIZER_PUBLIC__ = ${JSON.stringify(publicMap)};`,
@@ -232,10 +300,11 @@ function buildWithSea() {
     "",
     `const core = { ${coreSrc.exported.join(", ")} };`,
     "",
-    isolatedModule("contexto", contextSrc, coreImportNames(contextSource)),
-    isolatedModule("hilos", threadsSrc, coreImportNames(threadsSource)),
+    // The names must match the server's `import * as <name>` (context, threads, plans).
+    isolatedModule("context", contextSrc, coreImportNames(contextSource)),
+    isolatedModule("threads", threadsSrc, coreImportNames(threadsSource)),
     isolatedModule("plans", plansSrc, coreImportNames(plansSource)),
-    "// ---------------------------------------------------------------- servidor",
+    "// ---------------------------------------------------------------- server",
     serverBody,
     "",
   ].join("\n");
@@ -268,15 +337,20 @@ function buildWithSea() {
     encoding: "utf8",
     stdio: "inherit",
   });
-  if (blob.status !== 0) die("node --experimental-sea-config falló (mira la salida de arriba)");
-  info("blob generado dist/sea-prep.blob");
+  if (blob.status !== 0) die(L("node --experimental-sea-config failed (see the output above)", "node --experimental-sea-config falló (mira la salida de arriba)"));
+  info(L("blob generated dist/sea-prep.blob", "blob generado dist/sea-prep.blob"));
 
   // 3) Copy of node.exe.
   fs.copyFileSync(process.execPath, OUTPUT_EXE);
-  info(`copiado node.exe -> ${path.relative(ROOT_DIR, OUTPUT_EXE)}`);
+  info(L(`copied node.exe -> ${path.relative(ROOT_DIR, OUTPUT_EXE)}`, `copiado node.exe -> ${path.relative(ROOT_DIR, OUTPUT_EXE)}`));
 
   // 4) Injection with postject.
-  info("inyectando el blob con postject (requiere npx; la primera vez descarga el paquete)");
+  info(
+    L(
+      "injecting the blob with postject (needs npx; the first time it downloads the package)",
+      "inyectando el blob con postject (requiere npx; la primera vez descarga el paquete)",
+    ),
+  );
   const postject = spawnSync(
     process.platform === "win32" ? "npx.cmd" : "npx",
     [
@@ -291,21 +365,45 @@ function buildWithSea() {
     { cwd: ROOT_DIR, encoding: "utf8", stdio: "inherit", shell: process.platform === "win32" },
   );
   if (postject.status !== 0) {
+    const manual =
+      "`npx --yes postject@1.0.0-alpha.6 dist/delegations.exe NODE_SEA_BLOB dist/sea-prep.blob --sentinel-fuse NODE_SEA_FUSE_fce680ab2cc467b6e072b8b5df1996b2`";
     die(
-      "postject falló. Alternativas:\n" +
-        "  - Instala bun (https://bun.sh) y vuelve a ejecutar `node build-exe.mjs` (vía más sencilla).\n" +
-        "  - Con red: `npx --yes postject@1.0.0-alpha.6 dist/delegaciones.exe NODE_SEA_BLOB dist/sea-prep.blob --sentinel-fuse NODE_SEA_FUSE_fce680ab2cc467b6e072b8b5df1996b2`\n" +
-        "  - Sin red: el .exe no se puede generar; usa `node delegations-ui.mjs` (necesita Node).",
+      L(
+        "postject failed. Alternatives:\n" +
+          "  - Install bun (https://bun.sh) and run `node build-exe.mjs` again (simplest way).\n" +
+          `  - With network: ${manual}\n` +
+          "  - Without network: the .exe cannot be generated; use `node delegations-ui.mjs` (needs Node).",
+        "postject falló. Alternativas:\n" +
+          "  - Instala bun (https://bun.sh) y vuelve a ejecutar `node build-exe.mjs` (vía más sencilla).\n" +
+          `  - Con red: ${manual}\n` +
+          "  - Sin red: el .exe no se puede generar; usa `node delegations-ui.mjs` (necesita Node).",
+      ),
     );
   }
-  info("blob inyectado");
+  info(L("blob injected", "blob inyectado"));
 }
 
 // ------------------------------------------------------------------ main
 
 function main() {
   if (hasFlag("--help") || hasFlag("-h")) {
-    console.log(`build-exe.mjs — genera dist/delegaciones.exe (portable, autocontenido)
+    console.log(
+      L(
+        `build-exe.mjs — builds dist/delegations.exe (portable, self-contained)
+
+Usage:
+  node build-exe.mjs            builds (bun if present; otherwise Node SEA)
+  node build-exe.mjs --bun      forces bun
+  node build-exe.mjs --sea      forces Node SEA
+  node build-exe.mjs --no-embed does not regenerate ui/public.generated.mjs
+  node build-exe.mjs --clean    deletes dist/ before building
+
+The .exe can be copied to any folder and works without Node and without the package next to it:
+it carries the interface's HTML, CSS and JS inside.
+
+Next to the .exe, delegations.vbs is generated, which starts it without a console window.
+`,
+        `build-exe.mjs — genera dist/delegations.exe (portable, autocontenido)
 
 Uso:
   node build-exe.mjs            compila (bun si está; si no, Node SEA)
@@ -317,39 +415,41 @@ Uso:
 El .exe se puede copiar a cualquier carpeta y funciona sin Node y sin el paquete al lado:
 lleva dentro el HTML, el CSS y el JS de la interfaz.
 
-Junto al .exe se genera delegaciones.vbs, que lo arranca sin ventana de consola.
-`);
+Junto al .exe se genera delegations.vbs, que lo arranca sin ventana de consola.
+`,
+      ),
+    );
     return 0;
   }
 
   if (hasFlag("--clean") && fs.existsSync(DIST)) {
     fs.rmSync(DIST, { recursive: true, force: true });
-    info("dist/ borrado");
+    info(L("dist/ deleted", "dist/ borrado"));
   }
   fs.mkdirSync(DIST, { recursive: true });
 
   if (!hasFlag("--no-embed")) generatePublic();
 
   const bun = hasBun();
-  if (hasFlag("--bun") && !bun) die("--bun pedido pero no se encuentra bun en el PATH");
+  if (hasFlag("--bun") && !bun) die(L("--bun requested but bun is not on the PATH", "--bun pedido pero no se encuentra bun en el PATH"));
   if (hasFlag("--sea")) buildWithSea();
   else if (bun) buildWithBun();
   else buildWithSea();
 
-  if (!fs.existsSync(OUTPUT_EXE)) die("no se generó dist/delegaciones.exe");
+  if (!fs.existsSync(OUTPUT_EXE)) die(L("dist/delegations.exe was not generated", "no se generó dist/delegations.exe"));
 
   // Launcher without a console window: the Node SEA .exe opens a black console on
   // double-click. This .vbs starts the same binary with the window hidden.
-  const vbs = path.join(DIST, "delegaciones.vbs");
+  const vbs = path.join(DIST, "delegations.vbs");
   const line = `CreateObject("WScript.Shell").Run """${OUTPUT_EXE}""", 0, False`;
-  fs.writeFileSync(vbs, `' Arranca la interfaz visual sin ventana de consola.\r\n' Generado por build-exe.mjs.\r\n${line}\r\n`, "utf8");
-  info(`lanzador sin consola: ${path.relative(ROOT_DIR, vbs)}`);
+  fs.writeFileSync(vbs, `' Starts the visual interface without a console window.\r\n' Generated by build-exe.mjs.\r\n${line}\r\n`, "utf8");
+  info(L(`launcher without console: ${path.relative(ROOT_DIR, vbs)}`, `lanzador sin consola: ${path.relative(ROOT_DIR, vbs)}`));
 
   const size = (fs.statSync(OUTPUT_EXE).size / (1024 * 1024)).toFixed(1);
   console.log("");
-  info(`listo: ${path.relative(ROOT_DIR, OUTPUT_EXE)} (${size} MB)`);
-  info("doble clic abre la interfaz; `delegaciones.exe --help` muestra las opciones");
-  info("para abrirla sin ventana negra: doble clic en dist\\delegaciones.vbs");
+  info(L(`done: ${path.relative(ROOT_DIR, OUTPUT_EXE)} (${size} MB)`, `listo: ${path.relative(ROOT_DIR, OUTPUT_EXE)} (${size} MB)`));
+  info(L("double-click opens the interface; `delegations.exe --help` shows the options", "doble clic abre la interfaz; `delegations.exe --help` muestra las opciones"));
+  info(L("to open it without a black window: double-click dist\\delegations.vbs", "para abrirla sin ventana negra: doble clic en dist\\delegations.vbs"));
   return 0;
 }
 

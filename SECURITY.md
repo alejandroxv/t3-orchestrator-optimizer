@@ -16,7 +16,7 @@ within a few days; this is a personal project with no dedicated security team.
 | Refuseless key | OpenCode's `auth.json`, Pi's `models.json` and the `REFUSELESS_API_KEY` user variable | **Only** if you pass it with `--api-key`/`--set-key`. Never in `opencode.json` (which uses `{env:REFUSELESS_API_KEY}`), nor in the portable package, nor in the repository. |
 | Credential stored by T3 Code | `~/.local/share/opencode/opencode.db` (`credential` table) | It is **read** (read-only) so it doesn't ask you for the key again. It is not copied anywhere. |
 | Web interface token | `delegations-ui.json` in the configuration folder | Protects the local interface. `node delegations-ui.mjs --reset-token` regenerates it. |
-| T3 Code threads and OpenCode sessions | `~/.t3/userdata/statev2.sqlite`, `opencode.db` | Opened **read-only** for the Conversaciones (Conversations) tab and to follow the plans. |
+| T3 Code threads and OpenCode sessions | `~/.t3/userdata/statev2.sqlite`, `opencode.db` | Opened **read-only** for the Conversations tab and to follow the plans. |
 | Task plans | `plans/` and `session-context.json` in the configuration folder | Local files; they contain the prompts of your tasks. |
 
 ## Network
@@ -31,7 +31,7 @@ within a few days; this is a personal project with no dedicated security team.
 - It listens **only on `127.0.0.1`**; it is not reachable from the network.
 - It requires the token in the URL (`?t=…`) or in the `X-Token` header, compared in constant time.
 - It rejects foreign `Host`/`Origin` (`403`) and bodies that aren't `application/json` (`415`).
-- It sends no CORS headers except on `/t3/sesion`, which only answers T3's app origin.
+- It sends no CORS headers except on `/t3/session` (old alias `/t3/sesion`), which only answers T3's app origin.
 - It can only be embedded by T3's desktop app (`frame-ancestors t3code: t3code-dev:`).
 - `--no-token` disables the token: use it only in trusted environments.
 

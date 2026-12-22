@@ -16,6 +16,10 @@ process.env.ABLITERATED_OPTIMIZER_LANG ??= "es";
 //   F) --uninstall removes the fingerprint.
 //   G) --clean-packages and --dry-run with fake v1/v2 folders next to v3.
 //   H) --dry-run writes nothing when migrating.
+//   I) T3 MCP (--t3-home): registered as "delegations"; a legacy "delegaciones" entry of this
+//      installation is replaced (with backup), one of another installation is kept, uninstall removes both.
+//   J) The legacy skills/gestionar-delegaciones skill is removed (with backup).
+//   K) English interface: --help, --status and --dry-run with ABLITERATED_OPTIMIZER_LANG=en.
 //
 // Everything happens in temporary folders (os.tmpdir()). It does not touch ~/.config/opencode or the
 // scheduled task (--opencode-dir/--pi-dir are used, which already disable the global parts).
@@ -72,7 +76,7 @@ function status(dir) {
   return install(dir, "--status");
 }
 
-/** Same as `instalar`, but against a Pi config folder. */
+/** Same as `install`, but against a Pi config folder. */
 function installPi(dir, ...args) {
   const r = spawnSync(process.execPath, [INSTALL, "--pi", "--pi-dir", dir, ...args], {
     encoding: "utf8",
@@ -313,9 +317,9 @@ console.log("\n=== D2) The merge adds ALL the template's keys ===");
   const openCodeTemplate = readJson(cases[0].template);
   const withoutKey = Object.keys(DEFAULT_SETTINGS).filter((k) => !(k in openCodeTemplate));
   check(
-    "the OpenCode template covers the core's AJUSTES_POR_DEFECTO",
+    "the OpenCode template covers the core's DEFAULT_SETTINGS",
     withoutKey.length === 0,
-    `faltan en la plantilla: ${withoutKey.join(", ")}`,
+    `missing in the template: ${withoutKey.join(", ")}`,
   );
 
   for (const testCase of cases) {
@@ -336,7 +340,7 @@ console.log("\n=== D2) The merge adds ALL the template's keys ===");
     check(
       `${testCase.name}: all the template's keys end up in the file`,
       missing.length === 0,
-      `faltan: ${missing.join(", ")}`,
+      `missing: ${missing.join(", ")}`,
     );
     check(`${testCase.name}: keeps the user's enabled=false`, doc.enabled === false, JSON.stringify(doc.enabled));
     check(`${testCase.name}: keeps the user's mark`, doc.mark === "mi-mark", String(doc.mark));
@@ -348,7 +352,7 @@ console.log("\n=== D2) The merge adds ALL the template's keys ===");
     check(
       `${testCase.name}: the merged keys equal the template's`,
       different.length === 0,
-      `distintas: ${different.join(", ")}`,
+      `different: ${different.join(", ")}`,
     );
     check(
       `${testCase.name}: merged refusalFallback is "auto"`,
@@ -375,7 +379,7 @@ console.log("\n=== E) v3 over v3 ===");
   check("reinstalling v3 says it is already v3", /instalación v3 detectada/.test(r2.out), r2.out);
   check("reinstalling v3 creates no new backups", backups(dir).length === baks1, `${baks1} -> ${backups(dir).length}`);
   check("reinstalling v3 doesn't touch delegations.json", fs.readFileSync(path.join(dir, "delegations.json"), "utf8") === rules1);
-  check("reinstalling v3 keeps instaladoEn", readJson(path.join(dir, FINGERPRINT)).installedAt === fingerprint1.installedAt);
+  check("reinstalling v3 keeps installedAt", readJson(path.join(dir, FINGERPRINT)).installedAt === fingerprint1.installedAt);
   const s = status(dir);
   check("--status says version 3", /versión instalada: 3/.test(s.out), s.out);
 }
@@ -502,6 +506,121 @@ console.log("\n=== H) --dry-run when migrating ===");
   check("--dry-run doesn't touch v1's plugin", fs.readFileSync(path.join(dir, "plugins", "abliterated-optimizer.js"), "utf8") === "// plugin v1\n");
   check("--dry-run doesn't create backups", backups(dir).length === 0, backups(dir).join(", "));
   check("--dry-run doesn't touch the settings", !("askDestination" in readJson(path.join(dir, "abliterated-optimizer.json"))));
+}
+
+// ============================================================ I) T3 MCP: "delegations" and the legacy "delegaciones"
+
+console.log("\n=== I) T3 MCP registration: delegations (and the legacy delegaciones) ===");
+{
+  const dir = tmpDir("mcp");
+  const t3 = tmpDir("mcp-t3");
+  const settingsPath = path.join(t3, "userdata", "settings.json");
+  const elsewhere = path.join(tmpDir("mcp-otra"), "mcp", "delegaciones-mcp.mjs");
+  // A pre-3.1 entry of THIS installation (with the user's env) and an unrelated server.
+  writeFile(
+    settingsPath,
+    JSON.stringify(
+      {
+        theme: "dark",
+        mcpServers: {
+          delegaciones: {
+            enabled: true,
+            transport: { type: "stdio", command: "node", args: [path.join(dir, "mcp", "delegaciones-mcp.mjs")], env: [{ name: "X", value: "1" }] },
+          },
+          other: { enabled: true, transport: { type: "stdio", command: "other", args: [] } },
+        },
+      },
+      null,
+      2,
+    ),
+  );
+  const r = install(dir, "--no-auto", "--offline", "--t3-home", t3);
+  check("install with --t3-home exits 0", r.code === 0, `${r.code} ${r.err}`);
+  const doc = readJson(settingsPath);
+  const entry = doc.mcpServers?.delegations;
+  check("registers the MCP as «delegations»", !!entry && entry.transport?.args?.[0] === path.join(dir, "mcp", "delegations-mcp.mjs"), JSON.stringify(doc.mcpServers));
+  check("removes the legacy «delegaciones» entry of this installation", !("delegaciones" in doc.mcpServers), JSON.stringify(doc.mcpServers));
+  check("carries over the legacy entry's env", JSON.stringify(entry?.transport?.env) === JSON.stringify([{ name: "X", value: "1" }]), JSON.stringify(entry));
+  check("does not touch other servers or keys", doc.mcpServers.other?.transport?.command === "other" && doc.theme === "dark", JSON.stringify(doc));
+  check("says it replaced the legacy entry", /la entrada antigua «delegaciones» se sustituyó por «delegations»/.test(r.out), r.out);
+  check("backs up T3's settings.json", backups(path.join(t3, "userdata")).some((b) => b.startsWith("settings.json.bak-")), backups(t3).join(", "));
+
+  // A legacy entry that points to ANOTHER installation is not ours to replace.
+  writeFile(
+    settingsPath,
+    JSON.stringify({ mcpServers: { ...readJson(settingsPath).mcpServers, delegaciones: { enabled: true, transport: { type: "stdio", command: "node", args: [elsewhere] } } } }, null, 2),
+  );
+  const r2 = install(dir, "--no-auto", "--offline", "--t3-home", t3);
+  check("reinstall exits 0", r2.code === 0, `${r2.code} ${r2.err}`);
+  const doc2 = readJson(settingsPath);
+  check("keeps a «delegaciones» entry of another installation", doc2.mcpServers.delegaciones?.transport?.args?.[0] === elsewhere, JSON.stringify(doc2.mcpServers));
+  check("«delegations» already up to date", /el servidor «delegations» ya estaba al día/.test(r2.out), r2.out);
+
+  // Uninstall removes both names when they run this package's server.
+  writeFile(
+    settingsPath,
+    JSON.stringify({ mcpServers: { ...doc2.mcpServers, delegaciones: { enabled: true, transport: { type: "stdio", command: "node", args: [path.join(dir, "mcp", "delegaciones-mcp.mjs")] } } } }, null, 2),
+  );
+  const u = install(dir, "--uninstall", "--t3-home", t3);
+  check("uninstall with --t3-home exits 0", u.code === 0, `${u.code} ${u.err}`);
+  const doc3 = readJson(settingsPath);
+  check("uninstall removes «delegations» and «delegaciones»", !("delegations" in doc3.mcpServers) && !("delegaciones" in doc3.mcpServers), JSON.stringify(doc3.mcpServers));
+  check("uninstall keeps the other servers", doc3.mcpServers.other?.transport?.command === "other", JSON.stringify(doc3.mcpServers));
+}
+
+// ============================================================ J) legacy skill folder
+
+console.log("\n=== J) Legacy skills/gestionar-delegaciones is cleaned ===");
+{
+  const dir = tmpDir("skill");
+  const legacy = path.join(dir, "skills", "gestionar-delegaciones", "SKILL.md");
+  writeFile(legacy, "---\nname: gestionar-delegaciones\n---\nvieja\n");
+  const r = install(dir, "--no-auto", "--offline");
+  check("install exits 0", r.code === 0, `${r.code} ${r.err}`);
+  check("installs skills/manage-delegations/SKILL.md", fs.existsSync(path.join(dir, "skills", "manage-delegations", "SKILL.md")));
+  check(
+    "the installed skill is the package's",
+    fs.readFileSync(path.join(dir, "skills", "manage-delegations", "SKILL.md"), "utf8") ===
+      fs.readFileSync(path.join(ROOT, "opencode", "skills", "manage-delegations", "SKILL.md"), "utf8"),
+  );
+  check("removes the legacy skill", !fs.existsSync(legacy), r.out);
+  check("leaves a backup of the legacy skill", backups(dir).some((b) => b.includes(path.join("gestionar-delegaciones", "SKILL.md.bak-"))), backups(dir).join(", "));
+  check("reports it as obsolete", /obsoleto  skills\/gestionar-delegaciones\/SKILL\.md/.test(r.out), r.out);
+
+  writeFile(legacy, "vieja otra vez\n");
+  const u = install(dir, "--uninstall");
+  check("uninstall removes the legacy skill too", u.code === 0 && !fs.existsSync(legacy), `${u.code} ${u.err}`);
+}
+
+// ============================================================ K) English interface
+
+console.log("\n=== K) English interface (ABLITERATED_OPTIMIZER_LANG=en) ===");
+{
+  const runEn = (args, lang = "en") =>
+    spawnSync(process.execPath, [INSTALL, ...args], {
+      encoding: "utf8",
+      cwd: ROOT,
+      timeout: 120000,
+      env: { ...process.env, ABLITERATED_OPTIMIZER_LANG: lang },
+    });
+  const help = runEn(["--help"]);
+  check("--help (en) exits 0", help.status === 0, `${help.status} ${help.stderr}`);
+  check("--help (en) is English", /^Usage: node install\.mjs \[options\]/m.test(help.stdout) && /--no-mcp-t3\s+Do not register the “delegations” MCP server/.test(help.stdout), help.stdout);
+  const helpEs = runEn(["--help"], "es");
+  check("--help (es) is Spanish", /^Uso: node install\.mjs \[opciones\]/m.test(helpEs.stdout) && /servidor MCP «delegations»/.test(helpEs.stdout), helpEs.stdout);
+
+  const empty = tmpDir("en-vacia");
+  const s = runEn(["--opencode", "--opencode-dir", empty, "--status"]);
+  check("--status (en) says none", /installed version: none/.test(s.stdout), s.stdout);
+
+  const dir = tmpDir("en-v1");
+  writeFile(path.join(dir, "plugins", "abliterated-optimizer.js"), "// plugin v1\n");
+  writeFile(path.join(dir, "agent", "executor.md"), "---\nmode: subagent\n---\nv1\n");
+  const d = runEn(["--opencode", "--opencode-dir", dir, "--no-auto", "--offline", "--dry-run"]);
+  check("--dry-run (en) exits 0", d.status === 0, `${d.status} ${d.stderr}`);
+  check("--dry-run (en) messages are English", /\[dry-run\] write -> /.test(d.stdout) && /Done\. Final steps:/.test(d.stdout), d.stdout);
+  check("--dry-run (en) shows no Spanish", !/Listo\. Pasos finales|escribir -> |Instalación anterior/.test(d.stdout), d.stdout);
+  check("--dry-run (en) writes nothing", !fs.existsSync(path.join(dir, FINGERPRINT)) && backups(dir).length === 0);
 }
 
 console.log(`\n${tests - failures}/${tests} tests passed`);

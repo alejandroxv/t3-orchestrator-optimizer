@@ -23,9 +23,9 @@
     "todo",
     "question",
     "ask_question",
-    "proponer_plan",
-    "marcar_tarea",
-    "cancelar_plan"
+    "propose_plan",
+    "mark_task",
+    "cancel_plan"
   ],
   "respectedAgents": [],
   "alwaysPlan": false,

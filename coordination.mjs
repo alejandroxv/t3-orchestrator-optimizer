@@ -12,19 +12,23 @@
 //   in `.coordination/` next to this script, so two agents in different folders see each other.
 //
 // PROTOCOL (5 steps)
-//   1. claim the paths you are going to touch      -> node coordination.mjs reclamar ui/public
-//   2. work (or use `ejecutar`, which releases by itself)
+//   1. claim the paths you are going to touch      -> node coordination.mjs claim ui/public
+//   2. work (or use `run`, which releases by itself)
 //   3. commit
-//   4. liberar                                     -> node coordination.mjs liberar ui/public
-//   5. if it blocks you, look at `estado` and wait or talk to the owner
+//   4. release                                     -> node coordination.mjs release ui/public
+//   5. if it blocks you, look at `status` and wait or talk to the owner
 //
 // EXAMPLES
-//   node coordination.mjs reclamar ui/public --agente claude --ttl 1800 --nota "refactor app.js"
-//   node coordination.mjs reclamar ui/public --agente claude --espera 120
-//   node coordination.mjs ejecutar ui/public -- node build-exe.mjs
-//   node coordination.mjs liberar --todo --agente claude
-//   node coordination.mjs estado --json
-//   node coordination.mjs limpiar
+//   node coordination.mjs claim ui/public --agent claude --ttl 1800 --note "refactor app.js"
+//   node coordination.mjs claim ui/public --agent claude --wait 120
+//   node coordination.mjs run ui/public -- node build-exe.mjs
+//   node coordination.mjs release --all --agent claude
+//   node coordination.mjs status --json
+//   node coordination.mjs clean
+//
+// The old Spanish commands and flags are still accepted as aliases (reclamar, liberar, estado,
+// ejecutar, limpiar; --agente, --espera, --forzar, --nota, --sin-pid, --todo), and claim files
+// written by older versions (Spanish keys) are still read.
 //
 // DETAILS
 //   * Normalized paths (separators, without `/**`, `/*` or trailing `/`) resolved against the cwd.
@@ -35,36 +39,323 @@
 //   * Atomic write (tmp + rename) under a directory mutex (`.coordination/.mutex`).
 //   * Zombie (criterion, see also COORDINATION.md):
 //       - TTL expired  -> ALWAYS zombie.
-//       - Dead PID and same host -> zombie ONLY if the age (since `actualizado`) exceeds
-//         HALF the TTL. `reclamar` is ephemeral: an agent claims in one tool-call and works
+//       - Dead PID and same host -> zombie ONLY if the age (since `updatedAt`) exceeds
+//         HALF the TTL. `claim` is ephemeral: an agent claims in one tool-call and works
 //         in the next, so its shell is already dead; without this grace a freshly
 //         created claim would be invalidated instantly. A long-lived process that dies (e.g. the one from
-//         `ejecutar` after a crash) releases as soon as half the TTL has passed.
+//         `run` after a crash) releases as soon as half the TTL has passed.
 //       - Different host -> TTL only (the PID cannot be checked from another machine).
-//       - No `pid` (`--sin-pid`) -> TTL only.
+//       - No `pid` (`--no-pid`) -> TTL only.
 //   * The stored `pid` is that of the CLI's parent process (the shell/agent that invokes it), so
-//     that the claim survives this Node process, which is ephemeral. In `ejecutar` it is the
-//     process itself, which lives exactly as long as the command. `--sin-pid` stores no PID:
+//     that the claim survives this Node process, which is ephemeral. In `run` it is the
+//     process itself, which lives exactly as long as the command. `--no-pid` stores no PID:
 //     for whoever knows the owner is short-lived and wants the claim to depend only
 //     on the TTL.
-//   * Claiming the same thing with the same `--agente` refreshes the TTL (heartbeat) and returns the id.
+//   * Claiming the same thing with the same `--agent` refreshes the TTL (heartbeat) and returns the id.
 //
 // ENVIRONMENT VARIABLES
 //   ABLITERATED_OPTIMIZER_AGENT              default agent name.
 //   ABLITERATED_OPTIMIZER_COORDINATION_DIR    changes the state folder (default `<script>/.coordination`).
 //   ABLITERATED_OPTIMIZER_COORDINATION_ROOT   changes the root that paths are made relative to.
+//   ABLITERATED_OPTIMIZER_LANG               es|en: language of the messages (default: T3 Code's).
 //
 // EXIT CODES
 //   0  ok
 //   1  error (usage, data, I/O)
 //   3  busy (another agent holds the paths)
-//   4  could not claim in `ejecutar` (the command was not run)
+//   4  could not claim in `run` (the command was not run)
 
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
+
+// ------------------------------------------------------------------ interface language
+// Same rules as uiLanguage() in lib/delegations-core.mjs.
+
+const LANGUAGE_ENV = "ABLITERATED_OPTIMIZER_LANG";
+
+function pickLanguage(locale) {
+  return /^es(?:[-_]|$)/i.test(String(locale ?? "").trim()) ? "es" : "en";
+}
+
+let languageCache = { file: "", mtimeMs: -1, lang: "" };
+
+function uiLanguage() {
+  const forced = process.env[LANGUAGE_ENV];
+  if (forced && String(forced).trim()) return pickLanguage(forced);
+  const t3DirEnv = String(process.env.ABLITERATED_OPTIMIZER_T3_DIR ?? "").trim();
+  const t3Dir = t3DirEnv ? path.resolve(t3DirEnv) : path.join(os.homedir(), ".t3", "userdata");
+  const file = path.join(t3Dir, "client-settings.json");
+  let mtimeMs = -2;
+  try {
+    mtimeMs = fs.statSync(file).mtimeMs;
+  } catch {
+    // no T3 settings: fall back to the system locale
+  }
+  if (languageCache.file === file && languageCache.mtimeMs === mtimeMs && languageCache.lang) return languageCache.lang;
+  let chosen = "";
+  if (mtimeMs >= 0) {
+    try {
+      const doc = JSON.parse(fs.readFileSync(file, "utf8").replace(/^\uFEFF/, ""));
+      const value = doc && typeof doc === "object" ? String(doc.language ?? "").trim() : "";
+      if (value && value.toLowerCase() !== "auto") chosen = pickLanguage(value);
+    } catch {
+      // unreadable settings: fall back to the system locale
+    }
+  }
+  if (!chosen) {
+    let locale = "";
+    try {
+      locale = Intl.DateTimeFormat().resolvedOptions().locale || "";
+    } catch {
+      locale = "";
+    }
+    chosen = pickLanguage(locale || process.env.LC_ALL || process.env.LANG || "");
+  }
+  languageCache = { file, mtimeMs, lang: chosen };
+  return chosen;
+}
+
+/** Picks the text for the interface language: `L("Saved", "Guardado")`. */
+function L(en, es) {
+  return uiLanguage() === "es" ? es : en;
+}
+
+// ------------------------------------------------------------------ legacy keys in claim files
+// Same table and function as LEGACY_DATA_KEYS / migrateLegacyKeys in lib/delegations-core.mjs
+// (tests/coordination-smoke.mjs checks that the copy is identical).
+
+const LEGACY_DATA_KEYS = {
+  valor: "value",
+  nombre: "name",
+  enCursoDesde: "runningSince",
+  motivo: "reason",
+  sesId: "sessionId",
+  sesion: "session",
+  tarea: "task",
+  cambiado: "changed",
+  confirmadoEn: "confirmedAt",
+  versionT3: "t3Version",
+  lanzadas: "launched",
+  agentes: "agents",
+  accion: "action",
+  subagentes: "subagents",
+  pares: "pairs",
+  proveedor: "provider",
+  creada: "createdAt",
+  creado: "createdAt",
+  arbol: "tree",
+  capacidades: "capabilities",
+  planDestino: "planDestination",
+  hijos: "children",
+  contenido: "content",
+  regla: "rule",
+  salida: "output",
+  cambios: "changes",
+  hilo: "thread",
+  padre: "parent",
+  ahora: "now",
+  texto: "text",
+  reglaId: "ruleId",
+  carpeta: "folder",
+  actualizada: "updatedAt",
+  detalle: "detail",
+  trabajo: "job",
+  ruta: "path",
+  ultimoPromptEn: "lastPromptAt",
+  planPendiente: "planPending",
+  planEditado: "planEdited",
+  avisado: "notified",
+  hecho: "done",
+  servidor: "server",
+  planes: "plans",
+  paquete: "packageDir",
+  pedido: "requested",
+  errores: "errors",
+  activas: "active",
+  entrada: "entry",
+  planResumen: "planSummary",
+  maxReintentos: "maxRetries",
+  conversaciones: "conversations",
+  permitidas: "allowed",
+  planCerrado: "planClosed",
+  ficheros: "files",
+  marca: "mark",
+  omitido: "skipped",
+  iniciado: "started",
+  desactualizado: "outdated",
+  espera: "wait",
+  planificarSiempre: "alwaysPlan",
+  sugerido: "suggested",
+  puerto: "port",
+  puedeReconstruir: "canRebuild",
+  ajustesError: "settingsError",
+  porque: "why",
+  esperando: "waiting",
+  compilado: "builtAt",
+  respaldo: "fallback",
+  comando: "command",
+  instaladoEn: "installedAt",
+  proveedores: "providers",
+  proyecto: "project",
+  duracionMs: "durationMs",
+  huella: "fingerprint",
+  inicio: "start",
+  limite: "limit",
+  versionCompilada: "builtVersion",
+  delegacionDirecta: "directDelegation",
+  forzado: "forced",
+  proyectos: "projects",
+  rechazada: "rejected",
+  planParalelo: "parallelPlan",
+  confirmado: "confirmed",
+  coste: "cost",
+  apagarConT3: "stopWithT3",
+  planSinActividadMs: "planIdleMs",
+  planMaxReintentos: "planMaxRetries",
+  cabecera: "header",
+  sinHuella: "noFingerprint",
+  fecha: "date",
+  tamano: "size",
+  borrados: "removed",
+  inicioDatos: "dataStart",
+  terminado: "finishedAt",
+  planHilosT3: "planT3Threads",
+  preguntarDestino: "askDestination",
+  respaldoRechazo: "refusalFallback",
+  caido: "down",
+  ocupado: "busy",
+  respaldoAuto: "autoFallback",
+  destino: "destination",
+  planRuta: "planPath",
+  planAviso: "planNotice",
+  exportados: "exported",
+  refrescada: "refreshed",
+  estadoArchivo: "stateFile",
+  quitada: "removed",
+  habilitado: "enabled",
+  atendido: "handled",
+  rol: "role",
+  etiqueta: "label",
+  abrirUi: "openUi",
+  desde: "since",
+  revisadas: "reviewed",
+  nombres: "names",
+  forzadas: "forcedOnes",
+  restante: "remaining",
+  yaEstaba: "alreadyPresent",
+  hija: "child",
+  reintento: "retry",
+  transcurridoMs: "elapsedMs",
+  preguntado: "asked",
+  respuesta: "response",
+  encontradaEnOpenCode: "foundInOpenCode",
+  iniciadoEn: "startedAt",
+  delegacion: "delegation",
+  hijo: "child",
+  modelo: "model",
+  estadoPlan: "planState",
+  intento: "attempt",
+  hora: "time",
+  comprobado: "verified",
+  modeloFalta: "modelMissing",
+  modeloEspacios: "modelSpaces",
+  ajustesArchivo: "settingsFile",
+  nota: "note",
+  abandonada: "abandoned",
+  fusionado: "merged",
+  generado: "generated",
+  resultado: "result",
+  resumen: "summary",
+  entradas: "entries",
+  fichero: "file",
+  antes: "before",
+  contexto: "context",
+  sinNombre: "noName",
+  reglas: "rules",
+  ajustes: "settings",
+  catalogo: "catalog",
+  destinos: "destinations",
+  planTareas: "planTasks",
+  reabrir: "reopen",
+  tareas: "tasks",
+  titulo: "title",
+  estado: "status",
+  orden: "order",
+  cuerpo: "body",
+  sesionHija: "childSession",
+  viaHija: "viaChild",
+  reintentos: "retries",
+  datos: "data",
+  modo: "mode",
+  infoHilo: "threadInfo",
+  sesOpenCode: "openCodeSession",
+  mensajes: "messages",
+  rutaAjustesT3: "t3SettingsPath",
+  escritos: "written",
+  archivos: "files",
+  parejas: "pairResults",
+  clave: "key",
+  rechazo: "refusal",
+  reserva: "reserve",
+  siempre: "always",
+  paralelo: "parallel",
+  en: "at",
+  fin: "end",
+  subagenteDefecto: "defaultSubagent",
+  respetarAgentes: "respectedAgents",
+  patronesRechazo: "refusalPatterns",
+  paresPorDefecto: "defaultPairs",
+  corrupto: "corrupt",
+  corto: "short",
+  directa: "direct",
+  edad: "age",
+  ejemplo: "example",
+  existia: "existed",
+  firma: "signature",
+  frase: "phrase",
+  indice: "index",
+  indices: "indexes",
+  lote: "batch",
+  mejoras: "improvements",
+  otro: "other",
+  pista: "hint",
+  protocolo: "protocol",
+  raiz: "root",
+  resto: "rest",
+  sustituta: "substitute",
+  trozo: "fragment",
+  turno: "turn",
+  vigia: "watchdog",
+  zombi: "zombie",
+  alternativa: "alternative",
+  arranque: "startup",
+  codigo: "code",
+  colores: "colors",
+  legible: "readable",
+  parejaAuto: "autoPair",
+};
+
+/** Returns a copy of `value` with legacy Spanish keys renamed (recursively). */
+function migrateLegacyKeys(value, table = LEGACY_DATA_KEYS) {
+  if (Array.isArray(value)) return value.map((v) => migrateLegacyKeys(v, table));
+  if (!value || typeof value !== "object") return value;
+  const out = {};
+  for (const [k, v] of Object.entries(value)) {
+    const target = Object.prototype.hasOwnProperty.call(table, k) ? table[k] : k;
+    if (target !== k && Object.prototype.hasOwnProperty.call(value, target)) continue;
+    out[target] = migrateLegacyKeys(v, table);
+  }
+  return out;
+}
+
+/**
+ * Claim files written before the move to English used `agente`, `rutas`, `creado`, `actualizado`
+ * and `nota`. The shared table covers `creado` and `nota`; these three are specific to this file.
+ */
+const CLAIM_LEGACY_KEYS = { ...LEGACY_DATA_KEYS, agente: "agent", rutas: "routes", actualizado: "updatedAt" };
 
 // ------------------------------------------------------------------ base paths
 
@@ -104,7 +395,7 @@ function ensureState() {
 function defaultAgent() {
   const env = (process.env.ABLITERATED_OPTIMIZER_AGENT || process.env.DELEGAR_AGENTE || "").trim();
   if (env) return env;
-  let user = "desconocido";
+  let user = "unknown";
   try {
     user = os.userInfo().username;
   } catch {
@@ -190,7 +481,12 @@ function withMutex(fn) {
         /* disappeared in between: retry */
       }
       if (Date.now() - startedAt > MUTEX_MAX_WAIT_MS) {
-        throw new Error(`mutex atascado en ${MUTEX} (más de ${MUTEX_MAX_WAIT_MS / 1000} s)`);
+        throw new Error(
+          L(
+            `mutex stuck at ${MUTEX} (more than ${MUTEX_MAX_WAIT_MS / 1000} s)`,
+            `mutex atascado en ${MUTEX} (más de ${MUTEX_MAX_WAIT_MS / 1000} s)`,
+          ),
+        );
       }
       sleepSync(15 + Math.floor(Math.random() * 35));
     }
@@ -240,11 +536,11 @@ function readClaims() {
     if (!entryName.endsWith(".json")) continue; // ignores .tmp-*
     const filePath = path.join(CLAIMS, entryName);
     try {
-      const rawContent = JSON.parse(fs.readFileSync(filePath, "utf8"));
+      const rawContent = migrateLegacyKeys(JSON.parse(fs.readFileSync(filePath, "utf8")), CLAIM_LEGACY_KEYS);
       if (!rawContent || typeof rawContent !== "object" || !rawContent.id) continue;
       result.push({
         id: String(rawContent.id),
-        agent: String(rawContent.agent || "desconocido"),
+        agent: String(rawContent.agent || "unknown"),
         routes: Array.isArray(rawContent.routes) ? rawContent.routes.map(String) : [],
         createdAt: String(rawContent.createdAt || nowIso()),
         updatedAt: String(rawContent.updatedAt || rawContent.createdAt || nowIso()),
@@ -278,13 +574,13 @@ function ttlExpired(c) {
   return Date.now() > base + c.ttl * 1000;
 }
 
-/** Age of the claim (since `actualizado`, which is the TTL base), in ms. */
+/** Age of the claim (since `updatedAt`, which is the TTL base), in ms. */
 function ageMs(c) {
   const base = Date.parse(c.updatedAt) || Date.parse(c.createdAt) || 0;
   return Date.now() - base;
 }
 
-/** Has a usable PID? `--sin-pid` stores `pid: 0`, and a PID <= 0 is not checked. */
+/** Has a usable PID? `--no-pid` stores `pid: 0`, and a PID <= 0 is not checked. */
 function hasPid(c) {
   return Number.isInteger(c.pid) && c.pid > 0;
 }
@@ -317,9 +613,11 @@ function stateReason(c) {
 }
 
 function zombieReason(c) {
-  if (ttlExpired(c)) return [c.host !== HOST ? "TTL vencido (otro host)" : "TTL vencido"];
+  if (ttlExpired(c)) {
+    return [c.host !== HOST ? L("TTL expired (another host)", "TTL vencido (otro host)") : L("TTL expired", "TTL vencido")];
+  }
   if (c.host === HOST && pidDead(c) && ageMs(c) > (c.ttl * 1000) / 2) {
-    return [`PID ${c.pid} inexistente (edad > mitad del TTL)`];
+    return [L(`PID ${c.pid} does not exist (age > half the TTL)`, `PID ${c.pid} inexistente (edad > mitad del TTL)`)];
   }
   return [];
 }
@@ -336,15 +634,15 @@ function ttlRemainingSec(c) {
 }
 
 function describe(c) {
-  return `${c.id} (${c.agent}${c["nota"] ? `: ${c.note}` : ""})`;
+  return `${c.id} (${c.agent}${c.note ? `: ${c.note}` : ""})`;
 }
 
 // ------------------------------------------------------------------ claim
 
 /**
- * Tries to claim inside a critical section. Returns { ok, id, ... } or { ok:false, conflictos }.
+ * Tries to claim inside a critical section. Returns { ok, id, ... } or { ok:false, conflicts }.
  */
-function tryClaim(routes, { agent, ttl, force: force, note, pid }) {
+function tryClaim(routes, { agent, ttl, force, note, pid }) {
   return withMutex(() => {
     const claims = readClaims();
     const warnings = [];
@@ -363,7 +661,7 @@ function tryClaim(routes, { agent, ttl, force: force, note, pid }) {
       primary.updatedAt = nowIso();
       primary.ttl = ttl;
       if (Number.isInteger(pid) && pid > 0) primary.pid = owner;
-      else delete primary.pid; // --sin-pid: no PID in the JSON, TTL only
+      else delete primary.pid; // --no-pid: no PID in the JSON, TTL only
       primary.host = HOST;
       if (note !== undefined && note !== null) primary.note = note;
       writeClaim(primary);
@@ -379,13 +677,18 @@ function tryClaim(routes, { agent, ttl, force: force, note, pid }) {
       if (!overlapsAny(c.routes, routes)) continue;
       if (isZombie(c)) {
         deleteClaim(c.id);
-        warnings.push(`reclamo ${describe(c)} que estaba zombi (${zombieReason(c).join(", ")})`);
+        warnings.push(
+          L(
+            `claiming ${describe(c)}, which was a zombie (${zombieReason(c).join(", ")})`,
+            `reclamo ${describe(c)} que estaba zombi (${zombieReason(c).join(", ")})`,
+          ),
+        );
         continue;
       }
       if (force) {
         deleteClaim(c.id);
         forced.push(c.agent);
-        warnings.push(`forzado sobre ${c.agent} (${c.id})`);
+        warnings.push(L(`forced over ${c.agent} (${c.id})`, `forzado sobre ${c.agent} (${c.id})`));
         continue;
       }
       conflicts.push(c);
@@ -396,7 +699,8 @@ function tryClaim(routes, { agent, ttl, force: force, note, pid }) {
     // 3. New claim.
     let finalNote = note || "";
     if (forced.length > 0) {
-      const prefix = `forzado sobre ${[...new Set(forced)].join(", ")}`;
+      const owners = [...new Set(forced)].join(", ");
+      const prefix = L(`forced over ${owners}`, `forzado sobre ${owners}`);
       finalNote = finalNote ? `${prefix}: ${finalNote}` : prefix;
     }
     const now = nowIso();
@@ -410,7 +714,7 @@ function tryClaim(routes, { agent, ttl, force: force, note, pid }) {
       host: HOST,
       note: finalNote,
     };
-    // `--sin-pid`: the claim depends only on the TTL (`pid` is not written).
+    // `--no-pid`: the claim depends only on the TTL (`pid` is not written).
     if (Number.isInteger(pid) && pid > 0) claimEntry.pid = owner;
     writeClaim(claimEntry);
     return { ok: true, id: claimEntry.id, refreshed: false, routes, warnings, forcedOnes: forced };
@@ -421,11 +725,14 @@ function conflictMessage(c) {
   const since = new Date(c.createdAt);
   const secs = Math.max(0, Math.round((Date.now() - since.getTime()) / 1000));
   const ttl = ttlRemainingSec(c);
-  const expires = ttl > 0 ? `caduca en ${formatSecs(ttl)}` : "TTL vencido (zombi)";
+  const expires = ttl > 0 ? L(`expires in ${formatSecs(ttl)}`, `caduca en ${formatSecs(ttl)}`) : L("TTL expired (zombie)", "TTL vencido (zombi)");
   return [
-    `ocupado por ${c.agent} (${c.id}) desde hace ${formatSecs(secs)} [${expires}]`,
-    `  rutas: ${c.routes.join(", ")}`,
-    c.note ? `  nota:  ${c.note}` : "",
+    L(
+      `held by ${c.agent} (${c.id}) for ${formatSecs(secs)} [${expires}]`,
+      `ocupado por ${c.agent} (${c.id}) desde hace ${formatSecs(secs)} [${expires}]`,
+    ),
+    L(`  paths: ${c.routes.join(", ")}`, `  rutas: ${c.routes.join(", ")}`),
+    c.note ? L(`  note:  ${c.note}`, `  nota:  ${c.note}`) : "",
   ]
     .filter(Boolean)
     .join("\n");
@@ -445,7 +752,7 @@ function formatSecs(secs) {
 function cmdClaim(options) {
   const routes = normalizeMany(options.routes);
   if (routes.length === 0) {
-    console.error("error: `reclamar` necesita al menos una ruta");
+    console.error(L("error: `claim` needs at least one path", "error: `claim` necesita al menos una ruta"));
     return EX_ERROR;
   }
   const agent = options.agent;
@@ -469,11 +776,15 @@ function cmdClaim(options) {
       return EX_ERROR;
     }
 
-    for (const notice of outcome.warnings || []) console.error(`aviso: ${notice}`);
+    for (const notice of outcome.warnings || []) console.error(L(`warning: ${notice}`, `aviso: ${notice}`));
 
     if (outcome.ok) {
-      const verb = outcome.refreshed ? "refrescada" : "reclamada";
-      console.log(`${verb} ${outcome.id} para ${agent}: ${outcome.routes.join(", ")}`);
+      const list = outcome.routes.join(", ");
+      console.log(
+        outcome.refreshed
+          ? L(`refreshed ${outcome.id} for ${agent}: ${list}`, `refrescada ${outcome.id} para ${agent}: ${list}`)
+          : L(`claimed ${outcome.id} for ${agent}: ${list}`, `reclamada ${outcome.id} para ${agent}: ${list}`),
+      );
       return EX_OK;
     }
 
@@ -483,14 +794,20 @@ function cmdClaim(options) {
     const remaining = Math.max(0, limit - Date.now());
     const sleepMs = Math.min(pause, Math.max(50, remaining));
     if (options.wait > 0) {
-      console.error(`ocupado; reintento en ${sleepMs} ms (quedan ${Math.ceil(remaining / 1000)} s)`);
+      const left = Math.ceil(remaining / 1000);
+      console.error(L(`busy; retrying in ${sleepMs} ms (${left} s left)`, `ocupado; reintento en ${sleepMs} ms (quedan ${left} s)`));
     }
     Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, sleepMs);
   }
 
-  console.error(`ocupado: no pude reclamar ${routes.join(", ")}`);
+  console.error(L(`busy: could not claim ${routes.join(", ")}`, `ocupado: no pude reclamar ${routes.join(", ")}`));
   for (const c of last.conflicts) console.error(`  ${conflictMessage(c)}`);
-  console.error("  espera a que lo libere, usa --espera SEG, o habla con el dueño.");
+  console.error(
+    L(
+      "  wait for it to be released, use --wait SEC, or talk to the owner.",
+      "  espera a que lo libere, usa --wait SEG, o habla con el dueño.",
+    ),
+  );
   return EX_BUSY;
 }
 
@@ -500,7 +817,7 @@ function cmdRelease(options) {
   const routes = normalizeMany(options.routes);
 
   if (!allClaims && routes.length === 0) {
-    console.error("error: `liberar` necesita rutas o `--todo`");
+    console.error(L("error: `release` needs paths or `--all`", "error: `release` necesita rutas o `--all`"));
     return EX_ERROR;
   }
 
@@ -534,9 +851,9 @@ function cmdRelease(options) {
     return EX_ERROR;
   }
 
-  const scope = allClaims ? "todas las reclamaciones" : routes.join(", ");
-  console.log(`liberadas ${released} reclamación(es) de ${agent} (${scope})`);
-  if (refreshed > 0) console.log(`actualizadas ${refreshed} reclamación(es) parcialmente`);
+  const scope = allClaims ? L("all claims", "todas las reclamaciones") : routes.join(", ");
+  console.log(L(`released ${released} claim(s) of ${agent} (${scope})`, `liberadas ${released} reclamación(es) de ${agent} (${scope})`));
+  if (refreshed > 0) console.log(L(`partially updated ${refreshed} claim(s)`, `actualizadas ${refreshed} reclamación(es) parcialmente`));
   return EX_OK;
 }
 
@@ -556,19 +873,29 @@ function cmdStatus(options) {
   }
 
   if (rows.length === 0) {
-    console.log("sin reclamaciones activas");
+    console.log(L("no active claims", "sin reclamaciones activas"));
     return EX_OK;
   }
 
-  const header = ["ID", "AGENTE", "RUTAS", "EDAD", "TTL", "ESTADO", "MOTIVO", "NOTA"];
+  const header = [
+    "ID",
+    L("AGENT", "AGENTE"),
+    L("PATHS", "RUTAS"),
+    L("AGE", "EDAD"),
+    "TTL",
+    L("STATE", "ESTADO"),
+    L("REASON", "MOTIVO"),
+    L("NOTE", "NOTA"),
+  ];
+  const reasonLabel = (reason) => (reason === "free" ? L("free", "libre") : reason);
   const body = rows.map((c) => [
     c.id,
     c.agent,
     c.routes.join(", "),
     formatSecs(c.age),
     formatSecs(Math.max(0, c.remaining)),
-    c.zombie ? "zombi" : "alive",
-    c.reason,
+    c.zombie ? L("zombie", "zombi") : L("alive", "viva"),
+    reasonLabel(c.reason),
     c.note || "-",
   ]);
 
@@ -580,7 +907,14 @@ function cmdStatus(options) {
   for (const row of body) console.log(line(row));
 
   const zombies = rows.filter((c) => c.zombie).length;
-  if (zombies > 0) console.log(`\n${zombies} reclamación(es) zombi; usa \`limpiar\` para borrarlas.`);
+  if (zombies > 0) {
+    console.log(
+      L(
+        `\n${zombies} zombie claim(s); use \`clean\` to delete them.`,
+        `\n${zombies} reclamación(es) zombi; usa \`clean\` para borrarlas.`,
+      ),
+    );
+  }
   return EX_OK;
 }
 
@@ -592,25 +926,31 @@ function cmdClean() {
         if (!isZombie(c)) continue;
         deleteClaim(c.id);
         deleted++;
-        console.log(`borrada ${describe(c)} (${zombieReason(c).join(", ")})`);
+        const why = zombieReason(c).join(", ");
+        console.log(L(`deleted ${describe(c)} (${why})`, `borrada ${describe(c)} (${why})`));
       }
     });
   } catch (err) {
     console.error(`error: ${err.message}`);
     return EX_ERROR;
   }
-  console.log(`limpiar: ${deleted} reclamación(es) caducada(s)/zombi borrada(s)`);
+  console.log(
+    L(
+      `clean: ${deleted} expired/zombie claim(s) deleted`,
+      `clean: ${deleted} reclamación(es) caducada(s)/zombi borrada(s)`,
+    ),
+  );
   return EX_OK;
 }
 
 function cmdRun(options) {
   if (!options.command || options.command.length === 0) {
-    console.error("error: `ejecutar` necesita `-- <comando...>`");
+    console.error(L("error: `run` needs `-- <command...>`", "error: `run` necesita `-- <comando...>`"));
     return EX_ERROR;
   }
   const routes = normalizeMany(options.routes);
   if (routes.length === 0) {
-    console.error("error: `ejecutar` necesita al menos una ruta antes de `--`");
+    console.error(L("error: `run` needs at least one path before `--`", "error: `run` necesita al menos una ruta antes de `--`"));
     return EX_ERROR;
   }
 
@@ -627,15 +967,20 @@ function cmdRun(options) {
     console.error(`error: ${err.message}`);
     return EX_NOT_CLAIMED;
   }
-  for (const notice of outcome.warnings || []) console.error(`aviso: ${notice}`);
+  for (const notice of outcome.warnings || []) console.error(L(`warning: ${notice}`, `aviso: ${notice}`));
   if (!outcome.ok) {
-    console.error(`no se pudo reclamar ${routes.join(", ")}; no ejecuto nada`);
+    console.error(
+      L(
+        `could not claim ${routes.join(", ")}; running nothing`,
+        `no se pudo reclamar ${routes.join(", ")}; no ejecuto nada`,
+      ),
+    );
     for (const c of outcome.conflicts) console.error(`  ${conflictMessage(c)}`);
     return EX_NOT_CLAIMED;
   }
 
   const id = outcome.id;
-  console.log(`reclamada ${id} para ${options.agent}: ${routes.join(", ")}`);
+  console.log(L(`claimed ${id} for ${options.agent}: ${routes.join(", ")}`, `reclamada ${id} para ${options.agent}: ${routes.join(", ")}`));
 
   const releaseAll = () => {
     try {
@@ -663,7 +1008,7 @@ function cmdRun(options) {
       shell: process.platform === "win32" && isBatch,
     });
     if (child.error) {
-      console.error(`error al ejecutar: ${child.error.message}`);
+      console.error(L(`error running the command: ${child.error.message}`, `error al ejecutar: ${child.error.message}`));
       exitCode = EX_ERROR;
     } else if (child.signal) {
       exitCode = 128 + (os.constants.signals[child.signal] || 0);
@@ -677,47 +1022,113 @@ function cmdRun(options) {
     process.removeListener("SIGTERM", onInterrupt);
   }
 
-  console.log(`liberada ${id}`);
+  console.log(L(`released ${id}`, `liberada ${id}`));
   return exitCode;
 }
 
 // ------------------------------------------------------------------ CLI
 
-const OPTIONS_WITH_VALUE = new Set(["--agente", "--ttl", "--espera", "--nota"]);
+/** Canonical commands and their legacy Spanish aliases. */
+const COMMAND_ALIASES = new Map([
+  ["claim", "claim"],
+  ["release", "release"],
+  ["status", "status"],
+  ["run", "run"],
+  ["clean", "clean"],
+  // Legacy aliases
+  ["reclamar", "claim"],
+  ["liberar", "release"],
+  ["estado", "status"],
+  ["ejecutar", "run"],
+  ["limpiar", "clean"],
+]);
+
+/** Options that take a value: flag -> option key (legacy Spanish aliases included). */
+const OPTIONS_WITH_VALUE = new Map([
+  ["--agent", "agent"],
+  ["--ttl", "ttl"],
+  ["--wait", "wait"],
+  ["--note", "note"],
+  // Legacy aliases
+  ["--agente", "agent"],
+  ["--espera", "wait"],
+  ["--nota", "note"],
+]);
+
+/** Boolean options: flag -> option key (legacy Spanish aliases included). */
+const BOOLEAN_OPTIONS = new Map([
+  ["--force", "force"],
+  ["--no-pid", "noPid"],
+  ["--all", "all"],
+  ["--json", "json"],
+  ["--help", "help"],
+  ["-h", "help"],
+  // Legacy aliases
+  ["--forzar", "force"],
+  ["--sin-pid", "noPid"],
+  ["--todo", "all"],
+]);
 
 function help() {
-  const text = `coordinacion — bloqueos por ruta entre agentes
+  const text = L(
+    `coordination — per-path locks between agents
+
+USAGE
+  node coordination.mjs claim   <path...> [--agent NAME] [--ttl SEC] [--wait SEC] [--force] [--no-pid] [--note TEXT]
+  node coordination.mjs release [<path...>] [--agent NAME] [--all]
+  node coordination.mjs status  [--json]
+  node coordination.mjs run     <path...> -- <command...>
+  node coordination.mjs clean
+  node coordination.mjs --help
+
+Options
+  --agent NAME      who claims (default $ABLITERATED_OPTIMIZER_AGENT or user@host).
+  --ttl SEC         life of the claim without a heartbeat (default ${DEFAULT_TTL}).
+  --wait SEC        retries for up to N seconds before giving up (exit 3).
+  --force           breaks a live lock; the new owner's note records it.
+  --no-pid          stores no PID: the claim expires by TTL only (short-lived owner).
+  --note TEXT       short description of what you are going to do.
+  --all             releases all the agent's claims.
+  --json            JSON output (status).
+
+Exit codes
+  0 ok · 1 error · 3 busy · 4 could not claim (run)
+
+State in ${STATE_DIR}
+`,
+    `coordinacion — bloqueos por ruta entre agentes
 
 USO
-  node coordination.mjs reclamar <ruta...> [--agente NOMBRE] [--ttl SEG] [--espera SEG] [--forzar] [--sin-pid] [--nota TEXTO]
-  node coordination.mjs liberar  [<ruta...>] [--agente NOMBRE] [--todo]
-  node coordination.mjs estado   [--json]
-  node coordination.mjs ejecutar <ruta...> -- <comando...>
-  node coordination.mjs limpiar
+  node coordination.mjs claim   <ruta...> [--agent NOMBRE] [--ttl SEG] [--wait SEG] [--force] [--no-pid] [--note TEXTO]
+  node coordination.mjs release [<ruta...>] [--agent NOMBRE] [--all]
+  node coordination.mjs status  [--json]
+  node coordination.mjs run     <ruta...> -- <comando...>
+  node coordination.mjs clean
   node coordination.mjs --help
 
 Opciones
-  --agente NOMBRE   quién reclama (por defecto $ABLITERATED_OPTIMIZER_AGENT o usuario@host).
+  --agent NOMBRE    quién reclama (por defecto $ABLITERATED_OPTIMIZER_AGENT o usuario@host).
   --ttl SEG         vida de la reclamación sin heartbeat (por defecto ${DEFAULT_TTL}).
-  --espera SEG      reintenta hasta N segundos antes de rendirse (exit 3).
-  --forzar          rompe un bloqueo vivo; la nota del nuevo dueño lo deja constancia.
-  --sin-pid         no guarda PID: la reclamación caduca solo por TTL (dueño efímero).
-  --nota TEXTO      descripción corta de lo que vas a hacer.
-  --todo            libera todas las reclamaciones del agente.
-  --json            salida JSON (estado).
+  --wait SEG        reintenta hasta N segundos antes de rendirse (exit 3).
+  --force           rompe un bloqueo vivo; la nota del nuevo dueño lo deja constancia.
+  --no-pid          no guarda PID: la reclamación caduca solo por TTL (dueño efímero).
+  --note TEXTO      descripción corta de lo que vas a hacer.
+  --all             libera todas las reclamaciones del agente.
+  --json            salida JSON (status).
 
 Códigos de salida
-  0 ok · 1 error · 3 ocupado · 4 no se pudo reclamar (ejecutar)
+  0 ok · 1 error · 3 ocupado · 4 no se pudo reclamar (run)
 
 Estado en ${STATE_DIR}
-`;
+`,
+  );
   console.log(text);
   return EX_OK;
 }
 
 function usageError(message) {
   console.error(`error: ${message}`);
-  console.error("prueba `node coordination.mjs --help`");
+  console.error(L("try `node coordination.mjs --help`", "prueba `node coordination.mjs --help`"));
   return EX_ERROR;
 }
 
@@ -749,30 +1160,27 @@ function parseArgs(argv) {
   for (let i = 0; i < rest.length; i++) {
     const arg = rest[i];
     if (OPTIONS_WITH_VALUE.has(arg)) {
+      const key = OPTIONS_WITH_VALUE.get(arg);
       const value = rest[i + 1];
-      if (value === undefined) throw new Error(`falta el valor de ${arg}`);
+      if (value === undefined) throw new Error(L(`missing value for ${arg}`, `falta el valor de ${arg}`));
       i++;
-      if (arg === "--agente") options.agent = value;
-      else if (arg === "--nota") options.note = value;
-      else if (arg === "--ttl") {
+      if (key === "agent") options.agent = value;
+      else if (key === "note") options.note = value;
+      else if (key === "ttl") {
         const n = Number(value);
-        if (!Number.isFinite(n) || n <= 0) throw new Error(`--ttl inválido: ${value}`);
+        if (!Number.isFinite(n) || n <= 0) throw new Error(L(`invalid --ttl: ${value}`, `--ttl inválido: ${value}`));
         options.ttl = Math.round(n);
-      } else if (arg === "--espera") {
+      } else if (key === "wait") {
         const n = Number(value);
-        if (!Number.isFinite(n) || n < 0) throw new Error(`--espera inválido: ${value}`);
+        if (!Number.isFinite(n) || n < 0) throw new Error(L(`invalid ${arg}: ${value}`, `${arg} inválido: ${value}`));
         options.wait = n;
       }
-    } else if (arg === "--forzar") options.force = true;
-    else if (arg === "--sin-pid") options.noPid = true;
-    else if (arg === "--todo") options.all = true;
-    else if (arg === "--json") options.json = true;
-    else if (arg === "--help" || arg === "-h") options.help = true;
-    else if (arg.startsWith("-")) throw new Error(`opción desconocida: ${arg}`);
+    } else if (BOOLEAN_OPTIONS.has(arg)) options[BOOLEAN_OPTIONS.get(arg)] = true;
+    else if (arg.startsWith("-")) throw new Error(L(`unknown option: ${arg}`, `opción desconocida: ${arg}`));
     else options.routes.push(arg);
   }
 
-  return { command: command, options };
+  return { command, options };
 }
 
 function main(argv) {
@@ -787,25 +1195,25 @@ function main(argv) {
   let command;
   let options;
   try {
-    ({ command: command, options } = parseArgs(argv));
+    ({ command, options } = parseArgs(argv));
   } catch (err) {
     return usageError(err.message);
   }
   if (options.help) return help();
 
-  switch (command) {
-    case "reclamar":
+  switch (COMMAND_ALIASES.get(command)) {
+    case "claim":
       return cmdClaim(options);
-    case "liberar":
+    case "release":
       return cmdRelease(options);
-    case "estado":
+    case "status":
       return cmdStatus(options);
-    case "ejecutar":
+    case "run":
       return cmdRun(options);
-    case "limpiar":
+    case "clean":
       return cmdClean();
     default:
-      return usageError(`comando desconocido: ${command}`);
+      return usageError(L(`unknown command: ${command}`, `comando desconocido: ${command}`));
   }
 }
 

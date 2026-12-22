@@ -31,6 +31,11 @@ antes de ejecutarse e integración en T3 Code.
 >    OpenCode no funciona en T3 Code. (La única excepción es Pi, que tiene su propia extensión con
 >    menos funciones.)
 
+> [!NOTE]
+> **Idioma.** El código, la documentación para desarrolladores y la referencia técnica completa
+> ([REFERENCE.md](REFERENCE.md)) están en inglés. La interfaz sigue el idioma de T3 Code (ver
+> [Idioma de la interfaz](#idioma)); las capturas de abajo muestran la versión en español.
+
 ![Pestaña Reglas de la interfaz](docs/screenshots/ui-01-rules-light.png)
 
 ---
@@ -49,10 +54,11 @@ antes de ejecutarse e integración en T3 Code.
 10. [Privacidad y seguridad](#seguridad)
 11. [Solución de problemas](#problemas)
 12. [Desarrollo y pruebas](#desarrollo)
-13. [Licencia](#licencia)
+13. [Idioma de la interfaz](#idioma)
+14. [Licencia](#licencia)
 
-La **referencia completa** (todas las opciones, ficheros, flujos y límites) está en
-[REFERENCIA.md](REFERENCIA.md).
+La **referencia técnica completa** (todas las opciones, ficheros, flujos y límites) está en
+[REFERENCE.md](REFERENCE.md), en inglés.
 
 ---
 
@@ -174,7 +180,7 @@ Hay tres formas de delegar (los «tipos» de regla):
   tarea en un destino sano (plan B o un subagente cuyo modelo funcione), avisando en la sesión.
 - **Parejas automáticas** para todos los modelos `*-abliterated`, recalculadas en cada refresco de
   modelos (también al arrancar T3): un modelo nuevo encuentra su gemelo normal sin configurar nada.
-- **Integración en T3 Code**: servidor MCP `delegaciones`, panel «Delegaciones» en la barra lateral
+- **Integración en T3 Code**: servidor MCP `delegations`, panel «Delegaciones» en la barra lateral
   y hook de Claude Code.
 - **Modelos siempre al día**: la lista de modelos de Refuseless se lee de su API y se refresca
   al arrancar T3 y cada 6 horas (tarea programada en Windows, `cron` en macOS/Linux).
@@ -243,7 +249,9 @@ En Windows también puedes hacer doble clic en `install.cmd`; en macOS/Linux,
 ### Paquete portable (otro PC, sin git)
 
 ```bash
-node package.mjs    # genera dist/t3-orchestrator-optimizer-3.0.0.zip
+node package.mjs    # genera dist/t3-orchestrator-optimizer-<versión>.zip
+node package.mjs --out ../builds --force   # otra carpeta de salida, sobrescribiendo un paquete anterior
+node package.mjs --no-zip                  # solo la carpeta, sin comprimir
 ```
 
 Copia el ZIP al otro equipo, descomprímelo y ejecuta `install.cmd` (Windows) o `./install.sh`.
@@ -257,7 +265,7 @@ Todo con copia de seguridad `.bak-<fecha>` antes de modificar un fichero existen
 |---|---|
 | `~/.config/opencode/` | Proveedor `refuseless` en `opencode.json`, plugin, subagentes `executor*.md`, ajustes, reglas, CLI, interfaz web, MCP y hook |
 | `~/.pi/agent/` | Solo con `--pi`/`--all`: proveedor en `models.json`, extensión, subagentes y ajustes |
-| `~/.t3/userdata/settings.json` | Registra el servidor MCP `delegaciones` (sin tocar tus otros servidores) |
+| `~/.t3/userdata/settings.json` | Registra el servidor MCP `delegations` (sin tocar tus otros servidores; sustituye la entrada `delegaciones` antigua de esta instalación) |
 | `~/.claude/settings.json` | Añade un hook `PreToolUse` (conserva tus otros hooks) |
 | `~/.refuseless-models/` | Copia del script de refresco + tarea programada `Refuseless-Models-Refresh` (o línea de `cron`) |
 
@@ -305,16 +313,16 @@ Se guarda en `auth.json` (OpenCode), `models.json` (Pi) y como variable de usuar
 T3 Code lanza OpenCode por debajo, así que **el plugin funciona en T3 sin hacer nada más** en
 cuanto reinicias T3. Además hay cuatro piezas opcionales, de menos a más integración:
 
-### 1. Servidor MCP `delegaciones` (automático)
+### 1. Servidor MCP `delegations` (automático)
 
 Da a **todos** los agentes de T3 (Claude, Codex, OpenCode, Pi…) las herramientas
-`proponer_plan`, `ver_plan`, `ver_destinos`, `marcar_tarea` y `cancelar_plan`, para que
+`propose_plan`, `get_plan`, `list_destinations`, `mark_task` y `cancel_plan`, para que
 cualquier hilo pueda llevar un plan de tareas. El instalador lo registra solo si detecta T3. Si lo
 instalaste con `--no-mcp-t3`, o quieres hacerlo a mano, añade esto a
 `~/.t3/userdata/settings.json` dentro de `mcpServers` (ajusta las rutas):
 
 ```json
-"delegaciones": {
+"delegations": {
   "enabled": true,
   "transport": {
     "type": "stdio",
@@ -370,9 +378,12 @@ Se omite con `--no-hook-claude`.
 
 - Se arranca sola al abrir T3 (y se apaga con él). La URL con el token se imprime al arrancarla a
   mano y se guarda en `~/.config/opencode/delegations-ui.json`.
-- A mano: `node ~/.config/opencode/delegations-ui.mjs` (abre el navegador).
-- Desde el chat: pide «abre la interfaz de delegaciones»; la herramienta `abrir_ui` devuelve la
+- A mano: `node ~/.config/opencode/delegations-ui.mjs` (abre el navegador). El plugin la arranca
+  con `--watch-parent`, que la apaga cuando muere el servidor de OpenCode dueño.
+- Desde el chat: pide «abre la interfaz de delegaciones»; la herramienta `open_ui` devuelve la
   URL y el agente puede abrirla en el navegador integrado de T3.
+- Ejecutable (opcional, Windows): `node build-exe.mjs` compila la interfaz en un único
+  `dist/delegations.exe` autocontenido que no necesita Node instalado.
 
 ---
 
@@ -392,9 +403,25 @@ node delegations.mjs validate
 ```
 
 **Planes de tareas.** Activa «Planificar antes de ejecutar» en *Ajustes*. El orquestador tendrá que
-proponer un plan (`proponer_plan`); lo revisas en *Conversaciones → Plan de tareas*, eliges el
+proponer un plan (`propose_plan`); lo revisas en *Conversaciones → Plan de tareas*, eliges el
 destino de cada tarea y pulsas **Ejecutar plan**. Las tareas se lanzan como subagentes de T3 y su
-estado se sigue solo.
+estado se sigue solo. Un plan se puede reabrir desde la misma vista para editarlo de nuevo.
+
+**Desde el chat** (OpenCode / T3): el plugin registra además `list_rules`, `list_destinations`,
+`list_capabilities`, `set_rule_enabled`, `set_destination` y `open_ui`, para que pidas al agente
+ver o cambiar la configuración sin salir del hilo.
+
+**Agentes trabajando en la misma carpeta.** `node coordination.mjs claim <rutas> --agent NOMBRE`
+pone un bloqueo por ruta en disco (`release`, `status`, `run`, `clean`; opciones `--wait`,
+`--force`, `--note`, `--no-pid`, `--all`). Ver [COORDINATION.md](COORDINATION.md) (en inglés).
+
+> **Los nombres antiguos siguen funcionando.** Las versiones anteriores usaban nombres públicos en
+> español: servidor MCP `delegaciones` y herramientas `proponer_plan`, `ver_plan`, `marcar_tarea`,
+> `cancelar_plan`, `ver_destinos`; herramientas del plugin `abrir_ui`, `ver_reglas`,
+> `ver_capacidades`, `activar_regla`, `fijar_destino`; rutas como `/api/estado` o
+> `/api/sesion/:id/plan/confirmar`; opciones como `--agente`, `--forzar`, `--salida`, `--sin-zip`
+> o `--vigilar-padre`; `dist/delegaciones.exe`. Todos se siguen aceptando como alias, y los ficheros
+> de datos escritos por versiones anteriores se siguen leyendo.
 
 **Pausar o reactivar** la delegación al instante, sin reiniciar:
 
@@ -474,7 +501,7 @@ Detalles y cómo avisar de una vulnerabilidad: [SECURITY.md](SECURITY.md).
 | `parent_not_active` al delegar en Claude | Error transitorio de T3: reintentar una vez funciona. |
 
 Para depurar: `OPENCODE_ABLITERATED_OPTIMIZER_DEBUG=/ruta/optimizer.log` (OpenCode) o `PI_ABLITERATED_OPTIMIZER_DEBUG` (Pi).
-Más casos en [REFERENCIA.md](REFERENCIA.md#problemas).
+Más casos en [REFERENCE.md](REFERENCE.md#troubleshooting) (en inglés).
 
 ---
 
@@ -488,7 +515,19 @@ npm test            # solo la suite principal (CLI + instalador)
 
 Las pruebas trabajan en carpetas temporales y no tocan tu configuración. La estructura del
 repositorio, la API de la interfaz y los detalles internos están en
-[REFERENCIA.md](REFERENCIA.md#estructura); cómo contribuir, en [CONTRIBUTING.md](CONTRIBUTING.md).
+[REFERENCE.md](REFERENCE.md#repo-structure) (en inglés); cómo contribuir, en
+[CONTRIBUTING.md](CONTRIBUTING.md).
+
+---
+
+<a id="idioma"></a>
+## Idioma de la interfaz
+
+La interfaz —web, panel de T3, CLI, instalador y los avisos que aparecen en el chat— sigue **el
+idioma de T3 Code**: español si T3 Code está en español, inglés en cualquier otro caso. Para forzar
+uno, define `ABLITERATED_OPTIMIZER_LANG=es` o `ABLITERATED_OPTIMIZER_LANG=en`. Los prompts que se
+envían a los modelos están en inglés, y los modelos te responden en el idioma en que les escribas.
+Detalles en [REFERENCE.md](REFERENCE.md#interface-language) (en inglés).
 
 ---
 

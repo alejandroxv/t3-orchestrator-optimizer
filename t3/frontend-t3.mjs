@@ -20,9 +20,10 @@
 //
 // Usage:
 //   node t3/frontend-t3.mjs                 syncs (the plugin also calls it)
-//   node t3/frontend-t3.mjs --forzar        copies even if the fingerprint says it is up to date
-//   node t3/frontend-t3.mjs --estado        only reports (writes nothing)
-//   options: --dir <config> --asar <server.asar> --destino <folder> --quiet --json
+//   node t3/frontend-t3.mjs --force         copies even if the fingerprint says it is up to date
+//   node t3/frontend-t3.mjs --status        only reports (writes nothing)
+//   options: --dir <config> --asar <server.asar> --destination <folder> --quiet --json
+//   (the old Spanish flags --forzar, --estado and --destino are still accepted)
 
 import fs from "node:fs";
 import path from "node:path";
@@ -31,6 +32,59 @@ import crypto from "node:crypto";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
+
+// ------------------------------------------------------------------ interface language
+// Same rules as uiLanguage() in lib/delegations-core.mjs.
+
+const LANGUAGE_ENV = "ABLITERATED_OPTIMIZER_LANG";
+
+function pickLanguage(locale) {
+  return /^es(?:[-_]|$)/i.test(String(locale ?? "").trim()) ? "es" : "en";
+}
+
+let languageCache = { file: "", mtimeMs: -1, lang: "" };
+
+function uiLanguage() {
+  const forced = process.env[LANGUAGE_ENV];
+  if (forced && String(forced).trim()) return pickLanguage(forced);
+  const t3DirEnv = String(process.env.ABLITERATED_OPTIMIZER_T3_DIR ?? "").trim();
+  const t3Dir = t3DirEnv ? path.resolve(t3DirEnv) : path.join(os.homedir(), ".t3", "userdata");
+  const file = path.join(t3Dir, "client-settings.json");
+  let mtimeMs = -2;
+  try {
+    mtimeMs = fs.statSync(file).mtimeMs;
+  } catch {
+    // no T3 settings: fall back to the system locale
+  }
+  if (languageCache.file === file && languageCache.mtimeMs === mtimeMs && languageCache.lang) return languageCache.lang;
+  let chosen = "";
+  if (mtimeMs >= 0) {
+    try {
+      const doc = JSON.parse(fs.readFileSync(file, "utf8").replace(/^\uFEFF/, ""));
+      const value = doc && typeof doc === "object" ? String(doc.language ?? "").trim() : "";
+      if (value && value.toLowerCase() !== "auto") chosen = pickLanguage(value);
+    } catch {
+      // unreadable settings: fall back to the system locale
+    }
+  }
+  if (!chosen) {
+    let locale = "";
+    try {
+      locale = Intl.DateTimeFormat().resolvedOptions().locale || "";
+    } catch {
+      locale = "";
+    }
+    chosen = pickLanguage(locale || process.env.LC_ALL || process.env.LANG || "");
+  }
+  languageCache = { file, mtimeMs, lang: chosen };
+  return chosen;
+}
+
+/** Picks the text for the interface language: `L("Saved", "Guardado")`. */
+function L(en, es) {
+  return uiLanguage() === "es" ? es : en;
+}
+
 
 /** Bump when the way of integrating changes (forces a resync). */
 export const INTEGRATION_VERSION = 1;
@@ -41,7 +95,7 @@ const CLIENT_FOLDER = "apps/server/dist/client";
 const LOCK = ".delegations-t3.lock";
 const LOCK_EXPIRY_MS = 10 * 60 * 1000;
 
-// ------------------------------------------------------------------ rutas
+// ------------------------------------------------------------------ paths
 
 export function defaultAsarPath() {
   if (process.platform === "win32") {
@@ -71,16 +125,16 @@ export function readAsarHeader(asarPath) {
   const fd = fs.openSync(asarPath, "r");
   try {
     const hdr = Buffer.alloc(8);
-    if (fs.readSync(fd, hdr, 0, 8, 0) !== 8) throw new Error("asar truncado");
-    if (hdr.readUInt32LE(0) !== 4) throw new Error("no parece un .asar (cabecera rara)");
+    if (fs.readSync(fd, hdr, 0, 8, 0) !== 8) throw new Error(L("truncated asar", "asar truncado"));
+    if (hdr.readUInt32LE(0) !== 4) throw new Error(L("does not look like an .asar (odd header)", "no parece un .asar (cabecera rara)"));
     const headerSize = hdr.readUInt32LE(4);
-    if (headerSize < 8 || headerSize > 512 * 1024 * 1024) throw new Error("cabecera asar fuera de rango");
+    if (headerSize < 8 || headerSize > 512 * 1024 * 1024) throw new Error(L("asar header out of range", "cabecera asar fuera de rango"));
     const pickle = Buffer.alloc(headerSize);
-    if (fs.readSync(fd, pickle, 0, headerSize, 8) !== headerSize) throw new Error("cabecera asar truncada");
+    if (fs.readSync(fd, pickle, 0, headerSize, 8) !== headerSize) throw new Error(L("truncated asar header", "cabecera asar truncada"));
     const jsonLength = pickle.readUInt32LE(4);
-    if (8 + jsonLength > headerSize) throw new Error("cabecera asar inconsistente");
+    if (8 + jsonLength > headerSize) throw new Error(L("inconsistent asar header", "cabecera asar inconsistente"));
     const header = JSON.parse(pickle.toString("utf8", 8, 8 + jsonLength));
-    return { header: header, dataStart: 8 + headerSize };
+    return { header, dataStart: 8 + headerSize };
   } finally {
     fs.closeSync(fd);
   }
@@ -96,7 +150,7 @@ export function asarNode(header, rel) {
   return node;
 }
 
-/** Files under a folder node: [{rel, entrada}] (rel with "/"). Ignores links. */
+/** Files under a folder node: [{rel, entry}] (rel with "/"). Ignores links. */
 export function filesUnder(node, prefix = "") {
   const outside = [];
   for (const [entryName, child] of Object.entries(node?.files ?? {})) {
@@ -116,13 +170,13 @@ function readAsarFile(fd, asarPath, dataStart, relInAsar, entry) {
   const size = Number(entry.size);
   const fromPos = Number(entry.offset);
   if (!Number.isSafeInteger(size) || !Number.isSafeInteger(fromPos) || size < 0 || fromPos < 0) {
-    throw new Error(`entrada asar inválida: ${relInAsar}`);
+    throw new Error(L(`invalid asar entry: ${relInAsar}`, `entrada asar inválida: ${relInAsar}`));
   }
   const buf = Buffer.alloc(size);
   let bytesRead = 0;
   while (bytesRead < size) {
     const n = fs.readSync(fd, buf, bytesRead, size - bytesRead, dataStart + fromPos + bytesRead);
-    if (n <= 0) throw new Error(`asar truncado leyendo ${relInAsar}`);
+    if (n <= 0) throw new Error(L(`truncated asar while reading ${relInAsar}`, `asar truncado leyendo ${relInAsar}`));
     bytesRead += n;
   }
   return buf;
@@ -135,7 +189,7 @@ async function loadCore() {
   return import(pathToFileURL(path.join(HERE, "..", "lib", "delegations-core.mjs")).href);
 }
 
-/** {puerto, token} of the UI; creates it if missing, just like the server. */
+/** {port, token} of the UI; creates it if missing, just like the server. */
 export async function uiState(dir) {
   const core = await loadCore();
   let status = core.readUiState(dir);
@@ -150,8 +204,8 @@ export async function uiState(dir) {
 
 export function generateScript({ port, token }) {
   const template = fs.readFileSync(path.join(HERE, SCRIPT_NAME), "utf8");
-  if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error("puerto inválido");
-  if (!/^[0-9a-f]{32}$/.test(token ?? "")) throw new Error("token inválido");
+  if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error(L("invalid port", "puerto inválido"));
+  if (!/^[0-9a-f]{32}$/.test(token ?? "")) throw new Error(L("invalid token", "token inválido"));
   return template.replaceAll("__ABLITERATED_OPTIMIZER_PORT__", String(port)).replaceAll("__ABLITERATED_OPTIMIZER_TOKEN__", token);
 }
 
@@ -160,7 +214,7 @@ export function injectIntoIndex(html) {
   if (html.includes(HTML_MARKER)) return html;
   const label = `${HTML_MARKER}<script defer src="/${SCRIPT_NAME}"></script>`;
   const i = html.lastIndexOf("</head>");
-  if (i < 0) throw new Error("index.html de T3 sin </head>: no sé dónde cargar el script");
+  if (i < 0) throw new Error(L("T3's index.html has no </head>: I do not know where to load the script", "index.html de T3 sin </head>: no sé dónde cargar el script"));
   return `${html.slice(0, i)}    ${label}\n  ${html.slice(i)}`;
 }
 
@@ -219,7 +273,7 @@ function takeLock(destination) {
   }
 }
 
-/** Deletes files in `destino` that are not in `vivos` (relative paths with "/") and empty folders. */
+/** Deletes files in `destination` that are not in `alive` (relative paths with "/") and empty folders. */
 function prune(destination, alive, rel = "") {
   let deleted = 0;
   const folder = rel ? path.join(destination, ...rel.split("/")) : destination;
@@ -244,7 +298,7 @@ function prune(destination, alive, rel = "") {
  * When T3 Code is NOT installed, leaves a «waiting fingerprint» in the frontend folder
  * pointing at the nearest existing ancestor of server.asar (e.g. the folder that
  * will contain the T3 installation). The plugin decides whether to relaunch by comparing the size/mtime
- * of `huella.asar.ruta`: this way it stops launching node every 5 min while T3 does not exist and
+ * of `fingerprint.asar.path`: this way it stops launching node every 5 min while T3 does not exist and
  * launches it again only when that folder changes (when T3 is installed or updated).
  */
 function writeWaitFingerprint(folder, asar) {
@@ -267,7 +321,7 @@ function writeWaitFingerprint(folder, asar) {
     version: INTEGRATION_VERSION,
     wait: true,
     asar: { path: p, size: st.size, mtimeMs: Math.trunc(st.mtimeMs) },
-    reason: `T3 Code no está instalado (${asar})`,
+    reason: L(`T3 Code is not installed (${asar})`, `T3 Code no está instalado (${asar})`),
   };
   const filePath = path.join(folder, FINGERPRINT_NAME);
   if (JSON.stringify(readJson(filePath)) === JSON.stringify(fingerprint)) return;
@@ -278,23 +332,23 @@ function writeWaitFingerprint(folder, asar) {
 
 /**
  * Syncs the frontend folder. Never leaves index.html half-written: it writes it last.
- * @returns {Promise<{ok:boolean, cambios?:boolean, destino:string, asar:string, motivo?:string,
- *   escritos?:number, borrados?:number, activo?:boolean|null, puerto?:number, espera?:boolean}>}
+ * @returns {Promise<{ok:boolean, changes?:boolean, destination:string, asar:string, reason?:string,
+ *   written?:number, removed?:number, active?:boolean|null, port?:number, wait?:boolean, upToDate?:boolean}>}
  */
 export async function sync({
   dir,
   asar = defaultAsarPath(),
   destination,
-  force: force = false,
-  statusOnly: statusOnly = false,
-  t3SettingsPath: t3SettingsPath = t3DesktopSettingsPath(),
+  force = false,
+  statusOnly = false,
+  t3SettingsPath = t3DesktopSettingsPath(),
 } = {}) {
   const config = path.resolve(dir ?? (await loadCore()).defaultDir());
   const folder = path.resolve(destination ?? path.join(config, "t3-frontend"));
   const base = { destination: folder, asar };
   if (!fs.existsSync(asar)) {
     if (!statusOnly) writeWaitFingerprint(folder, asar);
-    return { ok: false, ...base, reason: `no encuentro T3 Code (${asar})`, wait: true };
+    return { ok: false, ...base, reason: L(`T3 Code not found (${asar})`, `no encuentro T3 Code (${asar})`), wait: true };
   }
 
   const ui = await uiState(config);
@@ -311,17 +365,18 @@ export async function sync({
     fs.existsSync(path.join(folder, "index.html")) &&
     JSON.stringify(oldFingerprint) === JSON.stringify(newFingerprint);
   const active = activeFrontend(folder, t3SettingsPath);
-  if (upToDate || statusOnly) return { ok: true, ...base, changes: false, alDia: upToDate, active, port: ui.port };
+  // `alDia` is the old name of `upToDate`, kept for older callers.
+  if (upToDate || statusOnly) return { ok: true, ...base, changes: false, upToDate, alDia: upToDate, active, port: ui.port };
 
   const release = takeLock(folder);
-  if (!release) return { ok: true, ...base, changes: false, reason: "otra sincronización en curso", active };
+  if (!release) return { ok: true, ...base, changes: false, reason: L("another synchronization in progress", "otra sincronización en curso"), active };
   try {
-    const { header: header, dataStart: dataStart } = readAsarHeader(asar);
+    const { header, dataStart } = readAsarHeader(asar);
     const clientNode = asarNode(header, CLIENT_FOLDER);
-    if (!clientNode?.files) throw new Error(`el server.asar de T3 no trae ${CLIENT_FOLDER}`);
+    if (!clientNode?.files) throw new Error(L(`T3's server.asar does not include ${CLIENT_FOLDER}`, `el server.asar de T3 no trae ${CLIENT_FOLDER}`));
     const files = filesUnder(clientNode);
     const index = files.find((f) => f.rel === "index.html");
-    if (!index) throw new Error("la interfaz de T3 no trae index.html");
+    if (!index) throw new Error(L("T3's interface does not include index.html", "la interfaz de T3 no trae index.html"));
 
     const alive = new Set([SCRIPT_NAME, "index.html"]);
     let written = 0;
@@ -360,7 +415,7 @@ export async function sync({
       written++;
     }
     writeAtomic(path.join(folder, FINGERPRINT_NAME), JSON.stringify(newFingerprint, null, 2) + "\n");
-    return { ok: true, ...base, changes: true, written: written, removed: deleted, active, port: ui.port };
+    return { ok: true, ...base, changes: true, written, removed: deleted, active, port: ui.port };
   } catch (e) {
     return { ok: false, ...base, reason: String(e?.message ?? e), active };
   } finally {
@@ -371,20 +426,36 @@ export async function sync({
 // ------------------------------------------------------------------ CLI
 
 function help() {
-  return `Uso: node t3/frontend-t3.mjs [opciones]
+  return L(
+    `Usage: node t3/frontend-t3.mjs [options]
+
+Prepares a copy of the T3 Code interface with “Delegations” built in. Activate it in T3 with
+View -> Use Custom Frontend… choosing the folder this command prints (undo it with
+View -> Restore Bundled Frontend).
+
+  --dir <folder>          OpenCode configuration (default ~/.config/opencode)
+  --asar <file>           T3's server.asar (default: user installation)
+  --destination <folder>  where to leave the frontend (default <dir>/t3-frontend)
+  --force                 copy even if it is already up to date
+  --status                only report
+  --quiet                 no output except errors
+  --json                  JSON output
+`,
+    `Uso: node t3/frontend-t3.mjs [opciones]
 
 Prepara una copia de la interfaz de T3 Code con «Delegaciones» integrado. Actívala en T3 con
 View -> Use Custom Frontend… eligiendo la carpeta que imprime este comando (se deshace con
 View -> Restore Bundled Frontend).
 
-  --dir <carpeta>      configuración de OpenCode (defecto ~/.config/opencode)
-  --asar <fichero>     server.asar de T3 (defecto: instalación de usuario)
-  --destino <carpeta>  dónde dejar el frontend (defecto <dir>/t3-frontend)
-  --forzar             copiar aunque ya esté al día
-  --estado             solo informar
-  --quiet              sin salida salvo errores
-  --json               salida en JSON
-`;
+  --dir <carpeta>          configuración de OpenCode (defecto ~/.config/opencode)
+  --asar <fichero>         server.asar de T3 (defecto: instalación de usuario)
+  --destination <carpeta>  dónde dejar el frontend (defecto <dir>/t3-frontend)
+  --force                  copiar aunque ya esté al día
+  --status                 solo informar
+  --quiet                  sin salida salvo errores
+  --json                   salida en JSON
+`,
+  );
 }
 
 async function main(argv) {
@@ -395,16 +466,17 @@ async function main(argv) {
     const a = argv[i];
     if (a === "--dir") opt.dir = argv[++i];
     else if (a === "--asar") opt.asar = argv[++i];
-    else if (a === "--destino") opt.destination = argv[++i];
-    else if (a === "--forzar") opt.force = true;
-    else if (a === "--estado") opt.statusOnly = true;
+    // (--destino, --forzar and --estado are the legacy Spanish aliases)
+    else if (a === "--destination" || a === "--destino") opt.destination = argv[++i];
+    else if (a === "--force" || a === "--forzar") opt.force = true;
+    else if (a === "--status" || a === "--estado") opt.statusOnly = true;
     else if (a === "--quiet") quiet = true;
     else if (a === "--json") asJson = true;
     else if (a === "-h" || a === "--help") {
       process.stdout.write(help());
       return 0;
     } else {
-      process.stderr.write(`opción desconocida: ${a}\n\n${help()}`);
+      process.stderr.write(`${L(`unknown option: ${a}`, `opción desconocida: ${a}`)}\n\n${help()}`);
       return 2;
     }
   }
@@ -419,15 +491,27 @@ async function main(argv) {
   }
   if (quiet) return 0;
   const lines = [];
-  if (r.changes) lines.push(`Frontend de T3 con Delegaciones preparado (${r.written} ficheros escritos, ${r.removed} borrados).`);
-  else lines.push(r.reason ? `Sin cambios: ${r.reason}.` : "El frontend de T3 con Delegaciones ya estaba al día.");
-  lines.push(`  carpeta: ${r.destination}`);
-  if (r.active === true) {
-    lines.push("  T3 ya usa esta carpeta: recarga sola al cambiar index.html.");
+  if (r.changes) {
+    lines.push(
+      L(
+        `T3 frontend with Delegations prepared (${r.written} files written, ${r.removed} deleted).`,
+        `Frontend de T3 con Delegaciones preparado (${r.written} ficheros escritos, ${r.removed} borrados).`,
+      ),
+    );
   } else {
-    lines.push("  Para activarlo en T3 Code (una sola vez):");
-    lines.push("    View -> Use Custom Frontend…  y elige la carpeta de arriba.");
-    lines.push("  Para deshacerlo: View -> Restore Bundled Frontend.");
+    lines.push(
+      r.reason
+        ? L(`No changes: ${r.reason}.`, `Sin cambios: ${r.reason}.`)
+        : L("The T3 frontend with Delegations was already up to date.", "El frontend de T3 con Delegaciones ya estaba al día."),
+    );
+  }
+  lines.push(L(`  folder: ${r.destination}`, `  carpeta: ${r.destination}`));
+  if (r.active === true) {
+    lines.push(L("  T3 already uses this folder: it reloads by itself when index.html changes.", "  T3 ya usa esta carpeta: recarga sola al cambiar index.html."));
+  } else {
+    lines.push(L("  To activate it in T3 Code (only once):", "  Para activarlo en T3 Code (una sola vez):"));
+    lines.push(L("    View -> Use Custom Frontend…  and choose the folder above.", "    View -> Use Custom Frontend…  y elige la carpeta de arriba."));
+    lines.push(L("  To undo it: View -> Restore Bundled Frontend.", "  Para deshacerlo: View -> Restore Bundled Frontend."));
   }
   process.stdout.write(lines.join("\n") + "\n");
   return 0;
