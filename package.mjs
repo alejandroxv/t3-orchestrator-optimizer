@@ -40,6 +40,7 @@ export const INCLUDE = [
   "package.json",
   "LICENSE",
   "README.md",
+  "README.es.md",
   "REFERENCIA.md",
   "CONTRIBUTING.md",
   "SECURITY.md",

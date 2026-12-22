@@ -42,6 +42,7 @@
     "ui/server.mjs",
     "ui/public/",
     "README.md",
+    "README.es.md",
     "REFERENCIA.md",
     "CONTRIBUTING.md",
     "SECURITY.md",

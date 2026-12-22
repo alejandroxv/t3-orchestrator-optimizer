@@ -1320,6 +1320,7 @@ const fileA = path.join(dirA, "delegations.json");
       "package.json",
       "LICENSE",
       "README.md",
+      "README.es.md",
       "install.cmd",
       "install.sh",
       "lib/refuseless-models.mjs",

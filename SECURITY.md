@@ -40,5 +40,4 @@ within a few days; this is a personal project with no dedicated security team.
 `~/.t3/userdata/settings.json` (MCP server), `~/.claude/settings.json` (`PreToolUse` hook) and the
 scheduled task / `cron` job for the model refresh. Always with a prior `.bak-*` copy and without
 touching other entries; `node install.mjs --uninstall` reverts it. See
-[README → Desinstalación](README.md#desinstalacion) (the README is in Spanish; "Desinstalación" =
-uninstall).
+[README → Uninstalling](README.md#uninstall).

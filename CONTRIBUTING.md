@@ -1,9 +1,10 @@
 # How to contribute
 
-Thanks for wanting to improve `t3-orchestrator-optimizer`! The project is written in Spanish (code,
-interface and documentation); issues and pull requests in English are welcome too. The user docs
-([README.md](README.md) and [REFERENCIA.md](REFERENCIA.md)) are in Spanish; the README has an
-English summary.
+Thanks for wanting to improve `t3-orchestrator-optimizer`! The code and the developer docs are in
+English; the user interface, the prompts injected into the models and the full reference
+([REFERENCIA.md](REFERENCIA.md)) are in Spanish. The README exists in both languages
+([README.md](README.md) in English, [README.es.md](README.es.md) in Spanish): update both. Issues
+and pull requests are welcome in English or Spanish.
 
 ## Before you start
 

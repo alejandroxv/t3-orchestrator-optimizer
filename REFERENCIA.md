@@ -1,8 +1,8 @@
 # t3-orchestrator-optimizer — referencia completa
 
 > Este documento es la **referencia detallada** (todas las opciones, ficheros, flujos y límites).
-> Para empezar, lee el [README](README.md): qué es, instalación, integración en T3 Code y
-> desinstalación en pocos pasos.
+> Para empezar, lee el [README](README.es.md) ([en inglés](README.md)): qué es, instalación,
+> integración en T3 Code y desinstalación en pocos pasos.
 >
 > **Requisitos clave:** por ahora solo funciona con los modelos de **Refuseless**, y necesita
 > **OpenCode** instalado (T3 Code ejecuta esos modelos a través de su proveedor OpenCode). La
@@ -1959,7 +1959,8 @@ delegations.cmd                wrapper de Windows para el CLI anterior
 delegations-ui.mjs             arranca la interfaz visual (servidor local + navegador)
 build-exe.mjs                   compila dist/delegaciones.exe (bun o Node SEA)
 build-exe.cmd                   doble clic para compilar
-README.md                       presentación, instalación, T3 Code y desinstalación
+README.md                       presentación, instalación, T3 Code y desinstalación (inglés)
+README.es.md                    lo mismo en español
 REFERENCIA.md                   este documento (referencia completa)
 SECURITY.md                     qué datos toca, dónde guarda la clave y cómo avisar de un fallo
 CHANGELOG.md                    cambios por versión

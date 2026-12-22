@@ -34,8 +34,8 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versio
   `--limpiar-paquetes`) are still accepted and the installer removes the obsolete ones.
 - MIT license.
 - Screenshots redone with demo data.
-- Documentation reorganized: entry-point README, `REFERENCIA.md`, `SECURITY.md`. The user docs
-  (`README.md`, `REFERENCIA.md`) are in Spanish; the README has an English summary.
+- Documentation reorganized: entry-point README, `REFERENCIA.md`, `SECURITY.md`. The README is
+  in English (`README.md`) and Spanish (`README.es.md`); `REFERENCIA.md` is in Spanish.
 - The legacy-alias test for `destinations --check` no longer depends on the T3 Code installed on
   the machine running the suite.
 - Abliterated → regular twin pairs are recomputed automatically on every model refresh, and the

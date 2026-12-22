@@ -1,357 +1,323 @@
 # t3-orchestrator-optimizer
 
-[![Licencia: MIT](https://img.shields.io/badge/licencia-MIT-blue.svg)](LICENSE)
-![Node.js >= 18](https://img.shields.io/badge/node-%3E%3D18-339933.svg)
-![Sin dependencias](https://img.shields.io/badge/dependencias-0-brightgreen.svg)
-![OpenCode · Pi · T3 Code](https://img.shields.io/badge/para-T3%20Code%20%C2%B7%20OpenCode%20%C2%B7%20Pi-6f42c1.svg)
-![Proveedor: Refuseless](https://img.shields.io/badge/proveedor-Refuseless-orange.svg)
+**English** · [Español](README.es.md)
 
-**Abarata el uso de los modelos *abliterated* («sin censura»).** Los modelos abliterated de
-[Refuseless](https://refuseless.com) son las versiones **sin censura** de los modelos normales:
-cuestan bastante más por token que sus gemelos «normales» (censurados, estándar), que hacen
-exactamente el mismo trabajo por una fracción del precio. Con este optimizador, el modelo
-abliterated **solo planifica y coordina**, y todo el trabajo que
-gasta tokens (leer ficheros, editar, ejecutar comandos, MCPs…) se delega automáticamente en el
-modelo normal equivalente, más barato, en otro subagente o en otro proveedor de T3 Code (Claude,
-Codex…). Incluye reglas por modelo, una interfaz web local, planes de tareas que tú confirmas
-antes de ejecutarse e integración en T3 Code.
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+![Node.js >= 18](https://img.shields.io/badge/node-%3E%3D18-339933.svg)
+![No dependencies](https://img.shields.io/badge/dependencies-0-brightgreen.svg)
+![T3 Code · OpenCode · Pi](https://img.shields.io/badge/for-T3%20Code%20%C2%B7%20OpenCode%20%C2%B7%20Pi-6f42c1.svg)
+![Provider: Refuseless](https://img.shields.io/badge/provider-Refuseless-orange.svg)
+
+**Cuts the cost of *abliterated* (uncensored) models.** The abliterated models from
+[Refuseless](https://refuseless.com) are the **uncensored** versions of the regular models: they
+cost considerably more per token than their "normal" twins (censored, standard), which do exactly
+the same work for a fraction of the price. With this optimizer the abliterated model **only plans
+and coordinates**, and all the token-heavy work (reading files, editing, running commands, MCP
+tools…) is delegated automatically to the equivalent, cheaper normal model, to another subagent or
+to another T3 Code provider (Claude, Codex…). It includes per-model rules, a local web interface,
+task plans that you confirm before they run, and T3 Code integration.
 
 > [!IMPORTANT]
-> **Dos requisitos antes de empezar:**
+> **Two requirements before you start:**
 >
-> 1. **Por ahora solo funciona con [Refuseless](https://refuseless.com).** Los modelos, las
->    parejas abliterated → normal y la clave de API son los de Refuseless. Con modelos de otros
->    proveedores no se bloquea ni se delega nada (aunque sí pueden ser el *destino* de una
->    delegación).
-> 2. **Necesitas [OpenCode](https://opencode.ai) instalado.** El optimizador es, ante todo, un
->    plugin de OpenCode: T3 Code ejecuta los modelos de Refuseless a través de su proveedor
->    OpenCode, y las reglas, la interfaz y los planes viven en la carpeta de OpenCode. Sin
->    OpenCode no funciona en T3 Code. (La única excepción es Pi, que tiene su propia extensión con
->    menos funciones.)
+> 1. **For now it only works with [Refuseless](https://refuseless.com).** The models, the
+>    abliterated → normal pairs and the API key are Refuseless's. With models from other providers
+>    nothing is blocked or delegated (although they can be the *destination* of a delegation).
+> 2. **You need [OpenCode](https://opencode.ai) installed.** The optimizer is, above all, an
+>    OpenCode plugin: T3 Code runs Refuseless models through its OpenCode provider, and the rules,
+>    the interface and the plans live in the OpenCode folder. Without OpenCode it does not work in
+>    T3 Code. (The only exception is Pi, which has its own extension with fewer features.)
 
-![Pestaña Reglas de la interfaz](docs/screenshots/ui-01-rules-light.png)
+> [!NOTE]
+> **Language.** The code and the developer docs are in English. The user interface, the full
+> reference ([REFERENCIA.md](REFERENCIA.md)) and the prompts injected into the models are in
+> Spanish, so the screenshots below show Spanish labels.
 
-<details>
-<summary><strong>English summary</strong></summary>
-
-`t3-orchestrator-optimizer` cuts the cost of *abliterated* models. It is a zero-dependency
-Node.js add-on for the
-[OpenCode](https://opencode.ai) and [Pi](https://pi.dev) coding agents
-and for the [T3 Code](https://github.com/pingdotgg/t3code) desktop app. When the main session
-runs an *abliterated* model from the Refuseless API — the **uncensored** ("sin censura") variants,
-which cost several times more per token than their censored, standard "normal" twins — the session
-is only allowed to plan and coordinate: every work tool
-(read, edit, shell, MCP tools…) is blocked and the token-heavy work is delegated to the paired,
-cheaper "normal" model, to another subagent, or to another T3 Code provider (e.g. Claude via
-`delegate_task`).
-
-The subagent starts with a **fresh, minimal context**: the main model hands it a concrete prompt
-instead of forwarding the whole conversation or the files it has read. That keeps the expensive
-outputs (file contents, command output, search results) inside the cheap subagent, leaves the
-main model's context small and focused on planning, coordinating and summarizing, and lets
-several lines of work run in parallel without multiplying the cost of the expensive model.
-
-**Requirements:** it currently only supports **[Refuseless](https://refuseless.com)** as the
-model provider, and it needs **[OpenCode](https://opencode.ai)** installed (it is primarily an
-OpenCode plugin; T3 Code runs Refuseless models through its OpenCode provider). Pi is the only
-exception, through its own extension with fewer features.
-
-It ships:
-
-- an OpenCode plugin and a Pi extension that enforce the delegation, with per-model rules;
-- a local web UI (127.0.0.1 only, token-protected, no telemetry) to manage rules, settings,
-  destinations, conversations and task plans;
-- a T3 Code integration: an MCP server (`delegaciones`) available to every agent, a
-  "Delegaciones" panel inside T3's right sidebar, and a Claude Code hook that enforces
-  "plan before executing";
-- an automatic refresh of the Refuseless model list every 6 hours.
-
-Install with `node install.mjs`, uninstall with `node install.mjs --uninstall`. The code and
-the developer docs are in English; the user interface, the user docs and the prompts injected
-into the models are in Spanish. The full reference is in [REFERENCIA.md](REFERENCIA.md).
-Licensed under MIT. Not affiliated with OpenCode, Pi, T3 Code, Refuseless or Anthropic.
-
-</details>
+![Rules tab of the interface](docs/screenshots/ui-01-rules-light.png)
 
 ---
 
-## Índice
+## Contents
 
-1. [Por qué: cuánto se ahorra](#ahorro)
-2. [Cómo funciona](#como-funciona)
-3. [Qué incluye](#que-incluye)
-4. [Requisitos](#requisitos)
-5. [Instalación](#instalacion)
-6. [La clave de Refuseless](#clave)
-7. [Integración en T3 Code](#t3-code)
-8. [Uso diario](#uso)
-9. [Desinstalación](#desinstalacion)
-10. [Privacidad y seguridad](#seguridad)
-11. [Solución de problemas](#problemas)
-12. [Desarrollo y pruebas](#desarrollo)
-13. [Licencia](#licencia)
+1. [Why: how much you save](#savings)
+2. [How it works](#how-it-works)
+3. [What's included](#whats-included)
+4. [Requirements](#requirements)
+5. [Installation](#installation)
+6. [The Refuseless key](#api-key)
+7. [T3 Code integration](#t3-code)
+8. [Daily use](#usage)
+9. [Uninstalling](#uninstall)
+10. [Privacy and security](#security)
+11. [Troubleshooting](#troubleshooting)
+12. [Development and tests](#development)
+13. [License](#license)
 
-La **referencia completa** (todas las opciones, ficheros, flujos y límites) está en
-[REFERENCIA.md](REFERENCIA.md).
+The **full reference** (every option, file, flow and limit) is in [REFERENCIA.md](REFERENCIA.md)
+(in Spanish).
 
 ---
 
-<a id="ahorro"></a>
-## Por qué: cuánto se ahorra
+<a id="savings"></a>
+## Why: how much you save
 
-En un agente de código, la mayor parte de los tokens no los gasta «pensar», sino **trabajar**: el
-contenido de los ficheros que se leen, la salida de los comandos, los resultados de las
-herramientas… Todo eso entra en el contexto del modelo que ejecuta la herramienta. Si ese modelo
-es el abliterated, pagas su tarifa por cada línea leída.
+In a coding agent, most tokens are not spent "thinking" but **working**: the contents of the files
+it reads, the output of commands, tool results… All of that enters the context of the model that
+runs the tool. If that model is the abliterated one, you pay its rate for every line it reads.
 
-Con el optimizador, ese trabajo va a parar al contexto del **modelo normal**, y el abliterated
-solo ve el plan y los resúmenes que le devuelven los subagentes. Precios de la API de Refuseless
-(USD por millón de tokens, diciembre de 2026; cambian con el tiempo, y la pestaña **Capacidades**
-de la interfaz enseña los actuales):
+With the optimizer, that work ends up in the context of the **normal model**, and the abliterated
+one only sees the plan and the summaries the subagents send back. Refuseless API prices (USD per
+million tokens, December 2026; they change over time, and the interface's **Capacidades** tab shows
+the current ones):
 
-| Modelo abliterated (orquesta) | Entrada / salida | Delega por defecto en | Entrada / salida | Entrada más barata |
+| Abliterated model (orchestrates) | Input / output | Delegates by default to | Input / output | Cheaper input |
 |---|---|---|---|---|
-| `deepseek-v4.1-flash-abliterated` | 0,11 / 0,38 | `deepseek-v4.1-flash-fast` | 0,014 / 0,09 | ≈ 8× |
-| `kimi-k3.1-pro-abliterated` | 1,40 / 2,80 | `kimi-k3.1-pro` | 0,25 / 2,50 | ≈ 5,6× |
-| `glm-5.3-abliterated` | 1,00 / 2,00 | `deepseek-v4.1-flash-fast` | 0,014 / 0,09 | ≈ 70× |
-| `glm-5.3-flash-abliterated` | 0,12 / 0,50 | `glm-5.3-flash` (su gemelo) | — | su gemelo |
-| `qwen4-35b-abliterated` | 0,05 / 0,16 | `qwen4-35b` | 0,04 / 0,14 | ≈ 1,25× |
+| `deepseek-v4.1-flash-abliterated` | 0.11 / 0.38 | `deepseek-v4.1-flash-fast` | 0.014 / 0.09 | ≈ 8× |
+| `kimi-k3.1-pro-abliterated` | 1.40 / 2.80 | `kimi-k3.1-pro` | 0.25 / 2.50 | ≈ 5.6× |
+| `glm-5.3-abliterated` | 1.00 / 2.00 | `deepseek-v4.1-flash-fast` | 0.014 / 0.09 | ≈ 70× |
+| `glm-5.3-flash-abliterated` | 0.12 / 0.50 | `glm-5.3-flash` (its twin) | — | its twin |
+| `qwen4-35b-abliterated` | 0.05 / 0.16 | `qwen4-35b` | 0.04 / 0.14 | ≈ 1.25× |
 
-**Matiz de DeepSeek.** El par que viene configurado manda el trabajo a `deepseek-v4.1-flash-fast`
-(la versión 1017), que es lo más barato: ≈ 8×. Su **gemelo exacto** es
-`deepseek-v4.1-flash-1214` (0,04 / 0,12): delegar en él daría un ahorro de ≈ 2,75×, menos que con
-el `-fast`, así que se mantiene el `-fast` como destino por defecto. Si prefieres fidelidad de
-modelo sobre precio, crea una regla que apunte a `modelo:refuseless/deepseek-v4.1-flash-1214`.
+**DeepSeek caveat.** The preconfigured pair sends the work to `deepseek-v4.1-flash-fast` (the 1017
+version), which is the cheapest: ≈ 8×. Its **exact twin** is `deepseek-v4.1-flash-1214`
+(0.04 / 0.12): delegating to it would save ≈ 2.75×, less than `-fast`, so `-fast` stays the default
+destination. If you prefer model fidelity over price, create a rule that points to
+`model:refuseless/deepseek-v4.1-flash-1214`.
 
-**Matiz de Qwen.** `qwen4-35b-abliterated` apenas se abarata (≈ 1,25×): el precio del gemelo
-normal es casi el mismo, así que el ahorro real en Qwen es pequeño.
+**Qwen caveat.** `qwen4-35b-abliterated` barely gets cheaper (≈ 1.25×): the normal twin costs
+almost the same, so the real saving on Qwen is small.
 
-**Parejas automáticas.** Cada vez que se refresca la lista de modelos (al arrancar T3 y en la tarea
-de cada 6 h) se recalculan solas las parejas de **todos** los modelos `*-abliterated`: se busca su
-gemelo normal exacto (`X-abliterated` → `X`); si no existe, el más barato de su familia y, si
-tampoco, el más barato de los disponibles. Un modelo nuevo tiene pareja sin tocar nada. Las parejas
-escritas a mano en los ajustes mandan sobre las automáticas.
+**Automatic pairs.** Every time the model list is refreshed (when T3 starts and in the 6-hour
+scheduled task), the pairs of **all** `*-abliterated` models are recomputed: the exact normal twin
+is looked up (`X-abliterated` → `X`); if it does not exist, the cheapest model of its family, and
+failing that, the cheapest model available. A new model gets a pair without you touching anything.
+Pairs written by hand in the settings take precedence over the automatic ones.
 
-Cuánto ahorras en total depende de cuánto trabajo delegue cada conversación, pero cuanto más lee
-y ejecuta el agente, más se nota. Además puedes delegar tareas concretas en otros proveedores de
-T3 Code (por ejemplo, en tu suscripción de Claude) con una regla `externo`.
+How much you save overall depends on how much work each conversation delegates, but the more the
+agent reads and runs, the more it shows. You can also delegate specific tasks to other T3 Code
+providers (for example, to your Claude subscription) with an `external` rule.
 
-### Por qué el subagente arranca sin el contexto completo
+### Why the subagent starts without the full context
 
-El ahorro no viene solo de «usar un modelo más barato», sino de **no darle al modelo caro todo lo
-que ha pasado en la conversación**. Delegar a un subagente que **no tiene el contexto completo**
-tiene estas ventajas:
+The saving does not come only from "using a cheaper model", but from **not giving the expensive
+model everything that has happened in the conversation**. Delegating to a subagent that **does
+not have the full context** has these advantages:
 
-- **Contexto nuevo y limpio.** El subagente arranca con contexto fresco: el modelo principal le
-  pasa un prompt concreto con lo mínimo necesario, no reenvía la conversación entera ni los
-  ficheros que ya ha leído. Así el trabajo caro no se arrastra de un turno a otro.
-- **Las salidas caras se quedan en el subagente.** El contenido de los ficheros, la salida de los
-  comandos y los resultados de las herramientas se leen y se procesan **en el modelo barato**, y no
-  entran en el contexto del modelo principal, que es el caro (los abliterated cuestan entre ≈ 5× y
-  ≈ 70× más por token que su gemelo normal, según la tabla de arriba).
-- **El contexto del principal se mantiene pequeño y enfocado.** Quedaría dedicado a **planificar,
-  coordinar y sintetizar** —decidir qué hacer, a quién delegarlo y qué conclusion sacar—, que es
-  justo lo que exige criterio. Cada turno paga así menos tokens del modelo caro.
-- **Vías en paralelo sin multiplicar el coste.** Varias subtareas pueden ejecutarse a la vez en
-  subagentes distintos: se obra en paralelo, pero el gasto del modelo principal no se multiplica,
-  porque su contexto sigue siendo pequeño.
-- **Plan B acotado.** Si un subagente se atasca o se niega a hacer la tarea, solo ese punto se
-  relanza con el modelo abliterated (o con el plan B de la regla) y el resto del trabajo sigue en
-  el modelo barato. El desbloqueo es local, no global.
+- **A fresh, clean context.** The subagent starts with a fresh context: the main model hands it a
+  concrete prompt with the bare minimum; it does not forward the whole conversation or the files it
+  has already read. That way the expensive work is not dragged from one turn to the next.
+- **The expensive outputs stay in the subagent.** File contents, command output and tool results
+  are read and processed **in the cheap model**, and never enter the context of the main model,
+  which is the expensive one (abliterated models cost between ≈ 5× and ≈ 70× more per token than
+  their normal twin, according to the table above).
+- **The main model's context stays small and focused.** It is dedicated to **planning,
+  coordinating and summarizing** — deciding what to do, whom to delegate it to and what to
+  conclude — which is exactly what needs judgment. Every turn therefore pays fewer tokens of the
+  expensive model.
+- **Parallel lines of work without multiplying the cost.** Several subtasks can run at the same
+  time in different subagents: work happens in parallel, but the main model's spend does not
+  multiply, because its context stays small.
+- **A contained plan B.** If a subagent gets stuck or refuses the task, only that step is relaunched
+  with the abliterated model (or with the rule's plan B) and the rest of the work stays on the cheap
+  model. The unblocking is local, not global.
 
-En resumen: el subagente recibe **instrucciones concretas y el contexto mínimo**, y por eso
-delegar es mucho más barato que hacer el trabajo tú mismo con todo el historial delante. El
-modelo principal deja de ser el que lee, busca y ejecuta, y pasa a ser el que decide.
+In short: the subagent receives **concrete instructions and the minimum context**, and that is why
+delegating is much cheaper than doing the work yourself with the whole history in front of you. The
+main model stops being the one that reads, searches and runs, and becomes the one that decides.
 
-<a id="como-funciona"></a>
-## Cómo funciona
+<a id="how-it-works"></a>
+## How it works
 
 ```mermaid
 flowchart LR
-    U[Tu petición] --> O["Sesión principal<br/>modelo abliterated"]
-    O -- "read / edit / shell / MCP" --> B{{"Plugin: bloqueado<br/>«delega esto»"}}
-    B --> R{"¿Qué destino?"}
-    R -- "1. tu regla del modelo" --> D
-    R -- "2. pareja por defecto" --> D
-    R -- "3. marca «abliterated»" --> D
-    D["Destino"] --> A["Subagente local<br/>(executor-deepseek…)"]
-    D --> M["Mismo agente,<br/>otro modelo"]
-    D --> X["Otro proveedor de T3 Code<br/>(Claude, Codex…)"]
+    U[Your request] --> O["Main session<br/>abliterated model"]
+    O -- "read / edit / shell / MCP" --> B{{"Plugin: blocked<br/>«delegate this»"}}
+    B --> R{"Which destination?"}
+    R -- "1. your rule for the model" --> D
+    R -- "2. default pair" --> D
+    R -- "3. «abliterated» mark" --> D
+    D["Destination"] --> A["Local subagent<br/>(executor-deepseek…)"]
+    D --> M["Same agent,<br/>another model"]
+    D --> X["Another T3 Code provider<br/>(Claude, Codex…)"]
 ```
 
-1. Eliges como modelo principal uno **abliterated** de Refuseless (por ejemplo
+1. You choose an **abliterated** Refuseless model as the main model (for example
    `refuseless/deepseek-v4.1-flash-abliterated`).
-2. Cuando intenta usar una herramienta de trabajo, el plugin la **bloquea** y le indica a quién
-   delegarla. Las herramientas de coordinación (`todowrite`, `question`, el plan…) siguen libres.
-3. El destino sale, por este orden, de **tu regla para ese modelo**, de la **pareja por defecto**
-   (abliterated → su gemelo normal) o del subagente genérico `executor`.
-4. Con cualquier **modelo normal** u otro proveedor no se bloquea nada: todo funciona como
-   siempre. Los subagentes nunca se bloquean.
+2. When it tries to use a work tool, the plugin **blocks** it and tells it whom to delegate to.
+   Coordination tools (`todowrite`, `question`, the plan…) stay available.
+3. The destination comes, in this order, from **your rule for that model**, from the **default
+   pair** (abliterated → its normal twin) or from the generic `executor` subagent.
+4. With any **normal model** or another provider nothing is blocked: everything works as usual.
+   Subagents are never blocked.
 
-Hay tres formas de delegar (los «tipos» de regla):
+There are three ways to delegate (the rule "types"):
 
-| Tipo | En la interfaz | Qué hace | Ejemplo de destino |
+| Type | In the interface | What it does | Destination example |
 |---|---|---|---|
-| `agente` | Usar un perfil | Delega en un subagente local | `executor-qwen4` |
-| `modelo` | Cambiar solo el modelo | Mismo agente, con otro modelo | `refuseless/deepseek-v4.1-flash-fast` |
-| `externo` | Salir a otro proveedor | Abre un hilo en otro proveedor de T3 Code (`delegate_task`) | `claudeAgent/claude-opus-5-5` |
+| `agent` | Usar un perfil (use a profile) | Delegates to a local subagent | `executor-qwen4` |
+| `model` | Cambiar solo el modelo (change only the model) | Same agent, another model | `refuseless/deepseek-v4.1-flash-fast` |
+| `external` | Salir a otro proveedor (go to another provider) | Opens a thread in another T3 Code provider (`delegate_task`) | `claudeAgent/claude-opus-5-5` |
 
-<a id="que-incluye"></a>
-## Qué incluye
+<a id="whats-included"></a>
+## What's included
 
-- **Plugin de OpenCode** y **extensión de Pi** que aplican la delegación, releen la configuración
-  en caliente (sin reiniciar) y se pausan con `node install.mjs --disable`.
-- **Reglas por modelo** (`delegations.json`) gestionables desde la interfaz o con el CLI
-  `delegations.mjs`.
-- **Interfaz web local** (`http://127.0.0.1:7801`, con token): reglas, ajustes, modelos,
-  destinos, conversaciones de T3 Code y planes de tareas. Arranca y se apaga sola junto a T3 Code.
-- **Planes de tareas** («Planificar antes de ejecutar»): el orquestador propone un plan, tú eliges
-  el destino de cada tarea y lo confirmas; cada tarea es un fichero `.md` editable.
-- **Selector de destino por conversación** (opcional): en el primer turno pregunta a quién delegar.
-- **Respaldo ante rechazos**: si un subagente se niega a hacer la tarea, se reintenta con un plan B.
-- **Respaldo ante modelos caídos**: si el modelo destino devuelve `503 model_unavailable`, se
-  detecta como fallo del proveedor, ese modelo queda en cuarentena unos minutos y se reintenta la
-  tarea en un destino sano (plan B o un subagente cuyo modelo funcione), avisando en la sesión.
-- **Parejas automáticas** para todos los modelos `*-abliterated`, recalculadas en cada refresco de
-  modelos (también al arrancar T3): un modelo nuevo encuentra su gemelo normal sin configurar nada.
-- **Integración en T3 Code**: servidor MCP `delegaciones`, panel «Delegaciones» en la barra lateral
-  y hook de Claude Code.
-- **Modelos siempre al día**: la lista de modelos de Refuseless se lee de su API y se refresca
-  al arrancar T3 y cada 6 horas (tarea programada en Windows, `cron` en macOS/Linux).
-- **Cero dependencias**: solo módulos de Node. Sin `npm install`.
+- **OpenCode plugin** and **Pi extension** that enforce the delegation, reload the configuration
+  live (no restart) and can be paused with `node install.mjs --disable`.
+- **Per-model rules** (`delegations.json`), managed from the interface or with the
+  `delegations.mjs` CLI.
+- **Local web interface** (`http://127.0.0.1:7801`, token-protected): rules, settings, models,
+  destinations, T3 Code conversations and task plans. It starts and stops together with T3 Code.
+- **Task plans** ("Planificar antes de ejecutar", plan before executing): the orchestrator proposes
+  a plan, you choose the destination of each task and confirm it; every task is an editable `.md`
+  file.
+- **Per-conversation destination selector** (optional): on the first turn it asks whom to delegate
+  to.
+- **Fallback on refusals**: if a subagent refuses the task, it is retried with a plan B.
+- **Fallback on unavailable models**: if the destination model returns `503 model_unavailable`, it
+  is detected as a provider failure, that model is quarantined for a few minutes and the task is
+  retried on a healthy destination (plan B, or a subagent whose model works), with a notice in the
+  session.
+- **Automatic pairs** for every `*-abliterated` model, recomputed on each model refresh (also when
+  T3 starts): a new model finds its normal twin without any configuration.
+- **T3 Code integration**: the `delegaciones` MCP server, a "Delegaciones" panel in the sidebar
+  and a Claude Code hook.
+- **Always up-to-date models**: the Refuseless model list is read from its API and refreshed when
+  T3 starts and every 6 hours (scheduled task on Windows, `cron` on macOS/Linux).
+- **Zero dependencies**: only Node modules. No `npm install`.
 
 | | |
 |---|---|
-| ![Conversaciones](docs/screenshots/ui-07-conversations.png) | ![Plan de tareas](docs/screenshots/ui-08-plan.png) |
-| **Conversaciones** de T3 Code | **Plan de tareas** con destino por tarea |
-| ![Nueva regla](docs/screenshots/ui-04-external-modal.png) | ![Tema oscuro](docs/screenshots/ui-02-rules-dark.png) |
-| Alta de una regla «Salir a otro proveedor» | Tema oscuro |
+| ![Conversations](docs/screenshots/ui-07-conversations.png) | ![Task plan](docs/screenshots/ui-08-plan.png) |
+| T3 Code **conversations** | **Task plan** with a destination per task |
+| ![New rule](docs/screenshots/ui-04-external-modal.png) | ![Dark theme](docs/screenshots/ui-02-rules-dark.png) |
+| Adding a "Salir a otro proveedor" (external) rule | Dark theme |
 
 ---
 
-<a id="requisitos"></a>
-## Requisitos
+<a id="requirements"></a>
+## Requirements
 
-| Requisito | Detalle |
+| Requirement | Details |
 |---|---|
-| **Node.js 18+** | Recomendado **22.5+**: hace falta `node:sqlite` para leer la credencial que guarda T3 Code y para la pestaña Conversaciones. |
-| **OpenCode 2.x** | **Obligatorio** (salvo que solo uses Pi). Probado en 2.5.1. T3 Code ejecuta los modelos de Refuseless a través de su proveedor OpenCode, así que en T3 tienes que tener OpenCode instalado y el proveedor OpenCode activo. |
-| **T3 Code** (recomendado) | App de escritorio. Si está instalada, el instalador prepara la integración. |
-| **Pi 1.9+** (opcional) | Probado en `pi-coding-agent` 1.10. Solo con `--pi` o `--all`. Alternativa a OpenCode con menos funciones (sin selector de destino, planes ni respaldo ante rechazos). |
-| **Cuenta de Refuseless** | **Obligatoria**: por ahora es el único proveedor de modelos compatible. Ver [La clave de Refuseless](#clave). |
-| Sistema | Windows, macOS o Linux. La integración visual en T3 Code está probada en Windows. |
+| **Node.js 18+** | **22.5+** recommended: `node:sqlite` is needed to read the credential T3 Code stores and for the Conversations tab. |
+| **OpenCode 2.x** | **Required** (unless you only use Pi). Tested on 2.5.1. T3 Code runs Refuseless models through its OpenCode provider, so in T3 you need OpenCode installed and the OpenCode provider enabled. |
+| **T3 Code** (recommended) | Desktop app. If it is installed, the installer sets up the integration. |
+| **Pi 1.9+** (optional) | Tested on `pi-coding-agent` 1.10. Only with `--pi` or `--all`. An alternative to OpenCode with fewer features (no destination selector, plans or fallback on refusals). |
+| **Refuseless account** | **Required**: for now it is the only supported model provider. See [The Refuseless key](#api-key). |
+| System | Windows, macOS or Linux. The visual integration in T3 Code is tested on Windows. |
 
 ---
 
-<a id="instalacion"></a>
-## Instalación
+<a id="installation"></a>
+## Installation
 
-### Desde el repositorio
+### From the repository
 
-Antes de nada, instala [OpenCode](https://opencode.ai) y, si usas T3 Code, comprueba que su
-proveedor **OpenCode** está activo (*Settings → Providers*).
+First, install [OpenCode](https://opencode.ai) and, if you use T3 Code, check that its
+**OpenCode** provider is enabled (*Settings → Providers*).
 
 ```bash
 git clone https://github.com/alejandroxv/t3-orchestrator-optimizer.git
 cd t3-orchestrator-optimizer
 
-node install.mjs --dry-run --no-auto   # opcional: ver qué haría, sin escribir nada
-node install.mjs                       # instalar
+node install.mjs --dry-run --no-auto   # optional: see what it would do, without writing anything
+node install.mjs                       # install
 ```
 
-Después, **reinicia OpenCode / T3 Code** (o en T3: *Settings → Providers → Refresh*) y elige un
-modelo abliterated de Refuseless como modelo de la conversación.
+Then **restart OpenCode / T3 Code** (or in T3: *Settings → Providers → Refresh*) and choose an
+abliterated Refuseless model as the conversation model.
 
-Por defecto el instalador detecta qué tienes (OpenCode en `~/.config/opencode`, Pi en
-`~/.pi/agent`) y, si no encuentra nada, instala solo OpenCode. Opciones habituales:
+By default the installer detects what you have (OpenCode in `~/.config/opencode`, Pi in
+`~/.pi/agent`) and, if it finds nothing, installs only OpenCode. Common options:
 
 ```bash
-node install.mjs --opencode            # solo OpenCode (y T3 Code)
-node install.mjs --pi                  # solo Pi
+node install.mjs --opencode            # OpenCode only (and T3 Code)
+node install.mjs --pi                  # Pi only
 node install.mjs --all                 # OpenCode + Pi
-node install.mjs --api-key TU_CLAVE    # instalar y guardar la clave de Refuseless
-node install.mjs --offline             # sin red: usa la lista de modelos incluida
-node install.mjs --no-t3               # sin integración en T3 Code
-node install.mjs --status              # estado, reglas, versión y último refresco
-node install.mjs --help                # todas las opciones
+node install.mjs --api-key YOUR_KEY    # install and store the Refuseless key
+node install.mjs --offline             # no network: use the bundled model list
+node install.mjs --no-t3               # without T3 Code integration
+node install.mjs --status              # status, rules, version and last refresh
+node install.mjs --help                # every option
 ```
 
-En Windows también puedes hacer doble clic en `install.cmd`; en macOS/Linux,
-`chmod +x install.sh && ./install.sh`. Ambos comprueban que hay Node y pasan los argumentos a
+On Windows you can also double-click `install.cmd`; on macOS/Linux,
+`chmod +x install.sh && ./install.sh`. Both check that Node is present and pass the arguments to
 `install.mjs`.
 
-### Paquete portable (otro PC, sin git)
+### Portable package (another PC, no git)
 
 ```bash
-node package.mjs    # genera dist/t3-orchestrator-optimizer-3.0.0.zip
+node package.mjs    # creates dist/t3-orchestrator-optimizer-3.0.0.zip
 ```
 
-Copia el ZIP al otro equipo, descomprímelo y ejecuta `install.cmd` (Windows) o `./install.sh`.
-El ZIP no lleva tests, datos tuyos ni credenciales.
+Copy the ZIP to the other machine, unzip it and run `install.cmd` (Windows) or `./install.sh`.
+The ZIP contains no tests, none of your data and no credentials.
 
-### Qué toca el instalador
+### What the installer touches
 
-Todo con copia de seguridad `.bak-<fecha>` antes de modificar un fichero existente:
+Always with a `.bak-<date>` backup before modifying an existing file:
 
-| Dónde | Qué |
+| Where | What |
 |---|---|
-| `~/.config/opencode/` | Proveedor `refuseless` en `opencode.json`, plugin, subagentes `executor*.md`, ajustes, reglas, CLI, interfaz web, MCP y hook |
-| `~/.pi/agent/` | Solo con `--pi`/`--all`: proveedor en `models.json`, extensión, subagentes y ajustes |
-| `~/.t3/userdata/settings.json` | Registra el servidor MCP `delegaciones` (sin tocar tus otros servidores) |
-| `~/.claude/settings.json` | Añade un hook `PreToolUse` (conserva tus otros hooks) |
-| `~/.refuseless-models/` | Copia del script de refresco + tarea programada `Refuseless-Models-Refresh` (o línea de `cron`) |
+| `~/.config/opencode/` | `refuseless` provider in `opencode.json`, plugin, `executor*.md` subagents, settings, rules, CLI, web interface, MCP and hook |
+| `~/.pi/agent/` | Only with `--pi`/`--all`: provider in `models.json`, extension, subagents and settings |
+| `~/.t3/userdata/settings.json` | Registers the `delegaciones` MCP server (without touching your other servers) |
+| `~/.claude/settings.json` | Adds a `PreToolUse` hook (keeps your other hooks) |
+| `~/.refuseless-models/` | Copy of the refresh script + `Refuseless-Models-Refresh` scheduled task (or a `cron` line) |
 
-> **Nombres de ficheros.** Los artefactos internos se llaman ahora en inglés, en línea con el
-> código: `abliterated-optimizer.js`/`.json` (plugin y ajustes), `delegations.json` (reglas),
+> **File names.** The internal artifacts are named in English, in line with the code:
+> `abliterated-optimizer.js`/`.json` (plugin and settings), `delegations.json` (rules),
 > `delegations.mjs` (CLI), `session-context.json`, `capabilities.json`, `destinations.json`,
-> `delegations-ui.json` y la carpeta `plans/`. Si venías de una versión anterior (nombres en
-> español: `delegar-abliterated.*`, `delegaciones.json`, `contexto-sesion.json`,
-> `capacidades.json`, `planes/`), el instalador y el propio plugin **migran** los ficheros al
-> arrancar y aceptan las claves antiguas de la configuración durante la transición; no pierdes
-> reglas, planes ni ajustes.
+> `delegations-ui.json` and the `plans/` folder. If you come from an earlier version (Spanish
+> names: `delegar-abliterated.*`, `delegaciones.json`, `contexto-sesion.json`,
+> `capacidades.json`, `planes/`), the installer and the plugin itself **migrate** the files on
+> start and accept the old configuration keys during the transition; you lose no rules, plans or
+> settings.
 
-Tus reglas (`delegations.json`), tus modelos añadidos a mano y el resto de tus ajustes **nunca se
-pisan**. Si ya tenías una versión anterior (v1/v2), se detecta y se sustituye conservando tus datos.
+Your rules (`delegations.json`), your hand-added models and the rest of your settings are **never
+overwritten**. If you already had an earlier version (v1/v2), it is detected and replaced while
+keeping your data.
 
 ---
 
-<a id="clave"></a>
-## La clave de Refuseless
+<a id="api-key"></a>
+## The Refuseless key
 
-La clave **no se escribe en `opencode.json`** (allí queda `{env:REFUSELESS_API_KEY}`). Se busca, por
-este orden:
+The key is **not written to `opencode.json`** (it holds `{env:REFUSELESS_API_KEY}`). It is looked
+up in this order:
 
-1. `--api-key CLAVE` al ejecutar el instalador o el refresco;
-2. la variable de entorno `REFUSELESS_API_KEY`;
-3. la credencial que **T3 Code / OpenCode ya tienen guardada** (requiere Node 22.5+);
-4. `auth.json` de OpenCode;
-5. `models.json` de Pi.
+1. `--api-key KEY` when running the installer or the refresh;
+2. the `REFUSELESS_API_KEY` environment variable;
+3. the credential **T3 Code / OpenCode already store** (requires Node 22.5+);
+4. OpenCode's `auth.json`;
+5. Pi's `models.json`.
 
-Si ya añadiste Refuseless como proveedor en T3 Code, no tienes que hacer nada. Si no:
+If you already added Refuseless as a provider in T3 Code, you don't have to do anything. If not:
 
 ```bash
-node install.mjs --set-key TU_CLAVE   # la verifica contra la API y la guarda
+node install.mjs --set-key YOUR_KEY   # verifies it against the API and stores it
 ```
 
-Se guarda en `auth.json` (OpenCode), `models.json` (Pi) y como variable de usuario
-`REFUSELESS_API_KEY` (`setx` en Windows; `export` en tu perfil de shell en macOS/Linux). Con
-`--no-env` no se toca el entorno. Una clave rechazada por la API aborta la instalación.
+It is stored in `auth.json` (OpenCode), `models.json` (Pi) and as the user variable
+`REFUSELESS_API_KEY` (`setx` on Windows; `export` in your shell profile on macOS/Linux). With
+`--no-env` the environment is left alone. A key rejected by the API aborts the installation.
 
 ---
 
 <a id="t3-code"></a>
-## Integración en T3 Code
+## T3 Code integration
 
-T3 Code lanza OpenCode por debajo, así que **el plugin funciona en T3 sin hacer nada más** en
-cuanto reinicias T3. Además hay cuatro piezas opcionales, de menos a más integración:
+T3 Code runs OpenCode under the hood, so **the plugin works in T3 without anything else** as soon
+as you restart T3. There are also four optional pieces, from less to more integration:
 
-### 1. Servidor MCP `delegaciones` (automático)
+### 1. `delegaciones` MCP server (automatic)
 
-Da a **todos** los agentes de T3 (Claude, Codex, OpenCode, Pi…) las herramientas
-`proponer_plan`, `ver_plan`, `ver_destinos`, `marcar_tarea` y `cancelar_plan`, para que
-cualquier hilo pueda llevar un plan de tareas. El instalador lo registra solo si detecta T3. Si lo
-instalaste con `--no-mcp-t3`, o quieres hacerlo a mano, añade esto a
-`~/.t3/userdata/settings.json` dentro de `mcpServers` (ajusta las rutas):
+Gives **every** T3 agent (Claude, Codex, OpenCode, Pi…) the tools `proponer_plan`, `ver_plan`,
+`ver_destinos`, `marcar_tarea` and `cancelar_plan` (propose, view, mark and cancel a plan, list
+destinations), so any thread can carry a task plan. The installer registers it only if it detects
+T3. If you installed with `--no-mcp-t3`, or want to do it by hand, add this to
+`~/.t3/userdata/settings.json` inside `mcpServers` (adjust the paths):
 
 ```json
 "delegaciones": {
@@ -359,120 +325,122 @@ instalaste con `--no-mcp-t3`, o quieres hacerlo a mano, añade esto a
   "transport": {
     "type": "stdio",
     "command": "C:\\Program Files\\nodejs\\node.exe",
-    "args": ["C:\\Users\\TU_USUARIO\\.config\\opencode\\mcp\\delegations-mcp.mjs"],
+    "args": ["C:\\Users\\YOUR_USER\\.config\\opencode\\mcp\\delegations-mcp.mjs"],
     "env": []
   }
 }
 ```
 
-Usa la ruta **absoluta** de `node` (`where node` en Windows, `which node` en macOS/Linux).
+Use the **absolute** path of `node` (`where node` on Windows, `which node` on macOS/Linux).
 
-### 2. Panel «Delegaciones» dentro de T3 (recomendado)
+### 2. "Delegaciones" panel inside T3 (recommended)
 
-T3 permite cargar su interfaz desde una carpeta («Custom frontend»). El instalador prepara una
-copia de la interfaz de T3 con «Delegaciones» añadido en `~/.config/opencode/t3-frontend`.
+T3 can load its interface from a folder ("Custom frontend"). The installer prepares a copy of T3's
+interface with "Delegaciones" added in `~/.config/opencode/t3-frontend`.
 
-1. En T3 Code: menú **View → Use Custom Frontend…** (o `Ctrl+K` → «Custom frontend»).
-2. Elige la carpeta `~/.config/opencode/t3-frontend`
-   (en Windows: `C:\Users\TU_USUARIO\.config\opencode\t3-frontend`).
-3. T3 se recarga. Ahora tienes:
-   - **«Delegaciones»** en el lanzador del panel derecho («Open a surface»), con tecla `G`;
-   - **`Ctrl+Alt+D`** para abrirlo o cerrarlo desde cualquier sitio.
+1. In T3 Code: menu **View → Use Custom Frontend…** (or `Ctrl+K` → "Custom frontend").
+2. Choose the folder `~/.config/opencode/t3-frontend`
+   (on Windows: `C:\Users\YOUR_USER\.config\opencode\t3-frontend`).
+3. T3 reloads. Now you have:
+   - **"Delegaciones"** in the right panel's launcher ("Open a surface"), with the `G` key;
+   - **`Ctrl+Alt+D`** to open or close it from anywhere.
 
-El panel usa los colores del tema de T3. Cuando T3 se actualiza, el plugin vuelve a sincronizar la
-carpeta solo. **Para deshacerlo:** *View → Restore Bundled Frontend*.
+The panel uses T3's theme colors. When T3 updates, the plugin re-syncs the folder by itself.
+**To undo it:** *View → Restore Bundled Frontend*.
 
-### 3. Panel nativo (avanzado)
+### 3. Native panel (advanced)
 
-En lugar de superponerse, «Delegaciones» puede ser una pestaña real del panel derecho (se cierra,
-se reordena y se recuerda como las demás). Requiere **git** y **corepack** (incluido en Node) y
-descarga el código de T3 de la misma versión que tienes instalada:
+Instead of being an overlay, "Delegaciones" can be a real tab of the right panel (it closes,
+reorders and is remembered like the others). It requires **git** and **corepack** (included with
+Node) and downloads T3's source code for the same version you have installed:
 
 ```bash
-node t3/native/build.mjs              # compila en ~/.config/opencode/t3-frontend-native
-node t3/native/build.mjs --check  # ¿hay que reconstruir tras actualizar T3?
+node t3/native/build.mjs              # builds into ~/.config/opencode/t3-frontend-native
+node t3/native/build.mjs --check      # does it need rebuilding after a T3 update?
 ```
 
-Luego elige `~/.config/opencode/t3-frontend-native` en *View → Use Custom Frontend…*. Cuando T3 se
-actualiza, el panel avisa y pide confirmación antes de reconstruir (nunca lo hace solo).
+Then choose `~/.config/opencode/t3-frontend-native` in *View → Use Custom Frontend…*. When T3
+updates, the panel warns you and asks for confirmation before rebuilding (it never does it by
+itself). The native panel is built from a clone of this repository; the portable ZIP does not
+include `t3/native/`.
 
-### 4. Hook de Claude Code (automático)
+### 4. Claude Code hook (automatic)
 
-Con «Planificar antes de ejecutar» activado, el hook impide que un hilo de **Claude** en T3 edite o
-ejecute nada hasta que haya un plan confirmado. Fuera de T3, o con el ajuste apagado, no hace nada.
-Se omite con `--no-hook-claude`.
+With "Planificar antes de ejecutar" (plan before executing) enabled, the hook prevents a **Claude**
+thread in T3 from editing or running anything until there is a confirmed plan. Outside T3, or with
+the setting off, it does nothing. Skipped with `--no-hook-claude`.
 
-> Si en T3 configuras un `CLAUDE_CONFIG_DIR` propio para Claude, T3 deja de leer
-> `~/.claude/settings.json` y el hook no se aplica: copia allí la entrada `PreToolUse`.
+> If you set your own `CLAUDE_CONFIG_DIR` for Claude in T3, T3 stops reading
+> `~/.claude/settings.json` and the hook does not apply: copy the `PreToolUse` entry there.
 
-### Abrir la interfaz web
+### Opening the web interface
 
-- Se arranca sola al abrir T3 (y se apaga con él). La URL con el token se imprime al arrancarla a
-  mano y se guarda en `~/.config/opencode/delegations-ui.json`.
-- A mano: `node ~/.config/opencode/delegations-ui.mjs` (abre el navegador).
-- Desde el chat: pide «abre la interfaz de delegaciones»; la herramienta `abrir_ui` devuelve la
-  URL y el agente puede abrirla en el navegador integrado de T3.
+- It starts by itself when you open T3 (and stops with it). The URL with the token is printed
+  when you start it by hand and is stored in `~/.config/opencode/delegations-ui.json`.
+- By hand: `node ~/.config/opencode/delegations-ui.mjs` (opens the browser).
+- From the chat: ask "abre la interfaz de delegaciones" (open the delegations interface); the
+  `abrir_ui` tool returns the URL and the agent can open it in T3's built-in browser.
 
 ---
 
-<a id="uso"></a>
-## Uso diario
+<a id="usage"></a>
+## Daily use
 
-**Reglas.** Lo más cómodo es la pestaña **Reglas** de la interfaz. Con el CLI:
+**Rules.** The easiest way is the interface's **Reglas** (Rules) tab. With the CLI:
 
 ```bash
 cd ~/.config/opencode
 node delegations.mjs list
 node delegations.mjs add --model refuseless/qwen4-35b-abliterated --type agent --destination executor-qwen4
 node delegations.mjs add --model refuseless/kimi-k3.1-pro-abliterated --type external \
-     --destination claudeAgent/claude-opus-5-5 --fallback agente:executor-kimi
+     --destination claudeAgent/claude-opus-5-5 --fallback agent:executor-kimi
 node delegations.mjs disable --model refuseless/qwen4-35b-abliterated
 node delegations.mjs validate
 ```
 
-**Planes de tareas.** Activa «Planificar antes de ejecutar» en *Ajustes*. El orquestador tendrá que
-proponer un plan (`proponer_plan`); lo revisas en *Conversaciones → Plan de tareas*, eliges el
-destino de cada tarea y pulsas **Ejecutar plan**. Las tareas se lanzan como subagentes de T3 y su
-estado se sigue solo.
+**Task plans.** Turn on "Planificar antes de ejecutar" in *Ajustes* (Settings). The orchestrator
+will have to propose a plan (`proponer_plan`); you review it in *Conversaciones → Plan de tareas*
+(Conversations → Task plan), choose the destination of each task and press **Ejecutar plan** (Run
+plan). The tasks are launched as T3 subagents and their status is tracked automatically.
 
-**Pausar o reactivar** la delegación al instante, sin reiniciar:
+**Pause or resume** the delegation instantly, without restarting:
 
 ```bash
 node install.mjs --disable
 node install.mjs --enable
 ```
 
-**Actualizar.** `git pull` y vuelve a ejecutar `node install.mjs`: detecta la instalación anterior y
-la sustituye conservando reglas, planes y ajustes.
+**Updating.** `git pull` and run `node install.mjs` again: it detects the previous installation and
+replaces it while keeping rules, plans and settings.
 
 ---
 
-<a id="desinstalacion"></a>
-## Desinstalación
+<a id="uninstall"></a>
+## Uninstalling
 
-1. **Si usas el panel en T3 Code**, primero vuelve a la interfaz original:
+1. **If you use the panel in T3 Code**, first go back to the original interface:
    *View → Restore Bundled Frontend*.
-2. Ejecuta el desinstalador desde la carpeta del repositorio:
+2. Run the uninstaller from the repository folder:
 
    ```bash
-   node install.mjs --uninstall          # OpenCode (y T3 Code)
+   node install.mjs --uninstall          # OpenCode (and T3 Code)
    node install.mjs --uninstall --all    # OpenCode + Pi
    ```
 
-   Quita el plugin y la extensión, los subagentes, el CLI, la interfaz, el servidor MCP de T3, el
-   hook de Claude, la tarea programada de refresco y `~/.refuseless-models`, dejando copia
-   `.bak-*` de lo que borra.
+   It removes the plugin and the extension, the subagents, the CLI, the interface, T3's MCP
+   server, the Claude hook, the refresh scheduled task and `~/.refuseless-models`, leaving a
+   `.bak-*` copy of what it deletes.
 
-**Lo que se conserva a propósito** (por si reinstalas) y cómo quitarlo si quieres una limpieza total:
+**What is kept on purpose** (in case you reinstall) and how to remove it for a full cleanup:
 
-| Qué queda | Dónde | Cómo quitarlo |
+| What remains | Where | How to remove it |
 |---|---|---|
-| Modelos de Refuseless | `provider.refuseless` en `opencode.json`; `providers.refuseless` en `models.json` de Pi | Borra esa entrada a mano |
-| Tus planes y estado de la UI | `plans/`, `session-context.json`, `destinations.json`, `capabilities.json`, `delegations-ui.json`, `tools-catalog.json` en `~/.config/opencode` | Bórralos |
-| Panel nativo compilado | `~/.config/opencode/t3-frontend-native` y la caché `%LOCALAPPDATA%\delegations-t3` | Borra las carpetas |
-| Copias de seguridad | `*.bak-*` junto a cada fichero modificado | Bórralas cuando ya no las necesites |
-| Clave guardada | `auth.json` (entrada `refuseless`) y `models.json` de Pi | Borra la entrada |
-| Variable de entorno | `REFUSELESS_API_KEY` | Ver abajo |
+| Refuseless models | `provider.refuseless` in `opencode.json`; `providers.refuseless` in Pi's `models.json` | Delete that entry by hand |
+| Your plans and UI state | `plans/`, `session-context.json`, `destinations.json`, `capabilities.json`, `delegations-ui.json`, `tools-catalog.json` in `~/.config/opencode` | Delete them |
+| Built native panel | `~/.config/opencode/t3-frontend-native` and the `%LOCALAPPDATA%\delegations-t3` cache | Delete the folders |
+| Backups | `*.bak-*` next to each modified file | Delete them when you no longer need them |
+| Stored key | `auth.json` (`refuseless` entry) and Pi's `models.json` | Delete the entry |
+| Environment variable | `REFUSELESS_API_KEY` | See below |
 
 ```powershell
 # Windows
@@ -480,62 +448,62 @@ la sustituye conservando reglas, planes y ajustes.
 ```
 
 ```bash
-# macOS / Linux: borra la línea «export REFUSELESS_API_KEY=…» de ~/.bashrc, ~/.zshrc o ~/.profile
+# macOS / Linux: delete the line «export REFUSELESS_API_KEY=…» from ~/.bashrc, ~/.zshrc or ~/.profile
 ```
 
 ---
 
-<a id="seguridad"></a>
-## Privacidad y seguridad
+<a id="security"></a>
+## Privacy and security
 
-- **Sin telemetría.** Las únicas peticiones a internet son a la API de Refuseless (lista de
-  modelos) y, solo si tú compilas el panel nativo (`t3/native/build.mjs`) o el `.exe`
-  (`build-exe.mjs`), a GitHub y al registro de npm.
-- **La interfaz escucha solo en `127.0.0.1`**, exige un token y rechaza peticiones con otro
-  `Host`/`Origin`. No usa CDN.
-- **La clave no va en `opencode.json`** ni en el paquete portable ni en este repositorio.
-- Las bases de datos de T3 Code y OpenCode se abren **en solo lectura**.
+- **No telemetry.** The only requests to the internet go to the Refuseless API (model list) and,
+  only if you build the native panel (`t3/native/build.mjs`) or the `.exe` (`build-exe.mjs`), to
+  GitHub and the npm registry.
+- **The interface listens only on `127.0.0.1`**, requires a token and rejects requests with a
+  different `Host`/`Origin`. It uses no CDN.
+- **The key is not in `opencode.json`**, nor in the portable package, nor in this repository.
+- The T3 Code and OpenCode databases are opened **read-only**.
 
-Detalles y cómo avisar de una vulnerabilidad: [SECURITY.md](SECURITY.md).
+Details and how to report a vulnerability: [SECURITY.md](SECURITY.md).
 
 ---
 
-<a id="problemas"></a>
-## Solución de problemas
+<a id="troubleshooting"></a>
+## Troubleshooting
 
-| Síntoma | Qué hacer |
+| Symptom | What to do |
 |---|---|
-| No aparecen los modelos de Refuseless | `node install.mjs --refresh` y reinicia (o *Refresh* en T3 → Settings → Providers). |
-| `no encontré ninguna credencial` | `node install.mjs --set-key TU_CLAVE` o define `REFUSELESS_API_KEY`. |
-| La delegación no salta | `node install.mjs --status`: comprueba que está activa y que el modelo tiene regla o pareja. |
-| La interfaz responde `401` | Abre la URL completa con `?t=…` (está en `delegations-ui.json`) o regenera con `node delegations-ui.mjs --reset-token`. |
-| T3 no muestra «Delegaciones» | Comprueba *View → Use Custom Frontend…* apunta a `t3-frontend`. Si T3 falla, *Restore Bundled Frontend*. |
-| `parent_not_active` al delegar en Claude | Error transitorio de T3: reintentar una vez funciona. |
+| The Refuseless models don't show up | `node install.mjs --refresh` and restart (or *Refresh* in T3 → Settings → Providers). |
+| `no encontré ninguna credencial` (no credential found) | `node install.mjs --set-key YOUR_KEY` or set `REFUSELESS_API_KEY`. |
+| The delegation doesn't kick in | `node install.mjs --status`: check that it is enabled and that the model has a rule or a pair. |
+| The interface answers `401` | Open the full URL with `?t=…` (it is in `delegations-ui.json`) or regenerate it with `node delegations-ui.mjs --reset-token`. |
+| T3 doesn't show "Delegaciones" | Check that *View → Use Custom Frontend…* points to `t3-frontend`. If T3 fails, *Restore Bundled Frontend*. |
+| `parent_not_active` when delegating to Claude | A transient T3 error: retrying once works. |
 
-Para depurar: `OPENCODE_ABLITERATED_OPTIMIZER_DEBUG=/ruta/delegar.log` (OpenCode) o `PI_ABLITERATED_OPTIMIZER_DEBUG` (Pi).
-Más casos en [REFERENCIA.md](REFERENCIA.md#problemas).
+To debug: `OPENCODE_ABLITERATED_OPTIMIZER_DEBUG=/path/optimizer.log` (OpenCode) or
+`PI_ABLITERATED_OPTIMIZER_DEBUG` (Pi). More cases in [REFERENCIA.md](REFERENCIA.md#problemas).
 
 ---
 
-<a id="desarrollo"></a>
-## Desarrollo y pruebas
+<a id="development"></a>
+## Development and tests
 
 ```bash
-npm run test:all    # las 12 suites (≈1850 pruebas); necesitan Node 22.5+
-npm test            # solo la suite principal (CLI + instalador)
+npm run test:all    # the 12 suites (≈1880 tests); they need Node 22.5+
+npm test            # only the main suite (CLI + installer)
 ```
 
-Las pruebas trabajan en carpetas temporales y no tocan tu configuración. La estructura del
-repositorio, la API de la interfaz y los detalles internos están en
-[REFERENCIA.md](REFERENCIA.md#estructura); cómo contribuir, en [CONTRIBUTING.md](CONTRIBUTING.md).
+The tests work in temporary folders and do not touch your configuration. The repository layout,
+the interface's API and the internal details are in [REFERENCIA.md](REFERENCIA.md#estructura);
+how to contribute, in [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ---
 
-<a id="licencia"></a>
-## Licencia
+<a id="license"></a>
+## License
 
 [MIT](LICENSE) © 2026 Alejandro.
 
-Proyecto independiente: no está afiliado a OpenCode, Pi, T3 Code, Refuseless ni Anthropic, y los
-precios citados son orientativos (consulta siempre los de Refuseless). Los
-nombres de esos productos pertenecen a sus dueños.
+Independent project: not affiliated with OpenCode, Pi, T3 Code, Refuseless or Anthropic, and the
+prices quoted are indicative (always check Refuseless's). The names of those products belong to
+their owners.

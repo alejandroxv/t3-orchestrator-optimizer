@@ -9,9 +9,9 @@ that anyone can check before writing.
 
 > The CLI itself is in Spanish: subcommands (`reclamar` = claim, `liberar` = release,
 > `estado` = status, `ejecutar` = run, `limpiar` = clean up), flags (`--agente`, `--espera`,
-> `--sin-pid`, `--todo`, `--note`) and its output messages are kept verbatim below. The user docs
-> ([README.md](README.md), [REFERENCIA.md](REFERENCIA.md)) are also in Spanish; the README has an
-> English summary.
+> `--sin-pid`, `--todo`, `--note`) and its output messages are kept verbatim below. The README is in
+> English ([README.md](README.md)) and Spanish ([README.es.md](README.es.md)); the full reference
+> ([REFERENCIA.md](REFERENCIA.md)) is in Spanish.
 
 ## Protocol (5 lines)
 
