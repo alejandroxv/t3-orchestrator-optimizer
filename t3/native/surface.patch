@@ -1,0 +1,448 @@
+diff --git a/apps/web/src/closedViewStore.ts b/apps/web/src/closedViewStore.ts
+index a71e597a..2f316ee9 100644
+--- a/apps/web/src/closedViewStore.ts
++++ b/apps/web/src/closedViewStore.ts
+@@ -66,6 +66,7 @@ const isClosedViewEntry = (entry: unknown): entry is ClosedViewEntry => {
+     case "files":
+     case "pull-requests":
+     case "subagents":
++    case "delegations":
+       return surface.id === surface.kind;
+     case "preview":
+       return surface.resourceId === null || typeof surface.resourceId === "string";
+diff --git a/apps/web/src/components/ChatView.tsx b/apps/web/src/components/ChatView.tsx
+index b44df176..8c39b9ed 100644
+--- a/apps/web/src/components/ChatView.tsx
++++ b/apps/web/src/components/ChatView.tsx
+@@ -2935,6 +2935,7 @@ export default function ChatView(props: ChatViewProps) {
+     addPullRequestSurfaceStable,
+     addPullRequestsSurfaceStable,
+     addSubagentsSurfaceStable,
++    addDelegationsSurfaceStable,
+     closePreviewPanelStable,
+     copyRightPanelFilePathStable,
+     createBrowserSurface,
+@@ -4927,6 +4928,7 @@ export default function ChatView(props: ChatViewProps) {
+           onAddDevice={addDeviceSurfaceStable}
+           onAddSubagents={isServerThread ? addSubagentsSurfaceStable : undefined}
+           onAddSideChat={sideChatsOffered ? openSideChatStable : undefined}
++          onAddDelegations={isElectron ? addDelegationsSurfaceStable : undefined}
+           browserAvailable={canOperatePreview && browserAvailable}
+           terminalAvailable={activeProject !== null && canOperateTerminal}
+           diffAvailable={diffAvailable}
+diff --git a/apps/web/src/components/RightPanelTabs.tsx b/apps/web/src/components/RightPanelTabs.tsx
+index a30422e3..51698488 100644
+--- a/apps/web/src/components/RightPanelTabs.tsx
++++ b/apps/web/src/components/RightPanelTabs.tsx
+@@ -58,6 +58,7 @@ import {
+   TerminalSquare,
+   Volume2Icon,
+   VolumeOffIcon,
++  Waypoints,
+   WorkflowIcon,
+ } from "lucide-react";
+ import {
+@@ -187,6 +188,8 @@ export interface RightPanelTabsProps {
+   onAddSubagents?: (() => void) | undefined;
+   /** Absent where side chats are not offered. */
+   onAddSideChat?: (() => void) | undefined;
++  /** Desktop only: the delegation UI is a loopback server on this machine. */
++  onAddDelegations?: (() => void) | undefined;
+   browserAvailable: boolean;
+   terminalAvailable: boolean;
+   diffAvailable: boolean;
+@@ -381,6 +384,7 @@ function RightPanelEmptyState(props: {
+   onAddSubagents?: (() => void) | undefined;
+   /** Absent where side chats are not offered. */
+   onAddSideChat?: (() => void) | undefined;
++  onAddDelegations?: (() => void) | undefined;
+   browserAvailable: boolean;
+   terminalAvailable: boolean;
+   diffAvailable: boolean;
+@@ -483,6 +487,19 @@ function RightPanelEmptyState(props: {
+           },
+         ]
+       : []),
++    ...(props.onAddDelegations
++      ? [
++          {
++            label: msg("Delegations"),
++            description: msg("Delegation rules for agents and models."),
++            icon: Waypoints,
++            shortcut: "G",
++            available: true,
++            disabledReason: "",
++            onClick: props.onAddDelegations,
++          },
++        ]
++      : []),
+   ] as const;
+ 
+   type SurfaceAction = (typeof actions)[number];
+@@ -683,6 +700,8 @@ function surfaceTitle(
+       return resolve(msg("Linked items"));
+     case "subagents":
+       return resolve(msg("Subagents"));
++    case "delegations":
++      return resolve(msg("Delegations"));
+     case "issue":
+       // A git host numbers its issues; a tracker with keys of its own, such as Linear, names them.
+       return /^\d+$/.test(surface.key) ? `#${surface.key}` : surface.key;
+@@ -785,6 +804,8 @@ function SurfaceIcon({
+       );
+     case "pull-requests":
+       return <PullRequestGlyph.link className="size-3 shrink-0" />;
++    case "delegations":
++      return <Waypoints className="size-3 shrink-0" />;
+     case "subagents":
+       return (
+         <>
+@@ -1446,6 +1467,18 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
+           },
+         ]
+       : []),
++    ...(props.onAddDelegations
++      ? [
++          {
++            label: msg("Delegations"),
++            icon: Waypoints,
++            shortcut: "G",
++            available: true,
++            disabledReason: "",
++            onClick: props.onAddDelegations,
++          },
++        ]
++      : []),
+   ] as const;
+   const canAddSurface = addSurfaceActions.some((action) => action.available);
+ 
+@@ -1992,6 +2025,7 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
+             onAddDevice={props.onAddDevice}
+             onAddSubagents={props.onAddSubagents}
+             onAddSideChat={props.onAddSideChat}
++            onAddDelegations={props.onAddDelegations}
+             browserAvailable={props.browserAvailable}
+             terminalAvailable={props.terminalAvailable}
+             diffAvailable={props.diffAvailable}
+diff --git a/apps/web/src/components/chat/RightPanelSurfaceContent.tsx b/apps/web/src/components/chat/RightPanelSurfaceContent.tsx
+index c22532ac..b5bb1f98 100644
+--- a/apps/web/src/components/chat/RightPanelSurfaceContent.tsx
++++ b/apps/web/src/components/chat/RightPanelSurfaceContent.tsx
+@@ -16,6 +16,7 @@ import { lazy, Suspense } from "react";
+ import { LinkedThreadPane } from "./LinkedThreadPane";
+ import SideThreadPane from "./SideThreadPane";
+ import { ThreadSubagentsPanel } from "./ThreadSubagentsPanel";
++import { DelegationsPanel } from "../delegations/DelegationsPanel";
+ import type { ComposerImageAttachment, DraftId } from "../../composerDraftStore";
+ import type { ShortcutMatchContext } from "../../keybindings";
+ import { trackRequiredChunkLoad } from "../../lib/chunkReloadGuard";
+@@ -266,6 +267,8 @@ export function RightPanelSurfaceContent(props: {
+       );
+     case "subagents":
+       return <ThreadSubagentsPanel key={scopedThreadKey(threadRef)} threadRef={threadRef} />;
++    case "delegations":
++      return <DelegationsPanel />;
+     case "thread":
+       // Not lazy: revealing a suspended tiptap editor tears down its view and crashes the composer.
+       return (
+diff --git a/apps/web/src/components/chat/useRightPanelActions.ts b/apps/web/src/components/chat/useRightPanelActions.ts
+index 135b4bf9..46630012 100644
+--- a/apps/web/src/components/chat/useRightPanelActions.ts
++++ b/apps/web/src/components/chat/useRightPanelActions.ts
+@@ -193,6 +193,11 @@ export function useRightPanelActions(input: RightPanelActionsInput) {
+     useRightPanelStore.getState().open(activeThreadRef, "subagents");
+   };
+   const addSubagentsSurfaceStable = useStableCallback(addSubagentsSurface);
++  const addDelegationsSurface = () => {
++    if (!activeThreadRef) return;
++    useRightPanelStore.getState().open(activeThreadRef, "delegations");
++  };
++  const addDelegationsSurfaceStable = useStableCallback(addDelegationsSurface);
+   const addDeviceSurface = () => {
+     if (!activeThreadRef) return;
+     if (needsDeviceSetup(readLoadedDeviceState(activeThreadRef.environmentId), serverSettings)) {
+@@ -385,6 +390,7 @@ export function useRightPanelActions(input: RightPanelActionsInput) {
+     addPullRequestSurfaceStable,
+     addPullRequestsSurfaceStable,
+     addSubagentsSurfaceStable,
++    addDelegationsSurfaceStable,
+     closePreviewPanelStable,
+     copyRightPanelFilePathStable,
+     createBrowserSurface,
+diff --git a/apps/web/src/i18n/translations/en.json b/apps/web/src/i18n/translations/en.json
+index a89059b1..9b26369a 100644
+--- a/apps/web/src/i18n/translations/en.json
++++ b/apps/web/src/i18n/translations/en.json
+@@ -23463,5 +23463,112 @@
+   "db7510b9fd01d062": "Overrides",
+   "4b0d04596075e4c8": "Every repository uses the default account. Add an override to use another login for one owner or repository.",
+   "1c62629150f90c20": "All of this owner's repositories",
+-  "d474542c17ada902": "Add override"
++  "d474542c17ada902": "Add override",
++  "7f077a6f7a5a8548": ["Prepare context while the agent works with ",["providers"],". In Codex tests, pauses fell from 7–8 seconds to about 20 ms. Codex requires remote compaction v2 and applies changes on the next turn."],
++  "b587ba15d20394a8": [["count"]," runs under way"],
++  "b3b574a4fc90cc14": [["items"],", and ",["last"]],
++  "57f6a7a84e965183": [["count","plural",{"one":[["count"]," request"],"other":[["count"]," requests"]}]," waiting longer than ",["thresholdSeconds"],"s."],
++  "f9bc0acb1ca61d7a": "Hide requests",
++  "6e31427d97fded16": "Show requests",
++  "c53fad41bd81565b": "Some requests are slow",
++  "66a2c5194e53910c": ["Started ",{"i":1,"v":"v"}],
++  "e383e5fef833243b": "Rename group",
++  "56f37ff8ca568059": "stack",
++  "6831e9a46cbd8939": "chain",
++  "917a4fde1c0f4874": "Update older servers to save this setting.",
++  "16dc67f5429d8bae": "Background work",
++  "b0f0eb1ac68d5dc8": "Clipboard API unavailable.",
++  "d4f75b155683fe16": "Loading skipped turns…",
++  "d97ed11658559960": "Load skipped turns",
++  "84abaaf04253aea5": "Work waits for a free CPU or for the disk, so agents run slowly.",
++  "cbe29abb29b7b6e7": "Environment and worktree",
++  "49c4ec00e1d9271b": "Attach a pull request to this thread by its URL, or by its number for this thread's repository.",
++  "30f9faf608c0b074": [["term","select",{"cr":"Change request","mr":"Merge request","other":"Pull request"}]," approved"],
++  "7079fde621bea037": [["openCount","plural",{"one":[["openCount"]," open"],"other":[["openCount"]," open"]}]," · ",["linkCount","plural",{"one":[["linkCount"]," linked"],"other":[["linkCount"]," linked"]}]],
++  "450a2adc716f74ab": "Keep this machine's related threads together in the sidebar, with threads from other projects and machines. Its agents can read and change groups. Turn it on for each machine. While off, its threads keep their groups but nothing shows them.",
++  "cb6e8342b756a092": "beta group related threads sidebar machines",
++  "1fdf38562bbcf86e": "Show a predicted next message in the empty composer after a Claude or Codex turn. Tab uses it. Each is an extra cached request on your plan. Needs Codex 0.165+. Claude threads update on restart.",
++  "cdeb60d92a16086a": "Reaches every repository your Atlassian account can. Give it read and write access to repositories and pull requests, plus read:user:bitbucket and read:workspace:bitbucket.",
++  "c5f83d20a9dc96d6": "MCP servers apply to the whole environment. Select All projects to change them.",
++  "4f9386d0bebc066a": ["More for ",["server"]],
++  "b8754f7527d78d38": "Agents stop getting it from T3 Code, and T3 Code signs out of it.",
++  "48fd5559566d388a": "Dismiss notice",
++  "79c1175191d93fb9": "Work waits for a free CPU most of the time, so agents and builds run slowly.",
++  "a6932d527b6e3772": "Work waits on disk reads and writes most of the time, so agents run slowly.",
++  "9061c9db0c7c9863": "Rename group",
++  "4eee0e126aaba815": "Dismiss Woke notification",
++  "6bf3499c98fc67f2": "Woke",
++  "5d17cc8341b19ee1": "Thread link",
++  "079c938b15263152": [["count","plural",{"one":[["shown"]," thread with a pull request"],"other":[["shown"]," threads with a pull request"]}]],
++  "625901249ae53645": "Ask for a destination per conversation",
++  "28c2cefe1a239bc2": "Brand",
++  "1790f84469a15f61": "Catalog offered by the per-conversation selector.",
++  "f3d3d64b6c139938": "Delegation enabled",
++  "423c9c744a5cff15": "Delegation rules for agents and models.",
++  "e5317fd87cb0e827": "Delegations",
++  "343a28048fa5dde3": "Destinations",
++  "05a0989080c5ee21": "Enable or disable this rule",
++  "36881f0ac4e8ca50": "Enable writing",
++  "c428940aadda22d4": "External providers",
++  "e6d4d68a5459ccaa": "Hide token",
++  "46cd7ef93ac8cb6f": "Local agents",
++  "175d3835711256b1": "No destinations catalog yet. Refresh it with the delegations CLI.",
++  "47bb11e0923d34d2": "No plans yet.",
++  "36167da2e5ead1bb": "No rules yet. Add them with the delegations CLI in OpenCode.",
++  "07aea4a2ed502078": "Open a browser when the web UI starts",
++  "dafc14ae13418910": "Plan before executing",
++  "5e06a7900d90677f": "Plans",
++  "195fe2c9fef0d661": "Plans need the config folder path, which could not be located.",
++  "5b3eee966c5b0e45": "Plugin settings, saved to abliterated-optimizer.json.",
++  "d32cff3bf6ee1640": "Port and token of the legacy loopback UI, kept in delegations-ui.json.",
++  "b91041b87b1c4370": "Provider and brand",
++  "9c4abd6b071c704a": "Read-only until the config folder is enabled for writing",
++  "83d9735e263625e1": "Reading and writing",
++  "fc019bc7b30cdc80": "Regenerate token",
++  "73bfba7ee3f1c708": "Register as project",
++  "7b1aafeb0076a812": "Rejection fallback",
++  "48ac957ea04170bc": "Rules",
++  "524902163c0750e3": "Run plan tasks in parallel",
++  "d1401da889332862": "Save settings",
++  "0fb4e363244d8049": "Show token",
++  "ebf4128043280162": "Start the web UI automatically",
++  "906e75cb1a2ec86c": "Stop the web UI with OpenCode",
++  "8805a219b0b312fd": "T3 only writes inside folders registered as projects. Register the OpenCode config folder to enable saving rules and settings.",
++  "0908680d8ce1b69e": "T3 only writes inside folders registered as projects. Use Enable writing.",
++  "d1a616d5e56e45d9": "Task plans proposed from OpenCode sessions.",
++  "e1001f79be9a36dd": "The T3 server for this computer is not connected.",
++  "a97f67bb21eecaea": "The config folder could not be located, so nothing can be written.",
++  "c763d8dac107c15d": "The config folder is now a T3 project.",
++  "ad7a994a39d4167b": "The file does not contain a JSON object.",
++  "118a0fdd4dbf7b3c": "The file does not exist yet. It is created by the delegation plugin or the web UI.",
++  "991fd58bfaa58924": "The file does not have a reglas list.",
++  "f1c2b5efcc7cc7e7": "Unsaved changes",
++  "547c940070597518": "Web interface",
++  "c2c5f08db72d615a": "read-only",
++  "fb3c6d46bf7a8bfb": "saved.",
++  "7b97568b446da3d6": "Delegations",
++  "d2c31a25ceadc039": "Delegation rules for agents and models.",
++  "8a135e63b19b5636": "Settings",
++  "14a81d1b1e9c5968": "Rejection fallback",
++  "94493230e3966179": "Updated",
++  "a87212dee280b4c9": "None",
++  "f65eefb69ab3fb59": "Fallback subagent",
++  "cd0ca59c7100b03c": "Pairs: abliterated model to its subagent",
++  "8eabe8555443709e": "Each abliterated model delegates to its normal subagent. A rule for the same model wins.",
++  "29b5cc55a9102bf4": "No pairs: every model with the brand goes to the fallback subagent.",
++  "8d8a69c294c19f34": "Add pair",
++  "ba828832ef7169f5": "Agents that are not touched",
++  "d820036eba5afdfa": "If a session explicitly asks for one of these agents, it is respected instead of being redirected.",
++  "c23e0824a5893cb9": "Tools the model may use itself",
++  "b68b7b00859ed62f": "A whitelist by short name: allowing read also allows every mcp__x__read. The rest is blocked to force delegation.",
++  "a4ae9bc7ca5505d2": "Plugin tools are always allowed and cannot be removed.",
++  "f143822ebc1a2f61": "No tools catalog yet. The plugin writes it on the first OpenCode session; add values manually with the input below.",
++  "6b6b2ebf620bb9f4": "The file does not have a tools list.",
++  "57122e3622fcba2b": "Fallback subagent",
++  "ea29f2dde7ecf79f": "Abliterated model of the pair",
++  "124954665ec572a4": "Subagent that takes the pair",
++  "9635dbf6e8cea915": "Remove pair",
++  "795f6b613f378165": "Remove",
++  "c57d6f04ff32ea9d": "Agent to protect",
++  "d7f51d62ad05ca05": "Allowed tool"
+ }
+diff --git a/apps/web/src/i18n/translations/es.json b/apps/web/src/i18n/translations/es.json
+index f922f792..43e77ab9 100644
+--- a/apps/web/src/i18n/translations/es.json
++++ b/apps/web/src/i18n/translations/es.json
+@@ -23771,5 +23771,112 @@
+   "db7510b9fd01d062": "Anulaciones",
+   "4b0d04596075e4c8": "Todos los repositorios usan la cuenta predeterminada. Añade una anulación para usar otro inicio de sesión en un propietario o repositorio.",
+   "1c62629150f90c20": "Todos los repositorios de este propietario",
+-  "d474542c17ada902": "Añadir anulación"
++  "d474542c17ada902": "Añadir anulación",
++  "7f077a6f7a5a8548": ["Prepara el contexto mientras el agente trabaja con ",["providers"],". En pruebas con Codex, las pausas pasaron de 7–8 segundos a unos 20 ms. Codex necesita compactación remota v2 y aplica los cambios en el siguiente turno."],
++  "b587ba15d20394a8": [["count"]," ejecuciones en curso"],
++  "b3b574a4fc90cc14": [["items"]," y ",["last"]],
++  "57f6a7a84e965183": [["count","plural",{"one":[["count"]," solicitud lleva"],"other":[["count"]," solicitudes llevan"]}]," esperando más de ",["thresholdSeconds"]," s."],
++  "f9bc0acb1ca61d7a": "Ocultar solicitudes",
++  "6e31427d97fded16": "Mostrar solicitudes",
++  "c53fad41bd81565b": "Algunas solicitudes van lentas",
++  "66a2c5194e53910c": ["Iniciado ",{"i":1,"v":"v"}],
++  "e383e5fef833243b": "Cambiar nombre del grupo",
++  "56f37ff8ca568059": "pila",
++  "6831e9a46cbd8939": "cadena",
++  "917a4fde1c0f4874": "Actualiza los servidores antiguos para guardar este ajuste.",
++  "16dc67f5429d8bae": "Trabajo en segundo plano",
++  "b0f0eb1ac68d5dc8": "La API del portapapeles no está disponible.",
++  "d4f75b155683fe16": "Cargando turnos omitidos…",
++  "d97ed11658559960": "Cargar turnos omitidos",
++  "84abaaf04253aea5": "El trabajo espera una CPU libre o el disco, así que los agentes van lentos.",
++  "cbe29abb29b7b6e7": "Entorno y worktree",
++  "49c4ec00e1d9271b": "Adjunta una pull request a este hilo por su URL, o por su número para el repositorio de este hilo.",
++  "30f9faf608c0b074": [["term","select",{"cr":"Solicitud de cambios","mr":"Merge request","other":"Pull request"}]," aprobada"],
++  "7079fde621bea037": [["openCount","plural",{"one":[["openCount"]," abierta"],"other":[["openCount"]," abiertas"]}]," · ",["linkCount","plural",{"one":[["linkCount"]," vinculada"],"other":[["linkCount"]," vinculadas"]}]],
++  "450a2adc716f74ab": "Mantén juntos en la barra lateral los hilos relacionados de esta máquina, con hilos de otros proyectos y máquinas. Sus agentes pueden leer y cambiar los grupos. Actívalo en cada máquina. Mientras está desactivado, sus hilos conservan sus grupos, pero nada los muestra.",
++  "cb6e8342b756a092": "beta grupo hilos relacionados barra lateral máquinas",
++  "1fdf38562bbcf86e": "Muestra un mensaje siguiente previsto en el cuadro de mensaje vacío tras un turno de Claude o Codex. Tab lo usa. Cada uno es una solicitud extra en caché de tu plan. Requiere Codex 0.165+. Los hilos de Claude se actualizan al reiniciar.",
++  "cdeb60d92a16086a": "Llega a todos los repositorios a los que llega tu cuenta de Atlassian. Dale acceso de lectura y escritura a repositorios y pull requests, además de read:user:bitbucket y read:workspace:bitbucket.",
++  "c5f83d20a9dc96d6": "Los servidores MCP se aplican a todo el entorno. Selecciona Todos los proyectos para cambiarlos.",
++  "4f9386d0bebc066a": ["Más opciones de ",["server"]],
++  "b8754f7527d78d38": "Los agentes dejan de recibirlo de T3 Code, y T3 Code cierra su sesión en él.",
++  "48fd5559566d388a": "Descartar aviso",
++  "79c1175191d93fb9": "El trabajo espera una CPU libre la mayor parte del tiempo, así que los agentes y las compilaciones van lentos.",
++  "a6932d527b6e3772": "El trabajo espera la mayor parte del tiempo a lecturas y escrituras del disco, así que los agentes van lentos.",
++  "9061c9db0c7c9863": "Cambiar nombre del grupo",
++  "4eee0e126aaba815": "Descartar notificación de reactivación",
++  "6bf3499c98fc67f2": "Reactivado",
++  "5d17cc8341b19ee1": "Enlace del hilo",
++  "079c938b15263152": [["count","plural",{"one":[["shown"]," hilo con pull request"],"other":[["shown"]," hilos con pull request"]}]],
++  "625901249ae53645": "Pedir un destino por conversación",
++  "28c2cefe1a239bc2": "Marca",
++  "1790f84469a15f61": "Catálogo que ofrece el selector por conversación.",
++  "f3d3d64b6c139938": "Delegación activada",
++  "423c9c744a5cff15": "Reglas de delegación para agentes y modelos.",
++  "e5317fd87cb0e827": "Delegaciones",
++  "343a28048fa5dde3": "Destinos",
++  "05a0989080c5ee21": "Activar o desactivar esta regla",
++  "36881f0ac4e8ca50": "Habilitar escritura",
++  "c428940aadda22d4": "Proveedores externos",
++  "e6d4d68a5459ccaa": "Ocultar el token",
++  "46cd7ef93ac8cb6f": "Agentes locales",
++  "175d3835711256b1": "Aún no hay catálogo de destinos. Refrescarlo con la CLI de delegaciones.",
++  "47bb11e0923d34d2": "Aún no hay planes.",
++  "36167da2e5ead1bb": "Aún no hay reglas. Añádelas con la CLI de delegaciones en OpenCode.",
++  "07aea4a2ed502078": "Abrir un navegador al arrancar la interfaz web",
++  "dafc14ae13418910": "Planificar antes de ejecutar",
++  "5e06a7900d90677f": "Planes",
++  "195fe2c9fef0d661": "Los planes necesitan la ruta de la carpeta de configuración, y no se pudo obtener.",
++  "5b3eee966c5b0e45": "Ajustes del plugin, guardados en abliterated-optimizer.json.",
++  "d32cff3bf6ee1640": "Puerto y token de la interfaz loopback legado, guardados en delegations-ui.json.",
++  "b91041b87b1c4370": "Proveedor y marca",
++  "9c4abd6b071c704a": "Solo lectura hasta habilitar la carpeta de configuración para escritura",
++  "83d9735e263625e1": "Leyendo y escribiendo",
++  "fc019bc7b30cdc80": "Regenerar el token",
++  "73bfba7ee3f1c708": "Registrar como proyecto",
++  "7b1aafeb0076a812": "Plan B ante rechazo",
++  "48ac957ea04170bc": "Reglas",
++  "524902163c0750e3": "Ejecutar las tareas del plan en paralelo",
++  "d1401da889332862": "Guardar ajustes",
++  "0fb4e363244d8049": "Mostrar el token",
++  "ebf4128043280162": "Arrancar la interfaz web automáticamente",
++  "906e75cb1a2ec86c": "Apagar la interfaz web con OpenCode",
++  "8805a219b0b312fd": "T3 solo escribe dentro de carpetas registradas como proyectos. Registra la carpeta de configuración de OpenCode para poder guardar reglas y ajustes.",
++  "0908680d8ce1b69e": "T3 solo escribe dentro de carpetas registradas como proyectos. Usa Habilitar escritura.",
++  "d1a616d5e56e45d9": "Planes de tareas propuestos desde sesiones de OpenCode.",
++  "e1001f79be9a36dd": "El servidor T3 de este equipo no está conectado.",
++  "a97f67bb21eecaea": "No se pudo ubicar la carpeta de configuración, así que no se puede escribir nada.",
++  "c763d8dac107c15d": "La carpeta de configuración ya es un proyecto de T3.",
++  "ad7a994a39d4167b": "El fichero no contiene un objeto JSON.",
++  "118a0fdd4dbf7b3c": "El fichero aún no existe. Lo crean el plugin de delegación o la interfaz web.",
++  "991fd58bfaa58924": "El fichero no tiene una lista de reglas.",
++  "f1c2b5efcc7cc7e7": "Cambios sin guardar",
++  "547c940070597518": "Interfaz web",
++  "c2c5f08db72d615a": "solo lectura",
++  "fb3c6d46bf7a8bfb": "guardado.",
++  "7b97568b446da3d6": "Delegaciones",
++  "d2c31a25ceadc039": "Reglas de delegación para agentes y modelos.",
++  "8a135e63b19b5636": "Ajustes",
++  "14a81d1b1e9c5968": "Plan B ante rechazo",
++  "94493230e3966179": "Actualizado",
++  "a87212dee280b4c9": "Ninguno",
++  "f65eefb69ab3fb59": "Subagente de reserva",
++  "cd0ca59c7100b03c": "Parejas: modelo abliterated → su subagente",
++  "8eabe8555443709e": "Cada modelo abliterated delega en su pareja «normal». Una regla para el mismo modelo tiene prioridad.",
++  "29b5cc55a9102bf4": "Sin parejas: todo modelo con la marca irá al subagente de reserva.",
++  "8d8a69c294c19f34": "Añadir pareja",
++  "ba828832ef7169f5": "Agentes que no se tocan",
++  "d820036eba5afdfa": "Si la sesión pide expresamente uno de estos agentes, se respeta en lugar de redirigirlo.",
++  "c23e0824a5893cb9": "Herramientas que el modelo puede usar él mismo",
++  "b68b7b00859ed62f": "Whitelist por nombre corto: permitir read permite también todas las mcp__x__read. El resto se bloquea para obligar a delegar.",
++  "a4ae9bc7ca5505d2": "Las tools del plugin siempre están permitidas y no se pueden quitar.",
++  "f143822ebc1a2f61": "Aún no hay catálogo de tools. Lo escribe el plugin en la primera sesión de OpenCode; añade valores a mano con la entrada de abajo.",
++  "6b6b2ebf620bb9f4": "El fichero no tiene una lista de tools.",
++  "57122e3622fcba2b": "Subagente de reserva",
++  "ea29f2dde7ecf79f": "Modelo abliterated de la pareja",
++  "124954665ec572a4": "Subagente que hace de pareja",
++  "9635dbf6e8cea915": "Quitar pareja",
++  "795f6b613f378165": "Quitar",
++  "c57d6f04ff32ea9d": "Agente que no se toca",
++  "d7f51d62ad05ca05": "Herramienta permitida"
+ }
+diff --git a/apps/web/src/lib/copyThreadReference.ts b/apps/web/src/lib/copyThreadReference.ts
+index 069e8090..c7158837 100644
+--- a/apps/web/src/lib/copyThreadReference.ts
++++ b/apps/web/src/lib/copyThreadReference.ts
+@@ -316,6 +316,7 @@ export function resolveActiveReferenceCopyTarget(
+       }
+       case "pull-requests":
+       case "subagents":
++      case "delegations":
+       case "device":
+       case "terminal":
+       case "workflow-run":
+diff --git a/apps/web/src/rightPanelStore.ts b/apps/web/src/rightPanelStore.ts
+index a9885f8a..3cc2d1a9 100644
+--- a/apps/web/src/rightPanelStore.ts
++++ b/apps/web/src/rightPanelStore.ts
+@@ -29,6 +29,7 @@ const RIGHT_PANEL_KINDS = [
+   "pull-request",
+   "pull-requests",
+   "subagents",
++  "delegations",
+   "issue",
+   "thread",
+   "linked-thread",
+@@ -93,6 +94,7 @@ export type RightPanelSurface =
+     }
+   | { id: "pull-requests"; kind: "pull-requests" }
+   | { id: "subagents"; kind: "subagents" }
++  | { id: "delegations"; kind: "delegations" }
+   /**
+    * An issue opened in the issues list's shared panel, or beside a thread. Like `pull-request`,
+    * the reference lives in the id so several issues can stay open as peer tabs.
+@@ -361,6 +363,8 @@ const singletonSurface = (
+       return { id: "pull-requests", kind };
+     case "subagents":
+       return { id: "subagents", kind };
++    case "delegations":
++      return { id: "delegations", kind };
+     case "device":
+       return { id: "device", kind };
+   }

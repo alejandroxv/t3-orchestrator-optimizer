@@ -1,0 +1,43 @@
+{
+  "enabled": true,
+  "provider": "refuseless",
+  "mark": "abliterated",
+  "defaultPairs": {
+    "deepseek-v4.1-flash-abliterated": "executor-deepseek",
+    "deepseek-v4.1-flash-abliterated-fast": "executor-deepseek",
+    "qwen4-35b-abliterated": "executor-qwen4",
+    "kimi-k3.1-pro-abliterated": "executor-kimi"
+  },
+  "pairs": {
+    "deepseek-v4.1-flash-abliterated": "executor-deepseek",
+    "deepseek-v4.1-flash-abliterated-fast": "executor-deepseek",
+    "qwen4-35b-abliterated": "executor-qwen4",
+    "kimi-k3.1-pro-abliterated": "executor-kimi"
+  },
+  "defaultSubagent": "executor",
+  "allowed": [
+    "task",
+    "subagent",
+    "todowrite",
+    "todoread",
+    "todo",
+    "question",
+    "ask_question",
+    "proponer_plan",
+    "marcar_tarea",
+    "cancelar_plan"
+  ],
+  "respectedAgents": [],
+  "alwaysPlan": false,
+  "parallelPlan": true,
+  "planT3Threads": true,
+  "planIdleMs": 600000,
+  "planMaxRetries": 2,
+  "askDestination": false,
+  "refusalFallback": "auto",
+  "refusalPatterns": [],
+  "autoUi": true,
+  "openUi": false,
+  "stopWithT3": true,
+  "refreshModelsOnStart": true
+}

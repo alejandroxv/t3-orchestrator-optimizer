@@ -1,0 +1,217 @@
+// tests/t3-native-smoke.mjs — detection of T3 updates for the native panel
+// (lib/t3-native.mjs): fingerprint, state, one notice per version and merging of translations.
+// Everything in temporary folders; it never shows dialog boxes nor compiles.
+
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "t3-native-"));
+// Fake T3 desktop settings (customFrontend) and no real notices.
+process.env.T3CODE_HOME = path.join(tmp, "t3home");
+process.env.ABLITERATED_OPTIMIZER_NO_T3_NOTICE = "1";
+
+const m = await import("../lib/t3-native.mjs");
+
+let ok = 0;
+let failures = 0;
+function check(title, condition, detail = "") {
+  if (condition) {
+    ok++;
+    console.log(`  ok    ${title}`);
+  } else {
+    failures++;
+    console.log(`  FAIL ${title}${detail ? ` — ${detail}` : ""}`);
+  }
+}
+
+const dir = path.join(tmp, "config");
+const destination = m.nativeDestination(dir);
+fs.mkdirSync(destination, { recursive: true });
+fs.writeFileSync(path.join(destination, "index.html"), "<!doctype html>");
+const t3Settings = path.join(process.env.T3CODE_HOME, "userdata", "desktop-settings.json");
+function activate(enabled) {
+  fs.mkdirSync(path.dirname(t3Settings), { recursive: true });
+  fs.writeFileSync(t3Settings, JSON.stringify(enabled ? { customFrontend: { directory: destination } } : {}));
+}
+
+console.log("\n=== t3-native: state ===");
+{
+  activate(false);
+  let e = m.nativeState({ dir, versionT3: "0.1.18" });
+  check("without Custom frontend there is nothing to rebuild", !e.active && !e.needsRebuild);
+
+  activate(true);
+  e = m.nativeState({ dir, versionT3: "0.1.18" });
+  check("active and without fingerprint: soft notice (sinHuella)", e.active && e.sinHuella && !e.desactualizado && e.needsRebuild);
+  check("finds the package with build.mjs", e.puedeReconstruir && fs.existsSync(path.join(e.paquete, "t3", "native", "build.mjs")));
+
+  m.writeFingerprint(destination, { versionT3: "0.1.17", paquete: e.paquete });
+  e = m.nativeState({ dir, versionT3: "0.1.18" });
+  check("T3 changed version: outdated", e.desactualizado && e.versionCompilada === "0.1.17" && /v0\.1\.18/.test(e.motivo), e.motivo);
+
+  e = m.nativeState({ dir, versionT3: "0.1.17" });
+  check("same version and same sources: up to date", !e.needsRebuild && !e.mejoras, JSON.stringify(e));
+
+  const fingerprint = m.readFingerprint(destination);
+  fs.writeFileSync(path.join(destination, m.NATIVE_FINGERPRINT), JSON.stringify({ ...fingerprint, sources: "otro-hash" }));
+  e = m.nativeState({ dir, versionT3: "0.1.17" });
+  check("different panel sources: improvements (not urgent)", e.mejoras && !e.desactualizado && e.needsRebuild);
+  m.writeFingerprint(destination, { versionT3: "0.1.17", paquete: e.paquete });
+}
+
+console.log("\n=== t3-native: job ===");
+{
+  check("no job: null", m.readWork(dir) === null);
+  m.writeWork(dir, { status: "running", inicio: new Date(Date.now() - 60 * 60 * 1000).toISOString() });
+  check("an en_curso from an hour ago is considered dead", m.readWork(dir)?.status === "error");
+  m.writeWork(dir, { status: "running", inicio: new Date().toISOString() });
+  const r = m.launchRebuild({ dir });
+  check("does not launch two rebuilds at once", !r.ok && /en marcha/.test(r.error), JSON.stringify(r));
+  fs.rmSync(path.join(dir, m.JOB_NAME), { force: true });
+}
+
+console.log("\n=== t3-native: notice with confirmation ===");
+{
+  const status = { desactualizado: true, puedeReconstruir: true, versionT3: "0.1.18", motivo: "T3 se actualizó", trabajo: null };
+  let questions = 0;
+  let launched = 0;
+  const launch = () => {
+    launched++;
+    return { ok: true };
+  };
+  let r = m.askIfNeeded({ dir, status, preguntar: () => (questions++, false), lanzar: launch });
+  check("«No»: does not rebuild", r.hecho === "rechazado" && launched === 0 && questions === 1);
+  r = m.askIfNeeded({ dir, status, preguntar: () => (questions++, true), lanzar: launch });
+  check("does not ask again for the same version", questions === 1 && r.hecho === "nada", JSON.stringify(r));
+
+  r = m.askIfNeeded({ dir, status: { ...status, versionT3: "0.1.19" }, preguntar: () => (questions++, true), lanzar: launch });
+  check("new version: asks again and with «Sí» rebuilds", questions === 2 && launched === 1 && r.hecho === "reconstruyendo");
+
+  r = m.askIfNeeded({ dir, status: { ...status, versionT3: "0.1.20" }, preguntar: () => null, lanzar: launch });
+  check("without a dialog box it does not spend the question", r.hecho === "nada" && !fs.existsSync(path.join(dir, m.NOTICE_NAME)));
+
+  r = m.askIfNeeded({ dir, status: { ...status, desactualizado: false }, preguntar: () => (questions++, true), lanzar: launch });
+  check("up to date: neither asks nor rebuilds", r.hecho === "nada" && questions === 2 && launched === 1);
+
+  r = m.askIfNeeded({
+    dir,
+    status: { ...status, versionT3: "0.1.21", trabajo: { status: "running" } },
+    preguntar: () => (questions++, true),
+    lanzar: launch,
+  });
+  check("with a rebuild in progress it does not ask", r.hecho === "nada" && questions === 2);
+  check("avisarEnSegundoPlano respects ABLITERATED_OPTIMIZER_NO_T3_NOTICE", m.notifyInBackground(dir) === false);
+}
+
+console.log("\n=== t3-native: translation merge ===");
+{
+  const t3 = '{\n  "a": "A",\n  "b": ["B", ["x"]]\n}\n';
+  const panel = '{\n  "a": "A",\n  "p1": "Panel",\n  "p2": ["P", ["y"]]\n}\n';
+  const f = m.mergeTranslations(t3, panel);
+  const obj = f ? JSON.parse(f) : null;
+  check("adds the panel's keys and keeps T3's", obj && obj.a === "A" && obj.b[0] === "B" && obj.p1 === "Panel" && obj.p2[1][0] === "y");
+  check("keeps T3's text as-is at the beginning", f?.startsWith('{\n  "a": "A",\n  "b": ["B", ["x"]]'));
+  check("without new keys returns the same JSON", JSON.stringify(JSON.parse(m.mergeTranslations(t3, t3))) === JSON.stringify(JSON.parse(t3)));
+  check("broken JSON: null", m.mergeTranslations("{", panel) === null);
+}
+
+console.log("\n=== t3-native: request from the T3 panel ===");
+{
+  const d = path.join(tmp, "pedido");
+  fs.mkdirSync(d, { recursive: true });
+  const requestPath = path.join(d, m.REQUEST_NAME);
+  const readRequest = () => JSON.parse(fs.readFileSync(requestPath, "utf8"));
+  let launches = 0;
+  const launch = () => (launches++, { ok: true });
+  check("without a request it does nothing", m.handleRequest(d, { lanzar: launch }) === null && launches === 0);
+
+  fs.writeFileSync(requestPath, JSON.stringify({ status: "pending", pedido: new Date().toISOString() }));
+  let r = m.handleRequest(d, { lanzar: launch });
+  check("without confirmado:true it is rejected and does not rebuild", r.status === "rechazado" && launches === 0 && readRequest().status === "rechazado");
+
+  fs.writeFileSync(requestPath, JSON.stringify({ status: "pending", confirmado: true, pedido: new Date(Date.now() - 11 * 60_000).toISOString() }));
+  r = m.handleRequest(d, { lanzar: launch });
+  check("a request older than 10 min expires", r.status === "caducado" && launches === 0);
+
+  fs.writeFileSync(requestPath, JSON.stringify({ status: "pending", confirmado: true, pedido: new Date().toISOString() }));
+  r = m.handleRequest(d, { lanzar: launch });
+  check("confirmed and recent request: launches and is marked", r.status === "lanzado" && launches === 1 && readRequest().status === "lanzado" && readRequest().atendido);
+  check("a handled request is not repeated", m.handleRequest(d, { lanzar: launch }) === null && launches === 1);
+
+  fs.writeFileSync(requestPath, JSON.stringify({ status: "pending", confirmado: true, pedido: new Date().toISOString() }));
+  r = m.handleRequest(d, { lanzar: () => ({ ok: false, error: "ya hay una reconstrucción en marcha" }) });
+  check("if it cannot be launched it stays in error with the reason", r.status === "error" && /en marcha/.test(readRequest().error));
+
+  activate(true);
+  check("publicarEstado writes the snapshot the first time", m.publishState(dir, { versionT3: "0.1.17" }) === true);
+  const snapshot = JSON.parse(fs.readFileSync(path.join(dir, m.STATE_NAME), "utf8"));
+  check("the snapshot carries versions and whether a rebuild is needed", snapshot.versionT3 === "0.1.17" && snapshot.versionCompilada === "0.1.17" && snapshot.needsRebuild === false && snapshot.updatedAt);
+  check("without changes it does not rewrite", m.publishState(dir, { versionT3: "0.1.17" }) === false);
+  check("with a new T3 it rewrites it", m.publishState(dir, { versionT3: "0.1.30" }) === true &&
+    JSON.parse(fs.readFileSync(path.join(dir, m.STATE_NAME), "utf8")).desactualizado === true);
+}
+
+console.log("\n=== web interface: watches the T3 panel's files ===");
+{
+  globalThis.__ABLITERATED_OPTIMIZER_NO_AUTOSTART__ = true;
+  const { start, relaunchArgs } = await import("../ui/server.mjs");
+  check(
+    "relaunch removes --port and --reset-token and does not open the browser",
+    JSON.stringify(relaunchArgs(["ui.mjs", "--dir", "X", "--port", "9000", "--reset-token", "--port=1", "--idle-timeout", "120"])) ===
+      JSON.stringify(["ui.mjs", "--dir", "X", "--idle-timeout", "120", "--no-open"]),
+  );
+  const d = path.join(tmp, "servidor");
+  fs.mkdirSync(d, { recursive: true });
+  let restarts = [];
+  let launches = 0;
+  const s = await start({
+    dir: d,
+    port: 0,
+    idleMin: 0,
+    exitOnClose: false,
+    vigiaT3: false,
+    vigilarFicheros: { intervaloMs: 40, reiniciar: (e) => restarts.push(e), lanzar: () => (launches++, { ok: true }), publicar: false },
+  });
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const uiPath = path.join(d, "delegations-ui.json");
+  fs.writeFileSync(path.join(d, m.REQUEST_NAME), JSON.stringify({ status: "pending", confirmado: true, pedido: new Date().toISOString() }));
+  await sleep(200);
+  check("handles the panel's rebuild request", launches === 1 && JSON.parse(fs.readFileSync(path.join(d, m.REQUEST_NAME), "utf8")).status === "lanzado");
+  check("without port/token changes it does not restart", restarts.length === 0);
+  const current = JSON.parse(fs.readFileSync(uiPath, "utf8"));
+  fs.writeFileSync(uiPath, JSON.stringify({ port: s.port + 1, token: current.token }));
+  await sleep(200);
+  check("port changed from outside: restarts with the new one", restarts.length === 1 && restarts[0].port === s.port + 1, JSON.stringify(restarts));
+  await sleep(150);
+  check("after asking for the restart it stops watching", restarts.length === 1);
+  await new Promise((r) => s.servidor.close(r));
+
+  const s2 = await start({
+    dir: d,
+    port: 0,
+    idleMin: 0,
+    exitOnClose: false,
+    vigiaT3: false,
+    vigilarFicheros: { intervaloMs: 40, reiniciar: (e) => restarts.push(e), publicar: false },
+  });
+  const a2 = JSON.parse(fs.readFileSync(uiPath, "utf8"));
+  fs.writeFileSync(uiPath, JSON.stringify({ port: a2.port, token: "e".repeat(32) }));
+  await sleep(200);
+  check("token regenerated from outside: restarts", restarts.length === 2 && restarts[1].token === "e".repeat(32));
+  await new Promise((r) => s2.servidor.close(r));
+
+  const s3 = await start({ dir: d, port: 0, idleMin: 0, exitOnClose: false, vigiaT3: false });
+  fs.writeFileSync(uiPath, JSON.stringify({ port: s3.port + 2, token: "e".repeat(32) }));
+  await sleep(150);
+  check("used as a library (without vigilarFicheros) it does not watch", s3.servidor.listening && restarts.length === 2);
+  await new Promise((r) => s3.servidor.close(r));
+}
+
+fs.rmSync(tmp, { recursive: true, force: true });
+console.log(`\n${ok}/${ok + failures} tests passed`);
+if (failures) {
+  console.log("there are failures");
+  process.exit(1);
+}
+console.log("all OK");

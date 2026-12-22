@@ -1,0 +1,49 @@
+# Generated files and build artifacts
+dist/
+ui/public.generated.mjs
+
+# CLI/installer backups
+*.bak-*
+
+# Temporary work files shared between agents
+*.tmp-*
+
+# Model cache (generated at runtime)
+.refuseless-models.json
+
+# Runtime user state (rewritten by the plugin/server).
+# If someone runs the tools with --dir . inside the repo, none of this must be committed.
+tools-catalog.json
+delegations-ui.json
+delegations-ui-parent.json
+capabilities.json
+session-context.json
+destinations.json
+service.json
+t3-native-state.json
+t3-native-request.json
+plans/
+t3-frontend/
+t3-frontend-native/
+# Old names (installs before 3.0.0)
+t3-frontend-nativo/
+
+# Credentials and secrets: never in the repo
+auth.json
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Node
+node_modules/
+npm-debug.log*
+*.log
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Coordination state between agents (path claims)
+.coordination/

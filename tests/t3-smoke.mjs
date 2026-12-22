@@ -1,0 +1,791 @@
+#!/usr/bin/env node
+// tests/t3-smoke.mjs — integration of «Delegaciones» inside T3 Code, WITHOUT touching T3.
+//
+// Builds a fake server.asar in the same format as T3's (pickle header +
+// data, with an «unpacked» file) and checks t3/frontend-t3.mjs: faithful copy, single
+// injection into index.html, port/token substitution, fingerprint and idempotency, resync
+// when T3 changes (pruning of old files) or the token changes, and detection of an active frontend. It also
+// statically reviews the injected script, app.js's embedded mode and the plugin.
+//
+// Uso:  node tests/t3-smoke.mjs
+
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import vm from "node:vm";
+import { fileURLToPath, pathToFileURL } from "node:url";
+
+const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
+const t3 = await import(pathToFileURL(path.join(ROOT, "t3", "frontend-t3.mjs")).href);
+
+let testCount = 0;
+let failures = 0;
+function check(title, condition, detail) {
+  testCount++;
+  if (condition) console.log(`  ok    ${title}`);
+  else {
+    failures++;
+    console.log(`  FAIL ${title}${detail ? `\n        -> ${detail}` : ""}`);
+  }
+}
+const tmpDir = (e) => fs.mkdtempSync(path.join(os.tmpdir(), `delegar-t3-${e}-`));
+const readText = (...p) => fs.readFileSync(path.join(...p), "utf8");
+
+/**
+ * Writes an .asar in the @electron/asar format. `ficheros`: {"path/rel": content |
+ * {unpacked: content}}. Returns the path.
+ */
+function createAsar(outFile, files) {
+  const header = { files: {} };
+  const chunks = [];
+  let offset = 0;
+  for (const [rel, value] of Object.entries(files)) {
+    const parts = rel.split("/");
+    let node = header;
+    for (const p of parts.slice(0, -1)) node = node.files[p] ??= { files: {} };
+    const title = parts.at(-1);
+    if (value && typeof value === "object" && !Buffer.isBuffer(value)) {
+      const data = Buffer.from(value.unpacked);
+      node.files[title] = { size: data.length, unpacked: true };
+      const abs = path.join(`${outFile}.unpacked`, ...parts);
+      fs.mkdirSync(path.dirname(abs), { recursive: true });
+      fs.writeFileSync(abs, data);
+    } else {
+      const data = Buffer.from(value);
+      node.files[title] = { size: data.length, offset: String(offset) };
+      chunks.push(data);
+      offset += data.length;
+    }
+  }
+  const json = Buffer.from(JSON.stringify(header));
+  const padding = (4 - (json.length % 4)) % 4;
+  const pickle = Buffer.alloc(8 + json.length + padding);
+  pickle.writeUInt32LE(4 + json.length + padding, 0);
+  pickle.writeUInt32LE(json.length, 4);
+  json.copy(pickle, 8);
+  const size = Buffer.alloc(8);
+  size.writeUInt32LE(4, 0);
+  size.writeUInt32LE(pickle.length, 4);
+  fs.writeFileSync(outFile, Buffer.concat([size, pickle, ...chunks]));
+  return outFile;
+}
+
+const INDEX_T3 = `<!doctype html>\n<html>\n  <head>\n    <title>T3 Code (Beta)</title>\n    <script type="module" src="/assets/index-1.js"></script>\n  </head>\n  <body><div id="root"></div></body>\n</html>\n`;
+const C = "apps/server/dist/client";
+const binary = Buffer.from([0, 1, 2, 250, 251, 252, 0, 13, 10]);
+
+function asarV1(path) {
+  return createAsar(path, {
+    "apps/server/dist/bin.mjs": "// servidor",
+    [`${C}/index.html`]: INDEX_T3,
+    [`${C}/assets/index-1.js`]: "console.log('v1')",
+    [`${C}/assets/viejo-1.css`]: "body{}",
+    [`${C}/favicon.ico`]: binary,
+    [`${C}/assets/grande.wasm`]: { unpacked: "wasm-desempaquetado" },
+    "node_modules/x/index.js": "module.exports = 1",
+  });
+}
+
+// ------------------------------------------------------------------ asar reading
+
+console.log("\n== .asar reading ==");
+{
+  const dir = tmpDir("lectura");
+  const asar = asarV1(path.join(dir, "server.asar"));
+  const { cabecera: header } = t3.readAsarHeader(asar);
+  const client = t3.asarNode(header, C);
+  const rels = t3.filesUnder(client).map((f) => f.rel).sort();
+  check("lists the files in the client folder", JSON.stringify(rels) ===
+    JSON.stringify(["assets/grande.wasm", "assets/index-1.js", "assets/viejo-1.css", "favicon.ico", "index.html"]), rels.join(","));
+  check("nonexistent node -> null", t3.asarNode(header, "no/existe") === null);
+  fs.writeFileSync(path.join(dir, "roto.asar"), "esto no es un asar");
+  let error = "";
+  try {
+    t3.readAsarHeader(path.join(dir, "roto.asar"));
+  } catch (e) {
+    error = e.message;
+  }
+  check("a file that is not an asar gives a clear error", /asar/.test(error), error);
+}
+
+// ------------------------------------------------------------------ index.html
+
+console.log("\n== injection into index.html ==");
+{
+  const injected = t3.injectIntoIndex(INDEX_T3);
+  check("adds the script before </head>", /<script defer src="\/delegations-t3\.js"><\/script>\n\s*<\/head>/.test(injected));
+  check("is idempotent (does not duplicate)", t3.injectIntoIndex(injected) === injected);
+  check("the rest of the index stays intact", injected.replace(/\s*<!-- delegations-t3 -->.*\n/, "\n") === INDEX_T3);
+  let error = "";
+  try {
+    t3.injectIntoIndex("<html><body></body></html>");
+  } catch (e) {
+    error = e.message;
+  }
+  check("without </head> it fails instead of breaking the index", /head/.test(error), error);
+}
+
+// ------------------------------------------------------------------ script
+
+console.log("\n== injected script ==");
+{
+  const s = t3.generateScript({ port: 7801, token: "a".repeat(32) });
+  check("substitutes port and token", s.includes('Number("7801")') && s.includes(`"${"a".repeat(32)}"`));
+  check("no placeholders remain", !/__DELEGACIONES_/.test(s));
+  let syntax = true;
+  try {
+    new vm.Script(s);
+  } catch {
+    syntax = false;
+  }
+  check("the generated script is valid JavaScript", syntax);
+  let rejects = 0;
+  for (const bad of [{ port: 0, token: "a".repeat(32) }, { port: 7801, token: "x" }, { port: 7801, token: '"; alert(1); "' + "a".repeat(20) }]) {
+    try {
+      t3.generateScript(bad);
+    } catch {
+      rejects++;
+    }
+  }
+  check("rejects an invalid port or token (nothing is injected without validation)", rejects === 3);
+  const src = readText(ROOT, "t3", "delegations-t3.js");
+  check("only acts in the desktop app (desktopBridge)", /if \(!window\.desktopBridge\) return;/.test(src));
+  check("anchors to the launcher via data-surface-launcher-keys", src.includes("[data-surface-launcher-keys]"));
+  check("only accepts messages from the loopback UI and its iframe", /e\.origin !== UI_ORIGIN \|\| e\.source !== iframe\.contentWindow/.test(src));
+  check("sends the theme only targeting the UI (not '*')", /postMessage\(theme\(\), UI_ORIGIN\)/.test(src));
+  check("does not write to the iframe before the UI loads", /if \(!frameReady\) return;/.test(src));
+  check("respects text fields for the launcher key", /typing\(destination\)/.test(src));
+}
+
+// ------------------------------------------------------------------ synchronization
+
+console.log("\n== synchronization ==");
+{
+  const root = tmpDir("sync");
+  const config = path.join(root, "config");
+  fs.mkdirSync(config);
+  fs.writeFileSync(path.join(config, "delegations-ui.json"), JSON.stringify({ port: 7999, token: "b".repeat(32) }));
+  const asar = asarV1(path.join(root, "server.asar"));
+  const destination = path.join(root, "frontend");
+  const t3Settings = path.join(root, "desktop-settings.json");
+  const opts = { dir: config, asar, destination, rutaAjustesT3: t3Settings };
+
+  const r1 = await t3.sync(opts);
+  check("first synchronization ok and with changes", r1.ok && r1.cambios, JSON.stringify(r1));
+  check("copies packaged files", readText(destination, "assets", "index-1.js") === "console.log('v1')");
+  check("copies binaries byte for byte", fs.readFileSync(path.join(destination, "favicon.ico")).equals(binary));
+  check("copies unpacked files", readText(destination, "assets", "grande.wasm") === "wasm-desempaquetado");
+  check("copies nothing outside the client folder", !fs.existsSync(path.join(destination, "bin.mjs")) && !fs.existsSync(path.join(destination, "node_modules")));
+  check("index.html loads the script once", (readText(destination, "index.html").match(/delegations-t3\.js/g) ?? []).length === 1);
+  const script = readText(destination, "delegations-t3.js");
+  check("the script carries the port and token from delegations-ui.json", script.includes('Number("7999")') && script.includes("b".repeat(32)));
+  check("leaves a fingerprint", fs.existsSync(path.join(destination, t3.FINGERPRINT_NAME)));
+  check("without T3 configured, active = null", r1.active === null);
+  check("does not leave the lock", !fs.existsSync(path.join(destination, ".delegations-t3.lock")));
+
+  const mtimeIndex = fs.statSync(path.join(destination, "index.html")).mtimeMs;
+  const r2 = await t3.sync(opts);
+  check("second time: up to date, without writing", r2.ok && !r2.cambios && r2.alDia, JSON.stringify(r2));
+  check("second time it does not rewrite index.html (T3 does not reload for nothing)", fs.statSync(path.join(destination, "index.html")).mtimeMs === mtimeIndex);
+
+  const r3 = await t3.sync({ ...opts, forzar: true });
+  check("--force copies again", r3.ok && r3.cambios, JSON.stringify(r3));
+
+  // T3 updates itself: files change and one disappears.
+  createAsar(asar, {
+    [`${C}/index.html`]: INDEX_T3.replace("index-1", "index-2"),
+    [`${C}/assets/index-2.js`]: "console.log('v2')",
+    [`${C}/favicon.ico`]: binary,
+    [`${C}/assets/grande.wasm`]: { unpacked: "wasm-desempaquetado" },
+  });
+  const future = new Date(Date.now() + 5000);
+  fs.utimesSync(asar, future, future);
+  const r4 = await t3.sync(opts);
+  check("T3 updated -> it resynchronizes", r4.ok && r4.cambios, JSON.stringify(r4));
+  check("brings the new files", readText(destination, "assets", "index-2.js") === "console.log('v2')");
+  check("prunes those T3 no longer ships", !fs.existsSync(path.join(destination, "assets", "index-1.js")) && !fs.existsSync(path.join(destination, "assets", "viejo-1.css")), `borrados=${r4.borrados}`);
+  check("new index with the injection", /index-2/.test(readText(destination, "index.html")) && /delegations-t3\.js/.test(readText(destination, "index.html")));
+  check("keeps the script and the fingerprint when pruning", fs.existsSync(path.join(destination, "delegations-t3.js")) && fs.existsSync(path.join(destination, t3.FINGERPRINT_NAME)));
+
+  // The token changes (--reset-token): the script is rewritten.
+  fs.writeFileSync(path.join(config, "delegations-ui.json"), JSON.stringify({ port: 7999, token: "c".repeat(32) }));
+  const r5 = await t3.sync(opts);
+  check("token change -> script rewritten", r5.ok && r5.cambios && readText(destination, "delegations-t3.js").includes("c".repeat(32)), JSON.stringify(r5));
+
+  // Frontend active en T3.
+  fs.writeFileSync(t3Settings, JSON.stringify({ customFrontend: { directory: destination.toUpperCase() } }));
+  const active = t3.activeFrontend(destination, t3Settings);
+  check("detects that T3 uses the folder", process.platform === "win32" ? active === true : active === false);
+  fs.writeFileSync(t3Settings, JSON.stringify({ customFrontend: { directory: destination } }));
+  check("detects that T3 uses the folder (same path)", t3.activeFrontend(destination, t3Settings) === true);
+  fs.writeFileSync(t3Settings, JSON.stringify({ customFrontend: { server: "http://x", publicKey: "k" } }));
+  check("a server frontend does not count as active", t3.activeFrontend(destination, t3Settings) === false);
+
+  // Lock held by another synchronization in progress.
+  fs.writeFileSync(path.join(destination, ".delegations-t3.lock"), "123");
+  const r6 = await t3.sync({ ...opts, forzar: true });
+  check("respects a synchronization in progress", r6.ok && !r6.cambios && /en curso/.test(r6.motivo ?? ""), JSON.stringify(r6));
+  fs.rmSync(path.join(destination, ".delegations-t3.lock"));
+
+  const r7 = await t3.sync({ ...opts, asar: path.join(root, "no-existe.asar") });
+  check("without T3 installed: ok=false with a reason, without launching", !r7.ok && /no encuentro T3/.test(r7.motivo), JSON.stringify(r7));
+  fs.rmSync(root, { recursive: true, force: true });
+}
+
+// ------------------------------------------------------------------ UI y plugin
+
+console.log("\n== embedded mode and plugin ==");
+{
+  const app = readText(ROOT, "ui", "public", "app.js");
+  check("app.js: embedded mode only inside a frame", /get\("embed"\) === "1" && window\.parent !== window/.test(app));
+  check("app.js: theme only from the parent and with t3code origin", /ev\.source !== window\.parent/.test(app) && /\^t3code\(-dev\)\?:\\\/\\\/app\$/.test(app));
+  check("app.js: filters dangerous CSS values", /\[;\{\}<>\]/.test(app));
+  const css = readText(ROOT, "ui", "public", "styles.css");
+  check("styles.css: light and dark base can be forced via data-theme", /html\[data-theme="claro"\]/.test(css) && /html\[data-theme="oscuro"\]/.test(css));
+  const plugin = readText(ROOT, "opencode", "plugins", "abliterated-optimizer.js");
+  check("plugin: does not launch scripts with opencode.exe (execPath)", !/process\.execPath \|\| "node"/.test(plugin) && /function nodeExecutable\(\)/.test(plugin));
+  check("plugin: synchronizes T3's frontend on startup", /syncT3Frontend\("setup", \{ siempre: true \}\)/.test(plugin));
+  check("plugin: resynchronizes if T3 updates", /syncT3Frontend\("execute\.before"\)/.test(plugin) && /function t3AsarChanged\(\)/.test(plugin));
+  check("plugin: can be disabled (frontendT3:false)", /settings\(\)\.frontendT3 === false/.test(plugin));
+}
+
+console.log("\n=== native surface (t3/native) ===");
+{
+  const native = await import(pathToFileURL(path.join(ROOT, "t3", "native", "build.mjs")).href);
+  const patch = fs.readFileSync(native.PATCH_FILE, "utf8");
+  const touched = [...patch.matchAll(/^diff --git a\/(\S+)/gm)].map((m) => m[1]);
+  for (const f of [
+    "apps/web/src/rightPanelStore.ts",
+    "apps/web/src/components/RightPanelTabs.tsx",
+    "apps/web/src/components/chat/RightPanelSurfaceContent.tsx",
+    "apps/web/src/i18n/translations/es.json",
+  ]) {
+    check(`patch: touches ${f}`, touched.includes(f));
+  }
+  check("patch: does not include the panel (it goes separately)", !touched.includes(native.PANEL_IN_T3));
+  check("patch: no CRLF line endings (git apply would reject them)", !patch.includes("\r"));
+  check("patch: kind «delegations» in the store", /^\+\s+"delegations",$/m.test(patch));
+  check("patch: desktop only (isElectron)", /onAddDelegations=\{isElectron \?/.test(patch));
+  check("patch: en/es translations of the native panel", patch.includes('"e5317fd87cb0e827"') && patch.includes('"fb3c6d46bf7a8bfb"'));
+  check("patch: no keys from the old iframe panel", !patch.includes("65ecde262d976036") && !patch.includes("eb0b4f90324212f0"));
+  // The panel uses <T> (the key is the JSX hash of the text) and m(msg()) (MESSAGE_TREE hash): the
+  // catalog needs BOTH forms of each string. These were the JSX keys that were missing —
+  // which is why the panel showed in English even when T3 was in Spanish (gt-react fell back to the source text).
+  for (const [key, esText] of [
+    ["7b97568b446da3d6", "Delegaciones"],
+    ["d2c31a25ceadc039", "Reglas de delegación para agentes y modelos."],
+    ["8a135e63b19b5636", "Ajustes"],
+    ["14a81d1b1e9c5968", "Plan B ante rechazo"],
+    ["94493230e3966179", "Actualizado"],
+    ["a87212dee280b4c9", "Ninguno"],
+  ]) {
+    check(`patch: JSX key ${key} with its es («${esText}»)`, patch.includes(`"${key}": "${esText}"`));
+  }
+  // And for the panel's new fields (fallback subagent, pairs, protected agents,
+  // allowed tools): each new key has its entry in en.json and in es.json.
+  for (const [key, esText] of [
+    ["f65eefb69ab3fb59", "Subagente de reserva"],
+    ["cd0ca59c7100b03c", "Parejas: modelo abliterated → su subagente"],
+    ["8d8a69c294c19f34", "Añadir pareja"],
+    ["ba828832ef7169f5", "Agentes que no se tocan"],
+    ["c23e0824a5893cb9", "Herramientas que el modelo puede usar él mismo"],
+    ["d7f51d62ad05ca05", "Herramienta permitida"],
+  ]) {
+    check(`patch: key of the new fields ${key} with its es`, patch.includes(`"${key}": "${esText}"`));
+  }
+  // General invariant: every key added to en.json is also added to es.json.
+  const addedKeys = (language) => {
+    const startIdx = patch.indexOf(`diff --git a/apps/web/src/i18n/translations/${language}.json`);
+    const endIdx = patch.indexOf("\ndiff --git", startIdx + 10);
+    const section = patch.slice(startIdx, endIdx === -1 ? patch.length : endIdx);
+    return new Set([...section.matchAll(/^\+\s+"([0-9a-f]{16})":/gm)].map((m) => m[1]));
+  };
+  const enKeys = addedKeys("en");
+  const esKeys = addedKeys("es");
+  check(
+    "patch: same keys in en.json and es.json (none is left untranslated)",
+    enKeys.size >= 71 && enKeys.size === esKeys.size && [...enKeys].every((k) => esKeys.has(k)),
+    `en=${enKeys.size} es=${esKeys.size}`,
+  );
+  const panel = fs.readFileSync(native.PANEL, "utf8");
+  // The web interface only appears as a URL to show and in an informational check of whether it
+  // responds (a single XHR to /t3/sesion): the panel works the same with the interface closed.
+  check(
+    "panel: native, no iframe and not depending on the web server",
+    !/<iframe/.test(panel) &&
+      (panel.match(/new XMLHttpRequest\(\)/g) ?? []).length === 1 &&
+      (panel.match(/127\.0\.0\.1/g) ?? []).length === 2 &&
+      panel.includes("function checkUiAlive("),
+  );
+  check("panel: reads through T3's RPC (projectEnvironment.readFile)", panel.includes("projectEnvironment.readFile"));
+  check("panel: writes through T3's RPC (projectEnvironment.writeFile)", panel.includes("projectEnvironment.writeFile"));
+  check("panel: discovers the folder with filesystem.browse", panel.includes("filesystemEnvironment.browse"));
+  check("panel: registers the folder as a project (projectEnvironment.create)", panel.includes("projectEnvironment.create"));
+  check("panel: no dependencies on the UI server (not even its own fetch)", !/\bfetch\(/.test(panel));
+  check(
+    "panel: manages the configuration files",
+    ["delegations.json", "abliterated-optimizer.json", "destinations.json", "tools-catalog.json", "delegations-ui.json", "plans/"].every((f) => panel.includes(f)),
+  );
+  check("panel: native T3 components", panel.includes("../ui/button") && panel.includes("../ui/switch") && panel.includes("../ui/spinner") && panel.includes("../ui/checkbox"));
+  // Language: the panel does NOT use GT's hashed i18n (T/msg/m) for its texts — it had its keys
+  // in the wrong format and fell back to English even though the es catalog had the keys. Now it
+  // has its own es/en map and picks the language from T3's active locale (useLocale); English
+  // is the fallback. So «if T3 is in Spanish, the panel is always in Spanish», without hashes.
+  check(
+    "panel: own language handling, no GT T/msg/m, with gt-react's useLocale",
+    panel.includes("from \"gt-react\"") && panel.includes("useLocale") && !/<T>/.test(panel) && !/\bmsg\(/.test(panel) && !/\bm\(/.test(panel),
+  );
+  check("panel: own es/en maps (TEXTOS_ES/TEXTOS_EN)", panel.includes("const TEXTS_ES") && panel.includes("const TEXTS_EN"));
+  const mapKeys = (startMarker, endMarker) => {
+    const startIdx = panel.indexOf(startMarker);
+    const endIdx = panel.indexOf(endMarker, startIdx + 1);
+    return new Set([...panel.slice(startIdx, endIdx).matchAll(/^\s{2}([A-Za-z][A-Za-z0-9]*):/gm)].map((m) => m[1]));
+  };
+  const esPanelKeys = mapKeys("const TEXTS_ES", "const TEXTS_EN");
+  const enPanelKeys = mapKeys("const TEXTS_EN", "// ------------------------------------------------------------------ data");
+  check(
+    "panel: same es/en key set (none is left untranslated)",
+    esPanelKeys.size >= 70 && esPanelKeys.size === enPanelKeys.size && [...esPanelKeys].every((k) => enPanelKeys.has(k)),
+    `es=${esPanelKeys.size} en=${enPanelKeys.size}`,
+  );
+  check(
+    "panel: real Spanish texts (the switch labels, not hashes)",
+    [
+      "Delegación activada",
+      "Pedir un destino por conversación",
+      "Planificar antes de ejecutar",
+      "Ejecutar las tareas del plan en paralelo",
+      "Arrancar la interfaz web automáticamente",
+      "Abrir un navegador al arrancar la interfaz web",
+      "Apagar la interfaz web con OpenCode",
+      "Plan B ante rechazo",
+      "Guardar ajustes",
+      "Habilitar escritura",
+    ].every((s) => panel.includes(s)),
+  );
+  check("panel: English fallback present", ["Delegation enabled", "Save settings", "Enable writing"].every((s) => panel.includes(s)));
+  // Tabs: like the web version, sections in tabs (only the active one) instead of one long
+  // scrolling column.
+  const TAB_IDS = ["reglas", "ajustes", "destinos", "plans", "web", "escritura"];
+  check(
+    "panel: the 6 tabs (Reglas/Ajustes/Destinos/Planes/Interfaz web/Habilitar escritura)",
+    panel.includes("TABS") && TAB_IDS.every((id) => panel.includes(`"${id}"`)),
+  );
+  check("panel: accessible tab bar (tablist/tab/tabpanel)", panel.includes("role=\"tablist\"") && panel.includes("role=\"tab\"") && panel.includes("role=\"tabpanel\""));
+  check("panel: only the active tab is rendered", panel.includes("sections[tab]") && panel.includes("aria-selected={active}"));
+  check("panel: keyboard navigation between tabs", panel.includes("onTabKeyDown") && panel.includes("ArrowRight") && panel.includes("tabIndex={active ? 0 : -1}"));
+  // Same Settings fields as the web tab (ui/public): fallback subagent, pairs,
+  // protected agents and allowed tools (fixed internals + manual chips + catalog).
+  check(
+    "panel: the web's Settings fields (defaultSubagent, pairs, respectedAgents, allowed)",
+    ["subagenteDefecto", "pairRows", "respetarAgentes", "permitidas", "allowedChips"].every((s) => panel.includes(s)),
+  );
+  // The Settings switches save themselves on change (same write as the button):
+  // before, they only changed a local draft and it looked as if they had been turned off without being saved.
+  check(
+    "panel: the Settings switches save themselves on change",
+    panel.includes("changeSettingAndSave") &&
+      panel.includes("savingSettingsRef") &&
+      ["enabled", "askDestination", "alwaysPlan", "parallelPlan", "autoUi", "openUi", "stopWithT3"].every((k) =>
+        panel.includes(`changeSettingAndSave("${k}", valor)`),
+      ) &&
+      panel.includes("se guardan solos al cambiarlos") &&
+      /const saveSettings = useCallback\(\s*async \(extra\?: Record<string, unknown>\)/.test(panel),
+  );
+  check(
+    "panel: factory internals and factory pairs (like the core)",
+    panel.includes("INTERNAL_ALLOWED") && panel.includes("FACTORY_PAIRS") && panel.includes("proponer_plan") && panel.includes("cancelar_plan") && panel.includes("qwen4-35b-abliterated"),
+  );
+  // Plans stop being read-only: a draft is visible and confirmable/cancellable
+  // (rewrites plan.json, the .md files and the session-context.json index, like the web interface).
+  check(
+    "panel: plans can be confirmed/cancelled (draft visible and actionable)",
+    panel.includes("changePlanStatus") && panel.includes("confirmPlan") && panel.includes("cancelPlan") &&
+      panel.includes("setStatusInFrontmatter") && panel.includes("planStatus") && panel.includes("session-context.json"),
+  );
+  // Operational plans as on the web: review each plan's detail and its tasks (instructions
+  // read from the .md files), edit tasks (add/edit/remove and change destination with the catalog)
+  // and save to the same files (plans/<ses>/*.md, plan.json and session-context.json).
+  check(
+    "panel: plans can be reviewed (instructions read from each task's .md)",
+    panel.includes("readMd(") && panel.includes("prompt: wasRead.body") && panel.includes("task.prompt.trim()") &&
+      panel.includes("showDetails") && panel.includes("hideDetails"),
+  );
+  check(
+    "panel: plans can be edited (add, edit and remove tasks) and go back to draft",
+    ["openPlanDraft", "editDraftTask", "addDraftTask", "removeDraftTask", "saveEditedPlan", "composePlanMd", "planSlug"].every(
+      (s) => panel.includes(s),
+    ) && /status: "draft",\s*confirmadoEn: null/.test(panel),
+  );
+  check(
+    "panel: each task has a destination selector with the catalog (auto, agente:, external:)",
+    panel.includes("destinationOptionsPanel") && panel.includes("agent:${agent}") && panel.includes("external:${provider}/${model}") &&
+      panel.includes("taskDestination") && panel.includes("<select") && panel.includes("<textarea"),
+  );
+  check(
+    "panel: the controlled .md keys include the canonical ones (an old value must not override an edit)",
+    ["title", "destination", "fallback", "status", "order", "titulo", "estado"].every((k) =>
+      new RegExp(`const TASK_MD_FIELDS = \\[[^\\]]*"${k}"`).test(panel)),
+  );
+  check(
+    "panel: plan status labels are keyed by the canonical states and the legacy context «completo» reads as full",
+    /PLAN_STATUS_KEY: Record<string, string> = \{\s*draft: "planStatusDraft",/.test(panel) &&
+      /return v === "full" \|\| v === "completo";/.test(panel),
+  );
+  check(
+    "panel: editing keeps unknown keys (.md frontmatter and plan.json)",
+    panel.includes("TASK_MD_FIELDS") && panel.includes("...extra") && panel.includes("...plan,"),
+  );
+  check(
+    "panel: writes the .md files, the manifest and the index (same files as the web)",
+    panel.includes("plans/${nombre}/t${") && panel.includes("plans/${nombre}/plan.json") &&
+      panel.includes("session-context.json") && panel.includes('planStatus: "draft"'),
+  );
+  check(
+    "panel: plans are sorted (draft first, open, closed last and date desc)",
+    /function sortPlans\(planes: Plan\[\]\): Plan\[\]/.test(panel) &&
+      /if \(status === "draft"\) return 0;/.test(panel) &&
+      /status === "finished" \|\| status === "cancelled" \? 2 : 1/.test(panel) &&
+      /text\(b\.creado\)\.localeCompare\(text\(a\.creado\)\)/.test(panel) &&
+      /sortPlans\(readResults\.filter/.test(panel),
+  );
+  check(
+    "panel: finished/cancelled plans are hidden by default with a filter to show them",
+    /function isPlanClosed\(plan: Plan \| null \| undefined\): boolean/.test(panel) &&
+      /const closedPlans = status\.planes\.filter\(\(p\) => isPlanClosed\(p\)\);/.test(panel) &&
+      /const visiblePlans = showClosedPlans[\s\S]*?status\.planes\.filter\(\(p\) => !isPlanClosed\(p\)\);/.test(panel) &&
+      /visiblePlans\.map\(\(plan, index\)/.test(panel) &&
+      /showClosedPlans/.test(panel) && /setShowClosedPlans/.test(panel) &&
+      /closedPlans\.length > 0/.test(panel) && /noOpenPlans/.test(panel),
+  );
+  check(
+    "panel: in Conversaciones, conversations with a finished/cancelled plan are hidden by default with a filter",
+    /convShowClosed \|\| !isPlanClosed\(planOfThread\(h\)\)/.test(panel) &&
+      /closedThreads\.length > 0/.test(panel) && /setConvShowClosed/.test(panel) &&
+      /showClosedConversations/.test(panel) && /planOfThread\(h\)/.test(panel),
+  );
+  check(
+    "panel: each plan's state is shown with an i18n label (borrador/confirmado/ejecutando/terminado/cancelado)",
+    /PLAN_STATUS_KEY\[\w+\]/.test(panel) &&
+      /PLAN_STATUS_KEY: Record<string, string>/.test(panel) &&
+      ["planStatusDraft", "planStatusConfirmed", "planStatusRunning", "planStatusFinished", "planStatusCancelled"]
+        .every((key) => panel.includes(key + ":")),
+  );
+  check(
+    "panel: es/en texts for plan editing",
+    ["showDetails", "hideDetails", "editTasks", "savePlan", "addTask", "removeTask", "planSavedOk", "planEmpty"].every(
+      (key) => panel.includes(`  ${key}: "`),
+    ) && panel.includes("Show details") && panel.includes("Save plan") && panel.includes("Add task"),
+  );
+  // Plans reflect the real state: session-context.json is the plugin's primary source
+  // and, if its .md exists, it takes precedence over plan.json (like the core's readPlan).
+  check(
+    "panel: the state and the tasks come from the session-context.json index (same criterion as the core)",
+    panel.includes('readCfg("session-context.json")') && panel.includes("PANEL_PLAN_STATUSES") &&
+      panel.includes("entry.planStatus") && panel.includes("mdIndex.ok && mdIndex.exists"),
+  );
+  check(
+    "panel: a plan can be reopened (back to draft, and the pending tasks too)",
+    panel.includes("reopenPlan") && /action: "confirmar" \| "cancelar" \| "reabrir"/.test(panel) &&
+      panel.includes('action === "reabrir" ? "draft"') && panel.includes('changePlanStatus(nombre, "reabrir")'),
+  );
+  check(
+    "panel: reopening also resets tasks in error and clears stamp/retries (like the core and the plugin)",
+    panel.includes('taskStatus === "pending" || taskStatus === "running" || taskStatus === "error"') &&
+      panel.includes('action === "reabrir" ? ["enCursoDesde", "retries"] : []') &&
+      panel.includes("delete rest.enCursoDesde;") && panel.includes("delete rest.retries;"),
+  );
+  // Parallel path: the watchdog leaves `en_curso + childSession` per task. The panel reads it (.md, index
+  // and plan.json) and renders it, so it is visible that work is in progress and nothing gets duplicated.
+  check(
+    "panel: reads the task's childSession/viaChild (type, .md and merge with the manifest)",
+    /childSession\?: unknown;/.test(panel) &&
+      /viaChild\?: unknown;/.test(panel) &&
+      /childSession: text\(wasRead\.fields\.childSession\) \|\| text\(task\.childSession\)/.test(panel) &&
+      /mergedTask\.childSession = text\(wasRead\.fields\.childSession\) \|\| null/.test(panel) &&
+      panel.includes("wasRead.fields.viaChild === \"true\""),
+  );
+  check(
+    "panel: renders «Ejecutando en la sesión hija <id corto>» next to the task (Planes and Conversaciones)",
+    /function childLabel\(task: PlanTask/.test(panel) &&
+      /function shortSessionPanel\(/.test(panel) &&
+      /planRunningInChild/.test(panel) &&
+      (panel.match(/childLabel\(task, t\)/g) ?? []).length >= 2,
+  );
+  check(
+    "panel: es/en texts for the child-session path",
+    panel.includes('  planRunningInChild: "') && panel.includes('  planRunByChild: "') &&
+      panel.includes("Running in the child session") && panel.includes("Run by the child session"),
+  );
+  check(
+    "panel: editing/reopening the plan discards the child session (does not carry over an old run)",
+    panel.includes('"childSession",') &&
+      panel.includes('stripFrontmatter.push("childSession", "viaChild")') &&
+      panel.includes("delete rest.childSession;") &&
+      panel.includes("delete rest.viaChild;"),
+  );
+  check(
+    "panel: does not allow confirming an empty plan (like the core's setPlanStatus)",
+    /if \(action === "confirmar" && previousTasks\.length === 0\)/.test(panel),
+  );
+  check(
+    "panel: on confirm/cancel, the index is rebuilt from the real tasks (not from the old index)",
+    panel.includes("const indexPlan = newTasks.map") && panel.includes("planError: undefined"),
+  );
+  check(
+    "panel: changing a conversation's destination (session-context.json -> sesiones[id].destination)",
+    panel.includes("conversationDestination") && panel.includes("saveConvSessionDestination") &&
+      panel.includes("validateSessionDestination"),
+  );
+  check(
+    "panel: the planner selector (Planes tab) writes planDestino, NOT the conversation's destination",
+    panel.includes("saveSessionDestination(planSessionId") &&
+      panel.includes("sessions[sessionId] = { ...previous, planDestino: valor") &&
+      !panel.includes("sessions[sessionId] = { ...previous, destination: valor") &&
+      panel.includes("text(sessionCtx.planDestino)"),
+  );
+  check(
+    "panel: the task editor also changes Plan B and does not duplicate destination options",
+    panel.includes("planBAutomatic") && panel.includes('editDraftTask(i, "respaldo"') && panel.includes("byValue.has(current)"),
+  );
+  check(
+    "panel: saves with a .bak- copy before overwriting (like the core)",
+    panel.includes("writeWithBackup") && panel.includes(".bak-"),
+  );
+  // Findings of the native panel (t3/native): settings with validation + backup, orphans,
+  // plan states from the .md files and notice/restart when the token is regenerated.
+  check(
+    "panel: saveSettings validates (revisarAjustesPanel) and makes a .bak- copy before writing",
+    panel.includes("function checkSettingsPanel(") &&
+      /const problems = checkSettingsPanel\(merged\);/.test(panel) &&
+      /const succeeded = await writeWithBackup\(\s*"abliterated-optimizer\.json",/.test(panel) &&
+      !/writeFile\(\s*"abliterated-optimizer\.json"/.test(panel),
+  );
+  check(
+    "panel: invalid settings are not saved (notice with the problems and nothing is written)",
+    /if \(problems\.length\) \{\s*setNotice\(\{ type: "error", text: `\$\{t\("fixAndSaveAgain"\)\} \$\{problems\.join\("; "\)\}` \}\);\s*return false;\s*\}/.test(panel),
+  );
+  check(
+    "panel: saveSettings returns whether it wrote (the switches need to tell)",
+    /async \(extra\?: Record<string, unknown>\): Promise<boolean>/.test(panel) &&
+      /return succeeded;/.test(panel) &&
+      /return false;/.test(panel),
+  );
+  check(
+    "panel: a switch that is not saved GOES BACK to the file's value (it does not stay rendered as changed)",
+    /saveSettings\(\{ \[clave\]: valor \}\)\.then\(\(succeeded\) => \{/.test(panel) &&
+      /delete copy\[clave\];/.test(panel) &&
+      !/if \(savingSettingsRef\.current \|\| busy\) return;\s*\n\s*setSettingsDraft/.test(panel),
+  );
+  check(
+    "panel: with a save in flight it warns and the click is not silently lost",
+    panel.includes('setNotice({ type: "error", text: t("settingsSaveInProgress") })') &&
+      panel.includes("settingsSaveInProgress:") &&
+      panel.includes("settingsUnreadable:"),
+  );
+  check(
+    "panel: the switches are disabled while saving (guardandoAjuste)",
+    panel.includes("const [savingSetting, setSavingSetting] = useState(false)") &&
+      panel.includes("setSavingSetting(true)") &&
+      panel.includes("setSavingSetting(false)") &&
+      (panel.match(/isDisabled=\{!canWrite \|\| busy \|\| savingSetting\}/g) ?? []).length >= 8,
+  );
+  check(
+    "panel: orphan .md files are listed (no deletion: T3's RPC has no delete)",
+    panel.includes("function listOrphanMd(") &&
+      panel.includes("listOrphanMd(") &&
+      panel.includes("orphans?: string[]") &&
+      panel.includes("plan.orphans.join") &&
+      panel.includes("removedOrphans") &&
+      panel.includes("planOrphans") &&
+      panel.includes("no permite borrar ficheros") &&
+      !/projectEnvironment\.(delete|remove)/.test(panel),
+  );
+  check(
+    "panel: setPlanStatus takes the state from the .md files (source of truth), not from plan.json",
+    /const manifestTasks = Array\.isArray\(plan\.tasks\)/.test(panel) &&
+      /const previousTasks: Array<Record<string, unknown>> = await Promise\.all\(/.test(panel) &&
+      /const mdStatus = text\(wasRead\.fields\.status\);/.test(panel) &&
+      /if \(mdStatus && PANEL_TASK_STATUSES\.has\(mdStatus\)\) mergedTask\.status = mdStatus;/.test(panel) &&
+      /readMd\(mdReading\.content\)/.test(panel),
+  );
+  check(
+    "panel: regenerating the token and changing the port only write delegations-ui.json (the interface restarts by itself)",
+    !panel.includes("function apagarUiLegada(") &&
+      !panel.includes("/api/apagar") &&
+      panel.includes("const savePort = useCallback(") &&
+      /portNumber < 1024 \|\| portNumber > 65535/.test(panel) &&
+      panel.includes("tokenRegeneratedNotice:") &&
+      panel.includes("portSaved:") &&
+      panel.includes("Token regenerado."),
+  );
+  check(
+    "panel: delegations-ui.json with `port` (and accepts the old key `puerto`)",
+    panel.includes("{ port: portNumber, token }") &&
+      panel.includes("{ port: puerto, token: newToken() }") &&
+      panel.includes("typeof ui?.puerto === \"number\"") &&
+      panel.includes("savedPort(status.uiState)"),
+  );
+  check(
+    "panel: Interfaz web tab with the full URL (token), copy/open and whether it responds (/t3/sesion)",
+    panel.includes("const uiUrl = uiPort === null") &&
+      panel.includes("?t=${uiToken}") &&
+      panel.includes("writeTextToClipboard(url)") &&
+      panel.includes("shell.openExternal(url)") &&
+      panel.includes("/t3/sesion`"),
+  );
+  check(
+    "panel: «Panel de T3» tab reads the native panel's files and asks for the rebuild after confirming",
+    panel.includes('{ id: "t3", clave: "tabT3" }') &&
+      ["t3-native-state.json", "t3-native-work.json", "t3-native-request.json", "t3-native-rebuild.log", ".delegations-native.json"].every((f) => panel.includes(f)) &&
+      panel.includes("confirmingRebuild ? (") &&
+      /status: "pending",\s*confirmado: true,/.test(panel) &&
+      panel.includes("tabT3:") &&
+      (panel.match(/t3ConfirmText:/g) ?? []).length === 2,
+  );
+  check("panel: does not truncate the plan list to 12", /const MAX_PLANS = (\d+);/.test(panel) && Number(panel.match(/const MAX_PLANS = (\d+);/)[1]) >= 100);
+  check("panel: reads tools-catalog.json through T3's RPC (no fetch)", panel.includes("readCfg(\"tools-catalog.json\")") && !/\bfetch\(/.test(panel));
+  check(
+    "panel: keeps unknown keys when saving (base = file on disk + draft + extra)",
+    /const merged: Record<string, unknown> = \{ \.\.\.base, \.\.\.\(settingsDraft \?\? \{\}\), \.\.\.\(extra \?\? \{\}\) \};/.test(panel) &&
+      panel.includes('readFromConfig(environmentId, status.configDir, "abliterated-optimizer.json")'),
+  );
+  check(
+    "panel: the switches save their key without losing the others (changeSettingAndSave -> extra)",
+    /changeSettingAndSave = useCallback\([\s\S]*?saveSettings\(\{ \[clave\]: valor \}\)/.test(panel) &&
+      panel.includes('changeSettingAndSave("alwaysPlan", valor)'),
+  );
+  check(
+    "panel: legacy Spanish settings keys are migrated to the canonical ones when read",
+    panel.includes("rawSettings = migrateLegacySettingsKeys(parsed.valor as Record<string, unknown>);") &&
+      /"planParalelo": "parallelPlan"/.test(panel) &&
+      !/changeDraft\("(proveedor|marca|subagenteDefecto|respaldoRechazo|permitidas|respetarAgentes)"/.test(panel),
+  );
+  check("panel: pairs are normalized on save (only rows with model and agent)", /if \(model && agent\) pairs\[model\] = agent;/.test(panel));
+
+  // --- Parity with the web: gaps closed (rule CRUD, selects, catalog, capabilities, conversations)
+  check(
+    "panel: 9 tabs (adds Catálogo, Capacidades and Conversaciones like the web)",
+    ["catalogo", "capacidades", "conversaciones"].every((id) => TAB_IDS.includes(id) || panel.includes(`id: "${id}"`)) &&
+      panel.includes("tabCatalog") && panel.includes("tabCapabilities") && panel.includes("tabConversations"),
+  );
+  check(
+    "panel: dropdowns with T3's native Select component (not just a bare <select>)",
+    panel.includes('from "../ui/select"') && panel.includes("SelectTrigger") && panel.includes("SelectItem") &&
+      panel.includes("function Dropdown(") && panel.includes("<Dropdown"),
+  );
+  check(
+    "panel: Settings uses Desplegable for refusalFallback with the web's options",
+    panel.includes('valor={effectiveFallback}') && panel.includes("fallbackOptions") &&
+      panel.includes("Automático: reintentar con el gemelo abliterado") && panel.includes("Preguntar antes de reintentar") &&
+      panel.includes("No hacer nada"),
+  );
+  check(
+    "panel: Settings uses Desplegable for defaultSubagent and pairs (model and agent) with the catalog",
+    panel.includes("valor={defaultReserve}") && panel.includes("agentOptions(defaultReserve)") &&
+      panel.includes("pairModelOptions(row.model)") && panel.includes("agentOptions(row.agent)") &&
+      panel.includes("chooseAgent") && panel.includes("Agentes que no se tocan"),
+  );
+  check(
+    "panel: the rule editor picks model, «Delegar en» (type|destination) and Plan B with Desplegable, with «Otro» to type by hand",
+    panel.includes("conversationModelOptions()") && panel.includes("delegateToOptions()") &&
+      panel.includes("`external|${prov}/${text(e.model)}`") && panel.includes('claudeagent: "Claude Code"') &&
+      panel.includes("withAutomatic(") && panel.includes("OTHER_PANEL") &&
+      panel.includes("planBOptions(editingRule.fallback)") &&
+      panel.includes('list="delegar-lista-destinos"') && panel.includes("planBOptions("),
+  );
+  check(
+    "panel: agents (and the plans' .md files) are listed with projects.listEntries, not filesystem.browse (it only gives folders)",
+    panel.includes("projectEnvironment.listEntries") && panel.includes("listConfigFiles(environmentId, configDir, sub)") &&
+      !panel.includes("partialPath: `${configDir}/${sub}/`") && !panel.includes("partialPath: `${configDir}/plans/${nombre}/`"),
+  );
+  check(
+    "panel: warns if the T3 server version is not the compiled panel's (APP_VERSION)",
+    panel.includes('import { APP_VERSION } from "../../branding"') && panel.includes("useServerConfigs()") &&
+      panel.includes("serverVersion") && panel.includes('t("t3Actualizado")'),
+  );
+  check(
+    "panel: Settings with help texts, datalists and undo of unsaved changes",
+    ["settingsIntro", "enabledHelp", "planningHelp", "planParallelHelp", "askDestinationHelp", "fallbackHelp",
+      "brandHelp", "subagentHelp", "providerHelp", "pairsHelp", "respectHelp", "toolsHelp", "discardChanges"].every(
+      (k) => panel.includes(`  ${k}: "`),
+    ) &&
+      panel.includes('id="delegar-lista-modelos"') && panel.includes('id="delegar-lista-agentes"') &&
+      panel.includes('id="delegar-lista-destinos"') && panel.includes("changesDiscarded"),
+  );
+  check(
+    "panel: Rules with create/edit/delete (CRUD on delegations.json)",
+    ["openNewRule", "openEditRule", "saveRulePanel", "deleteRulePanel", "validateRulePanel", "newRuleId"].every(
+      (s) => panel.includes(s),
+    ) && panel.includes('writeWithBackup("delegations.json"'),
+  );
+  check(
+    "panel: Rules with type and context select, suggestions and preview (like the web)",
+    panel.includes("ruleTypeOptions") && panel.includes("contextOptions") && panel.includes("useProfile") &&
+      panel.includes("changeModelOnly") && panel.includes("goToProvider") && panel.includes("preview") &&
+      panel.includes("suggestion") && panel.includes("normalizePlanBPanel") && panel.includes("planBOfPanel"),
+  );
+  check(
+    "panel: Rules shows the effective Plan B (explicit or abliterated twin), note and default rows",
+    panel.includes("abliteratedTwinPanel") && panel.includes("planBAuto") && panel.includes("planBRule") &&
+      panel.includes("defaultPairs") && panel.includes("replacedByYourRule") && panel.includes("changeInSettings") &&
+      panel.includes("defaultLabel"),
+  );
+  check(
+    "panel: Rules with Check, Export and Import (same {version, reglas} format)",
+    panel.includes("checkRules") && panel.includes("exportRulesPanel") && panel.includes("importRulesPanel") &&
+      panel.includes("invalidFile") && panel.includes("nothingImported"),
+  );
+  check(
+    "panel: Destinations with refresh from T3 (settings.json + model-manifest.json) and agents/",
+    panel.includes("refreshDestinationsPanel") && panel.includes("settings.json") && panel.includes("model-manifest.json") &&
+      panel.includes("providerInstances") && panel.includes("refreshFromT3") && panel.includes("destinationsCorruptKept"),
+  );
+  check(
+    "panel: Destinations shows count, manual/T3 origin, label and notice if it does not exist",
+    panel.includes("destinationsMissing") && panel.includes("originT3") && panel.includes("t(\"manual\")") &&
+      panel.includes("localAgents") && panel.includes("externalProviders"),
+  );
+  check(
+    "panel: Catálogo tab reads opencode.json and agents/ (models and subagents with their model)",
+    panel.includes("readCatalogPanel") && panel.includes("opencode.json") && panel.includes("opencode.jsonc") &&
+      panel.includes("readAgentFrontmatter") && panel.includes("catalogDesc") && panel.includes("noModels") &&
+      panel.includes("noAgents"),
+  );
+  check(
+    "panel: Capacidades tab reads capabilities.json and shows vision/reasoning/tools/price/source/inferred",
+    panel.includes("capabilities.json") && panel.includes("capabilitiesPricePanel") && panel.includes("columnVision") &&
+      panel.includes("columnReasoning") && panel.includes("columnTools") && panel.includes("columnPrice") &&
+      panel.includes("columnSource") && panel.includes("columnInferred") && panel.includes("capabilitiesCorrupt"),
+  );
+  check(
+    "panel: Capacidades can be refreshed with local sources (keeps api/catalog)",
+    panel.includes("refreshCapabilitiesPanel") && panel.includes("currentSource === \"api\"") &&
+      panel.includes("capabilitiesRefreshed"),
+  );
+  check(
+    "panel: Conversaciones tab with project, list, branch, destination and task plan",
+    panel.includes("useProjects") && panel.includes("useVisibleThreadShells") && panel.includes("conversationsDesc") &&
+      panel.includes("rootThreads") && panel.includes("selectedBranches") && panel.includes("sessionIdOfThread") &&
+      panel.includes("saveConvSessionDestination") && panel.includes("sessionDestination") && panel.includes("taskPlan") &&
+      panel.includes("branchNoSession") && panel.includes("costUnavailable"),
+  );
+  check(
+    "panel: es/en i18n for the new gaps (same keys and real texts)",
+    ["Nueva regla", "Catálogo", "Capacidades", "Conversaciones", "Refrescar desde T3", "Visión", "Inferido",
+      "Plan de tareas", "Destino de la sesión", "Deshacer cambios sin guardar", "Elegir agente…"].every((s) => panel.includes(s)) &&
+      ["New rule", "Catalog", "Capabilities", "Conversations", "Refresh from T3", "Vision", "Inferred",
+        "Task plan", "Session destination", "Discard unsaved changes", "Choose agent…"].every((s) => panel.includes(s)),
+  );
+  check("build: cache outside the repo", !path.resolve(native.defaultCacheDir()).startsWith(ROOT));
+  check("build: compiles the minimum (sparse)", native.SPARSE_PATTERNS.includes("/apps/web/") && native.SPARSE_PATTERNS[1] === "!/*/");
+  const t3Version = native.installedVersion(path.join(os.tmpdir(), "no-existe.asar"));
+  check("build: without T3 installed, version null (does not launch)", t3Version === null);
+}
+
+console.log(`\n${testCount - failures}/${testCount} tests passed`);
+if (failures) {
+  console.log(`${failures} FAILED`);
+  process.exit(1);
+}
+console.log("all OK");

@@ -1,0 +1,21 @@
+{
+  "enabled": true,
+  "provider": "refuseless",
+  "mark": "abliterated",
+  "defaultPairs": {
+    "deepseek-v4.1-flash-abliterated": "executor-deepseek",
+    "deepseek-v4.1-flash-abliterated-fast": "executor-deepseek",
+    "qwen4-35b-abliterated": "executor-qwen4",
+    "kimi-k3.1-pro-abliterated": "executor-kimi"
+  },
+  "pairs": {
+    "deepseek-v4.1-flash-abliterated": "executor-deepseek",
+    "deepseek-v4.1-flash-abliterated-fast": "executor-deepseek",
+    "qwen4-35b-abliterated": "executor-qwen4",
+    "kimi-k3.1-pro-abliterated": "executor-kimi"
+  },
+  "defaultSubagent": "executor",
+  "allowed": ["subagent", "task", "todowrite", "todoread", "todo", "question", "ask_question"],
+  "respectedAgents": [],
+  "refusalFallback": "auto"
+}

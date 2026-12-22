@@ -1,0 +1,7 @@
+# LF line endings on every system: the tests, the T3 patch (t3/native/surface.patch)
+# and install.sh depend on the exact bytes, also when cloned on Windows with autocrlf.
+* text=auto eol=lf
+
+*.png binary
+*.exe binary
+*.zip binary

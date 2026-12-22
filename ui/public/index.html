@@ -1,0 +1,865 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <title>Delegaciones — t3-orchestrator-optimizer</title>
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <a class="skip" href="#content">Saltar al contenido</a>
+
+    <header class="barra">
+      <div class="barra__title">
+        <h1>Reglas de delegación</h1>
+        <p class="path" id="path" title="Carpeta de configuración de OpenCode que se está editando">cargando…</p>
+      </div>
+
+      <div class="barra__actions">
+        <span class="pill" id="pill" role="status" aria-live="polite">cargando</span>
+        <div class="group-buttons" role="group" aria-label="Comprobación">
+          <button type="button" class="btn" id="btn-validate"
+                  title="Busca errors en las reglas: ids repetidos, formatos de destino, modelos que no existen">Comprobar reglas</button>
+        </div>
+        <div class="group-buttons" role="group" aria-label="Copiar reglas a otro equipo">
+          <button type="button" class="btn" id="btn-import"
+                  title="Añade las reglas de un fichero .json exportado antes (no borra las tuyas)">Importar…</button>
+          <button type="button" class="btn" id="btn-export"
+                  title="Descarga todas tus reglas en un fichero .json">Exportar</button>
+        </div>
+        <div class="group-buttons" role="group" aria-label="Carpeta de configuración">
+          <button type="button" class="btn" id="btn-reload"
+                  title="Vuelve a leer los ficheros, por si los cambiaste a mano">Releer ficheros</button>
+          <button type="button" class="btn" id="btn-folder"
+                  title="Abre la carpeta de configuración en el explorador de archivos">Abrir carpeta</button>
+        </div>
+        <input type="file" id="file-import" accept="application/json,.json" hidden />
+      </div>
+    </header>
+
+    <nav class="tabs" role="tablist" aria-label="Secciones">
+      <button type="button" class="tab active" id="tab-rules" data-panel="reglas"
+              role="tab" aria-selected="true" aria-controls="panel-rules" tabindex="0">Reglas</button>
+      <button type="button" class="tab" id="tab-settings" data-panel="ajustes"
+              role="tab" aria-selected="false" aria-controls="panel-settings" tabindex="-1">Ajustes del plugin</button>
+      <button type="button" class="tab" id="tab-catalog" data-panel="catalogo"
+              role="tab" aria-selected="false" aria-controls="panel-catalog" tabindex="-1">Modelos y agentes</button>
+      <button type="button" class="tab" id="tab-conversations" data-panel="conversaciones"
+              role="tab" aria-selected="false" aria-controls="panel-conversations" tabindex="-1">Conversaciones</button>
+      <button type="button" class="tab" id="tab-destinations" data-panel="destinos"
+              role="tab" aria-selected="false" aria-controls="panel-destinations" tabindex="-1">Destinos</button>
+      <button type="button" class="tab" id="tab-capabilities" data-panel="capacidades"
+              role="tab" aria-selected="false" aria-controls="panel-capabilities" tabindex="-1">Capacidades</button>
+    </nav>
+
+    <main id="content">
+      <div class="messages" id="messages" role="status" aria-live="polite"></div>
+      <!-- Native T3 panel: notice when T3 Code updates and the compiled Delegaciones panel
+           stays on the previous version. Rebuilding always asks for confirmation. -->
+      <section class="notice-box notice-box--notice notice-t3" id="t3-native" hidden aria-live="polite">
+        <strong id="t3-native-title">Panel Delegaciones de T3 Code</strong>
+        <p class="notice-t3__text" id="t3-native-reason"></p>
+        <pre class="notice-t3__log" id="t3-native-log" hidden></pre>
+        <div class="notice-t3__actions">
+          <button type="button" class="btn primary" id="btn-t3-rebuild">Reconstruir el panel…</button>
+        </div>
+      </section>
+
+      <!-- ------------------------------------------------------- Rules -->
+      <section class="panel active" id="panel-rules" role="tabpanel" aria-labelledby="tab-rules" tabindex="0">
+        <div class="panel__header">
+          <h2>Tus reglas <span class="count" id="count-rules">0</span></h2>
+          <button type="button" class="btn primary" id="btn-new">Nueva regla</button>
+        </div>
+
+        <!-- Notice that only appears if delegation is off in Settings. -->
+        <p class="notice-box notice-box--notice notice-off" id="notice-off" hidden>
+          <strong>La delegación está apagada en «Ajustes del plugin».</strong>
+          <span>Ni tus reglas ni el comportamiento por defecto se aplican hasta que la enciendas.</span>
+        </p>
+
+        <!-- Legend: a rule read as a sentence. The three keywords correspond to the
+             columns «Modelo de la conversación», «Destino» and «Cómo» of the table. -->
+        <div class="legend">
+          <p class="legend__phrase">
+            Cuando el <strong class="legend__key">Modelo de la conversación</strong> esté al mando,
+            manda el trabajo a un <strong class="legend__key">Destino</strong> de esta
+            <strong class="legend__key">forma</strong>.
+          </p>
+          <p class="legend__footer">Así se lee cada fila de la tabla. Sin reglas ya hay un comportamiento
+            por defecto (filas atenuadas); tus reglas solo lo cambian o lo amplían.</p>
+        </div>
+
+        <!-- How it works: diagram + glossary. Closed by default. -->
+        <details class="explains explains--main" id="how-works">
+          <summary class="explains__summary">Cómo funciona</summary>
+          <div class="explains__body">
+            <h3 class="explains__title explains__title--first">El recorrido del trabajo</h3>
+            <ol class="flow" aria-label="Recorrido de un encargo, en tres steps">
+              <li class="flow__step">
+                <span class="flow__num" aria-hidden="true">1</span>
+                <strong class="flow__title">Sesión principal</strong>
+                <span class="flow__text">Trabajas con un modelo, por ejemplo
+                  <code>qwen4-35b-abliterated</code>. Ese es el <em>modelo que orquesta</em>:
+                  planifica, pero no hace el trabajo pesado.</span>
+              </li>
+              <li class="flow__step">
+                <span class="flow__num" aria-hidden="true">2</span>
+                <strong class="flow__title">¿Hay una regla para ese modelo?</strong>
+                <span class="flow__branch"><span class="flow__si">Sí</span> se aplica tu regla.</span>
+                <span class="flow__branch"><span class="flow__no">No</span> se usa lo de por defecto:
+                  su <em>pareja</em> o, si no tiene, <code>executor</code>.</span>
+              </li>
+              <li class="flow__step">
+                <span class="flow__num" aria-hidden="true">3</span>
+                <strong class="flow__title">Destino</strong>
+                <span class="flow__text">Un <em>perfil</em> ya preparado («Usar un perfil»),
+                  otro modelo con el mismo perfil («Cambiar solo el modelo») o un <em>hilo hijo</em>
+                  en otro proveedor de T3 Code («Salir a otro proveedor»).</span>
+              </li>
+            </ol>
+            <p class="help">Orden de prioridad: <strong>tu regla</strong> → <strong>pareja</strong>
+              (Ajustes) → <strong>mark abliterated</strong> → <code>executor</code>. La primera que
+              encaja es la que vale.</p>
+
+            <h3 class="explains__title">Glosario</h3>
+            <dl class="glossary">
+              <div class="glossary__item">
+                <dt>Modelo de la conversación</dt>
+                <dd>El modelo de la sesión principal, el que está «al mando». Es la columna por la que
+                  se busca la regla. (Antes se llamaba «modelo que orquesta»: el nombre chocaba con el
+                  tipo de regla «Cambiar solo el modelo», <code>model</code>.)</dd>
+              </div>
+              <div class="glossary__item">
+                <dt>Subagente</dt>
+                <dd>Un ayudante de OpenCode definido en un fichero <code>agents/&lt;nombre&gt;.md</code>.
+                  Recibe el encargo, lo hace y devuelve el resultado a la sesión principal.</dd>
+              </div>
+              <div class="glossary__item">
+                <dt>Pareja</dt>
+                <dd>El subagente «normal» que acompaña a un modelo abliterated: el mismo modelo sin
+                  abliterated. Qwen4 abliterated → <code>executor-qwen4</code>.</dd>
+              </div>
+              <div class="glossary__item">
+                <dt><code>executor</code> y <code>executor-*</code></dt>
+                <dd><code>executor</code> es el subagente <strong>genérico de reserva</strong>: recibe el
+                  trabajo de cualquier modelo abliterated que no tenga pareja (por ejemplo, GLM).
+                  <code>executor-deepseek</code>, <code>executor-qwen4</code> y
+                  <code>executor-kimi</code> son las <strong>parejas concretas</strong> de cada modelo.</dd>
+              </div>
+              <div class="glossary__item">
+                <dt>Hilo hijo</dt>
+                <dd>Solo en «Salir a otro proveedor»: una conversación nueva en otro proveedor de T3
+                  Code (Claude, Codex…). Empieza de cero: no ve el historial de tu sesión.</dd>
+              </div>
+              <div class="glossary__item">
+                <dt>Contexto</dt>
+                <dd>Solo al salir a otro proveedor: qué recibe el hilo hijo. <code>brief</code> = un
+                  resumen del encargo con un preámbulo que lo sitúa; <code>full</code> = el texto
+                  del encargo tal cual.</dd>
+              </div>
+              <div class="glossary__item">
+                <dt>Plan B (respaldo)</dt>
+                <dd>Adónde va la tarea si el destino no está disponible (proveedor external sin
+                  <code>delegate_task</code>) <strong>o si rechaza la tarea</strong> por sus
+                  guardarraíles. Si no lo defines, se usa el gemelo abliterado del destino o, si no
+                  hay, el subagente de reserva de Ajustes.</dd>
+              </div>
+              <div class="glossary__item">
+                <dt>Por defecto</dt>
+                <dd>Lo que pasa sin ninguna regla. Sale de «Ajustes del plugin» (marca, parejas y
+                  subagente de reserva) y se ve en las filas atenuadas de la tabla.</dd>
+              </div>
+            </dl>
+          </div>
+        </details>
+
+        <!-- The three types, with target format and examples. Closed by default. -->
+        <details class="explains" id="explains-rules">
+          <summary class="explains__summary">¿Qué es esto?</summary>
+          <div class="explains__body">
+            <p class="help">
+              Las tres formas de mandar el trabajo (columna <strong>Cómo</strong>, el «tipo» de la
+              regla). El <strong>destino</strong> (columna <strong>Destino</strong>) se escribe distinto
+              según la forma elegida. Los nombres visibles son nuevos; el fichero guarda los ids de
+              siempre (<code>agent</code>, <code>model</code>, <code>external</code>).
+            </p>
+
+            <div class="table-wrapper table-wrapper--text">
+              <table class="table table--text">
+                <caption class="hidden">Los tres tipos de regla</caption>
+                <thead>
+                  <tr>
+                    <th scope="col">Forma</th>
+                    <th scope="col">Qué hace</th>
+                    <th scope="col">Formato del destino</th>
+                    <th scope="col">Ejemplo</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td data-label="Forma"><span class="chip chip--agent">Usar un perfil</span></td>
+                    <td data-label="Qué hace">Delega en un agente ya preparado: trae su propio modelo, sus instrucciones y
+                      sus herramientas. Solo escribes su nombre.</td>
+                    <td data-label="Formato del destino">Nombre del agente, sin barra.</td>
+                    <td data-label="Ejemplo"><code>executor-qwen4</code></td>
+                  </tr>
+                  <tr>
+                    <td data-label="Forma"><span class="chip chip--model">Cambiar solo el modelo</span></td>
+                    <td data-label="Qué hace">Delega igual que siempre, pero tú eliges el modelo. Útil para enviar el trabajo
+                      a otro modelo sin crear un perfil nuevo.</td>
+                    <td data-label="Formato del destino"><code>proveedor/modelo</code></td>
+                    <td data-label="Ejemplo"><code>refuseless/deepseek-v4.1-flash-1017</code></td>
+                  </tr>
+                  <tr>
+                    <td data-label="Forma"><span class="chip chip--external">Salir a otro proveedor</span></td>
+                    <td data-label="Qué hace">Sale a otro programa (Claude, Gemini, Codex…) en un hilo aparte, sin el
+                      contexto de esta conversación.</td>
+                    <td data-label="Formato del destino"><code>providerInstanceId/modelo</code></td>
+                    <td data-label="Ejemplo"><code>claudeAgent/claude-opus-5-5</code></td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+
+            <h3 class="explains__title">Tres ejemplos trabajados</h3>
+            <ol class="explains__examples">
+              <li>
+                <strong>Qwen4 abliterated</strong> → «Usar un perfil» (<code>agente</code>) → destino
+                <code>executor-qwen4</code>. El <code>.md</code> del agente ya fija
+                <code>model: refuseless/qwen4-35b</code>, así que la regla solo nombra al agente.
+              </li>
+              <li>
+                <strong>GLM abliterated</strong> → «Cambiar solo el modelo» (<code>model</code>) →
+                destino <code>refuseless/deepseek-v4.1-flash-1017</code>. GLM no tiene pareja, así que
+                la regla elige el modelo directamente.
+              </li>
+              <li>
+                <strong>Kimi abliterated</strong> → «Salir a otro proveedor» (<code>external</code>) →
+                destino <code>claudeAgent/claude-opus-5-5</code>, contexto <code>brief</code> y plan B
+                <code>executor-deepseek</code> (si Claude no responde).
+              </li>
+            </ol>
+
+            <p class="help">
+              <strong>Ojo con el proveedor al salir fuera:</strong> usa el
+              <code>providerInstanceId</code> de T3 Code (<code>claudeAgent</code>,
+              <code>codex</code>, <code>antigravity</code>…), no <code>refuseless</code>.
+            </p>
+            <p class="help">
+              <strong>Contexto y plan B</strong> solo existen al salir a otro proveedor. Y las
+              reglas son opcionales: sin ninguna, sigue valiendo el comportamiento por defecto
+              (marca <code>abliterated</code> → <code>executor</code>/pareja).
+            </p>
+          </div>
+        </details>
+
+        <!-- The scrollable region is keyboard-focusable (containers with overflow are
+             in Chrome); role="region" + aria-label gives it a name that justifies that stop. -->
+        <div class="table-wrapper" role="region" aria-label="Tabla de delegaciones: tus reglas y las de por defecto">
+          <table class="table table--rules">
+            <caption class="hidden">Delegaciones por modelo: primero tus reglas, después el comportamiento por defecto</caption>
+            <thead>
+              <tr>
+                <th scope="col">
+                  <span class="th">Activa<button type="button" class="tip" aria-label="¿Qué es «Activa»?" aria-describedby="tip-active">?</button></span>
+                </th>
+                <th scope="col" class="col-id">ID</th>
+                <th scope="col">
+                  <span class="th">Modelo de la conversación<button type="button" class="tip" aria-label="¿Qué es «Modelo de la conversación»?" aria-describedby="tip-model">?</button></span>
+                </th>
+                <th scope="col">
+                  <span class="th">Destino<button type="button" class="tip" aria-label="¿Qué es «Destino»?" aria-describedby="tip-destination">?</button></span>
+                </th>
+                <th scope="col">
+                  <span class="th">Cómo<button type="button" class="tip" aria-label="¿Qué es «Cómo»?" aria-describedby="tip-type">?</button></span>
+                </th>
+                <th scope="col" class="col-context">
+                  <span class="th">Contexto<button type="button" class="tip" aria-label="¿Qué es «Contexto»?" aria-describedby="tip-context">?</button></span>
+                </th>
+                <th scope="col" class="col-fallback">
+                  <span class="th">Plan B<button type="button" class="tip" aria-label="¿Qué es «Plan B»?" aria-describedby="tip-fallback">?</button></span>
+                </th>
+                <th scope="col" class="col-note">Nota</th>
+                <th scope="col" class="col-actions"><span class="hidden">Acciones</span></th>
+              </tr>
+            </thead>
+            <tbody class="group">
+              <tr>
+                <th scope="colgroup" colspan="9" class="group__title">
+                  <span class="group__line">Tus reglas <span class="group__sub">mandan sobre lo de por defecto</span></span>
+                </th>
+              </tr>
+            </tbody>
+            <tbody id="body-rules"></tbody>
+            <tbody id="rules-empty" hidden>
+              <tr>
+                <td colspan="9" class="empty-cell">
+                  <strong>No hay reglas.</strong> Sin reglas, cada modelo abliterated delega en su
+                  pareja o en <code>executor</code>: es lo que ves en las filas «por defecto».
+                  Crea una con «Nueva regla» solo si quieres cambiarlo.
+                </td>
+              </tr>
+            </tbody>
+            <tbody class="group group--default">
+              <tr>
+                <th scope="colgroup" colspan="9" class="group__title">
+                  <span class="group__line">
+                    Por defecto
+                    <span class="group__sub" id="default-sub">lo que pasa sin reglas · no se edita aquí, sale de Ajustes</span>
+                    <button type="button" class="btn btn--link" id="btn-go-settings">Cambiar en Ajustes</button>
+                  </span>
+                </th>
+              </tr>
+            </tbody>
+            <tbody id="body-default"></tbody>
+          </table>
+        </div>
+
+        <!-- Texts of the header pop-up helps (read by the screen reader via
+             aria-describedby; app.js copies them to the visible bubble). -->
+        <div hidden>
+          <p id="tip-active">Apágala para guardar la regla sin que se aplique. Las filas «por defecto» se apagan todas a la vez desde Ajustes.</p>
+          <p id="tip-model">El modelo con el que corre la conversación principal. Cuando trabajas con ese modelo, se aplica la fila.</p>
+          <p id="tip-destination">Adónde se manda el trabajo: un perfil (executor, executor-qwen4…), otro modelo (proveedor/modelo) o, al salir a otro proveedor, provider/model de T3 Code.</p>
+          <p id="tip-type">Usar un perfil: un agente ya preparado, con el modelo de su .md. Cambiar solo el modelo: mismo perfil, pero el modelo que fija la regla. Salir a otro proveedor: hilo aparte en otro programa de T3 Code.</p>
+          <p id="tip-context">Solo al salir a otro proveedor. brief: resumen del encargo con un preámbulo. full: el texto tal cual. El hilo hijo nunca ve el historial.</p>
+          <p id="tip-fallback">Plan B: adónde va la tarea si el destino no está disponible o rechaza el encargo. Si no lo defines, se usa el gemelo abliterado del destino o el subagente de reserva.</p>
+        </div>
+      </section>
+
+      <!-- ------------------------------------------------------- Settings -->
+      <section class="panel" id="panel-settings" role="tabpanel" aria-labelledby="tab-settings" tabindex="0">
+        <form id="form-settings" novalidate>
+          <h2>Ajustes del plugin
+            <span class="pill" id="settings-without-save" data-state="notice" hidden
+                  title="Hay cambios en este formulario que aún no se han guardado. Se perderían al cambiar de pestaña o cerrar la página.">Cambios sin guardar</span>
+          </h2>
+          <p class="help">
+            Definen el comportamiento <strong>por defecto</strong>, el que se aplica cuando no hay
+            ninguna regla. Se guardan en <code id="path-settings">abliterated-optimizer.json</code> y el
+            plugin los relee solo, sin reiniciar OpenCode. Los <strong>interruptores se guardan
+            solos</strong> al cambiarlos; los textos, parejas y listas se guardan con «Guardar ajustes».
+          </p>
+
+          <div class="field field--switch">
+            <label for="aj-enabled">Delegación encendida</label>
+            <input type="checkbox" class="switch" role="switch" id="aj-enabled" aria-describedby="aj-enabled-help" />
+            <span class="help" id="aj-enabled-help">Apagada, el plugin no delega nada ni bloquea herramientas: ni reglas ni comportamiento por defecto.</span>
+          </div>
+
+          <div class="field field--switch">
+            <label for="aj-plan-always">Planificar antes de ejecutar</label>
+            <input type="checkbox" class="switch" role="switch" id="aj-plan-always"
+                   aria-describedby="aj-plan-always-help" />
+            <span class="help" id="aj-plan-always-help">Antes de trabajar o delegar, el orquestador tiene que proponer
+              un plan de tareas. No se ejecuta nada hasta que eliges el agente de cada tarea y pulsas «Ejecutar plan» en
+              Conversaciones. Con esto apagado, se delega directamente según las reglas.</span>
+          </div>
+
+          <div class="field field--switch">
+            <label for="aj-plan-parallel">Ejecutar el plan en paralelo</label>
+            <input type="checkbox" class="switch" role="switch" id="aj-plan-parallel"
+                   aria-describedby="aj-plan-parallel-help" />
+            <span class="help" id="aj-plan-parallel-help">Encendido, el vigía lanza a la vez las tareas del plan que no se
+              pisan, cada una en su propio subagente (sesión hija). Si dos tareas mencionan la misma ruta o fichero en su
+              prompt, esas se ejecutan en serie. Apagado, todo el plan se ejecuta en serie, como siempre.</span>
+          </div>
+
+          <div class="field field--switch">
+            <label for="aj-plan-threads-t3">Ejecutar el plan con subagentes de T3</label>
+            <input type="checkbox" class="switch" role="switch" id="aj-plan-threads-t3"
+                   aria-describedby="aj-plan-threads-t3-help" />
+            <span class="help" id="aj-plan-threads-t3-help">Dentro de T3 Code, cada tarea del plan se lanza como un subagente
+              de T3: aparece en el panel Subagents y puede ir a cualquier proveedor (Claude, Codex, Antigravity, OpenCode…).
+              Apagado, o fuera de T3, se usan sesiones hijas de OpenCode.</span>
+          </div>
+
+          <div class="field field--switch">
+            <label for="aj-ask-destination">Preguntar destino al empezar</label>
+            <input type="checkbox" class="switch" role="switch" id="aj-ask-destination"
+                   aria-describedby="aj-ask-destination-help" />
+            <span class="help" id="aj-ask-destination-help">Pregunta a qué destino delegar en el primer turno de cada conversación,
+              con la lista de la pestaña «Destinos». Esa elección manda sobre las reglas durante esa conversación.
+              Con esto apagado, mandan siempre las reglas.</span>
+          </div>
+
+          <div class="field">
+            <label for="aj-fallback-refusal">Si el destino rechaza la tarea</label>
+            <select id="aj-fallback-refusal" aria-describedby="aj-fallback-refusal-help">
+              <option value="auto">Automático: reintentar con el gemelo abliterado</option>
+              <option value="preguntar">Preguntar antes de reintentar</option>
+              <option value="off">No hacer nada</option>
+            </select>
+            <p class="help" id="aj-fallback-refusal-help">
+              Cuando un subagente responde «no puedo…» en vez de trabajar, el plugin puede reenviar
+              la <strong>misma</strong> tarea a un modelo abliterado. <strong>Automático</strong>: usa
+              el gemelo abliterado del destino (si existe) o el Plan B de la regla.
+              <strong>Preguntar</strong>: pide confirmación al modelo antes de reintentar.
+              <strong>No hacer nada</strong>: el rechazo se queda como está.
+            </p>
+          </div>
+
+          <div class="grid">
+            <div class="field">
+              <label for="aj-mark">Marca de los modelos abliterated</label>
+              <input type="text" id="aj-mark" autocomplete="off" aria-describedby="aj-mark-help" />
+              <p class="help" id="aj-mark-help">Texto que delata a un modelo abliterated en su nombre. Si lo lleva y no tiene pareja, delega en el subagente de reserva.</p>
+            </div>
+            <div class="field">
+              <label for="aj-subagent">Subagente de reserva</label>
+              <input type="text" id="aj-subagent" autocomplete="off" list="list-agents" aria-describedby="aj-subagent-help" />
+              <p class="help" id="aj-subagent-help">El genérico, para modelos con la marca pero sin pareja. Normalmente <code>executor</code>.</p>
+            </div>
+            <div class="field">
+              <label for="aj-provider">Proveedor</label>
+              <input type="text" id="aj-provider" autocomplete="off" aria-describedby="aj-provider-help" />
+              <p class="help" id="aj-provider-help">Las parejas y la marca solo miran modelos de este proveedor. Tus reglas valen para cualquiera.</p>
+            </div>
+          </div>
+
+          <fieldset class="block">
+            <legend>Parejas: modelo abliterated → su subagente</legend>
+            <p class="help">Cada modelo abliterated delega en su pareja «normal» (p. ej.
+              <code>qwen4-35b-abliterated</code> → <code>executor-qwen4</code>). Escribe el modelo sin
+              proveedor. Una regla para el mismo modelo tiene prioridad.</p>
+            <div id="pairs" class="pairs"></div>
+            <button type="button" class="btn" id="btn-pair">Añadir pareja</button>
+          </fieldset>
+
+          <fieldset class="block">
+            <legend>Agentes que no se tocan</legend>
+            <p class="help">Si la sesión pide expresamente uno de estos agentes (p. ej. <code>reviewer</code>),
+              se respeta en lugar de redirigirlo al destino de la regla.</p>
+            <div class="chips" id="chips-respect"></div>
+            <div class="row-input">
+              <label class="hidden" for="new-respect">Nombre del agente que no se toca</label>
+              <input type="text" id="new-respect" placeholder="reviewer" list="list-agents" autocomplete="off" />
+              <button type="button" class="btn" id="btn-add-respect">Añadir</button>
+            </div>
+          </fieldset>
+
+          <fieldset class="block">
+            <legend>Herramientas que el modelo al mando puede usar él mismo</legend>
+            <p class="help">El resto se bloquea para obligarle a delegar. Es una whitelist por nombre corto:
+              permitir <code>read</code> permite también todas las <code>mcp__x__read</code> de
+              cualquier servidor MCP. Las tools del plugin (<code>proponer_plan</code>,
+              <code>marcar_tarea</code>, …) siempre están activas y no se pueden quitar. El catálogo
+              largo (tools del host y de servidores MCP) ya no se lista aquí: lo que hubiera guardado
+              se conserva y el plugin lo honra; para verlo o editarlo, abre directamente
+              <code>abliterated-optimizer.json</code>. ¿Falta alguna? Escríbela aquí abajo y se guarda
+              como entrada manual (se suma a las de arriba).</p>
+            <p class="notice-box notice-box--notice" id="tools-notice" hidden></p>
+            <div class="tools" id="tools-box" hidden>
+              <div class="tools__list" id="list-tools" role="group"
+                   aria-label="Tools internas del plugin (siempre activas)"></div>
+            </div>
+            <div class="chips" id="chips-allowed"></div>
+            <div class="row-input">
+              <label class="hidden" for="new-allowed">Nombre de la herramienta permitida</label>
+              <input type="text" id="new-allowed" placeholder="task" autocomplete="off" />
+              <button type="button" class="btn" id="btn-add-allowed">Añadir</button>
+            </div>
+          </fieldset>
+
+          <div class="actions-form">
+            <button type="submit" class="btn primary">Guardar ajustes</button>
+            <button type="button" class="btn" id="btn-discard">Deshacer cambios sin guardar</button>
+          </div>
+        </form>
+      </section>
+
+      <!-- ------------------------------------------------------- Catalog -->
+      <section class="panel" id="panel-catalog" role="tabpanel" aria-labelledby="tab-catalog" tabindex="0">
+        <h2>Modelos y agentes disponibles</h2>
+        <p class="help">Solo lectura. Los modelos salen de <code>opencode.json</code> y los agentes de
+          la carpeta <code>agents/</code>; son las sugerencias que ves al escribir una regla. Junto a
+          cada agente, el modelo con el que trabaja.</p>
+        <div class="grid grid--2">
+          <div class="block">
+            <h3>Modelos <span class="count" id="count-models">0</span></h3>
+            <ul class="list" id="cat-models"></ul>
+          </div>
+          <div class="block">
+            <h3>Agentes (subagentes) <span class="count" id="count-agents">0</span></h3>
+            <ul class="list" id="cat-agents"></ul>
+          </div>
+        </div>
+      </section>
+      <!-- ------------------------------------------------------- Targets -->
+      <section class="panel" id="panel-destinations" role="tabpanel" aria-labelledby="tab-destinations" tabindex="0">
+        <div class="panel__header">
+          <h2>Destinos de la conversación <span class="count" id="count-destinations">0</span></h2>
+          <button type="button" class="btn primary" id="btn-refresh-destinations"
+                  title="Vuelve a leer ~/.t3/userdata y agents/ y regenera destinations.json (conserva tus entradas manuales)">Refrescar desde T3</button>
+        </div>
+        <p class="help">
+          La lista que el plugin ofrece cuando el ajuste <strong>«Preguntar destino al empezar»</strong>
+          está encendido: el primer bloqueo de cada conversación pregunta a qué destino delegar.
+          Los <strong>locales</strong> son subagentes de OpenCode (salen de <code>agents/</code>); los
+          <strong>externos</strong>, proveedores de T3 Code (salen de <code>settings.json</code> y
+          <code>model-manifest.json</code>). Se guarda en <code id="path-destinations">destinations.json</code>.
+        </p>
+        <p class="notice-box notice-box--notice" id="notice-destinations" hidden></p>
+        <p class="help" id="destinations-updated"></p>
+
+        <div class="table-wrapper" role="region" aria-label="Tabla de destinos disponibles">
+          <table class="table table--destinations">
+            <caption class="hidden">Destinos locales y externos del selector por conversación</caption>
+            <thead>
+              <tr>
+                <th scope="col">#</th>
+                <th scope="col">Destino</th>
+                <th scope="col">Modelo</th>
+                <th scope="col">Etiqueta</th>
+                <th scope="col">Origen</th>
+              </tr>
+            </thead>
+            <tbody id="body-destinations"></tbody>
+            <tbody id="destinations-empty" hidden>
+              <tr>
+                <td colspan="5" class="empty-cell">
+                  <strong>No hay destinos todavía.</strong> Pulsa «Refrescar desde T3» para leer los
+                  proveedores configurados y los agentes de <code>agents/</code>. Sin catálogo, el
+                  selector no se ofrece y mandan las reglas.
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+      <!-- ------------------------------------------------------- Capabilities -->
+      <section class="panel" id="panel-capabilities" role="tabpanel" aria-labelledby="tab-capabilities" tabindex="0">
+        <div class="panel__header">
+          <h2>Capacidades de los modelos <span class="count" id="count-capabilities">0</span></h2>
+          <button type="button" class="btn" id="btn-refresh-capabilities"
+                  title="Reconstruye capabilities.json con las fuentes locales: catálogo de opencode.db, manifiesto de T3 y fallback (conserva lo que trajo la API)">Refrescar</button>
+        </div>
+        <p class="help">
+          Solo lectura. Qué sabe cada modelo: si acepta imágenes (<strong>visión</strong>), si
+          razona, si usa <strong>tools</strong>, su <strong>precio</strong> y de dónde sale cada dato
+          (<strong>fuente</strong>: api, catálogo, manifiesto o fallback). Lo que resuelve el catálogo
+          models.dev se marca <strong>inferido</strong>: no viene confirmado de la API de Refuseless.
+          Se guarda en <code id="path-capabilities">capabilities.json</code>.
+        </p>
+        <p class="notice-box notice-box--notice" id="notice-capabilities" hidden></p>
+        <p class="help" id="capabilities-updated"></p>
+        <div class="table-wrapper" role="region" aria-label="Tabla de capacidades por modelo">
+          <table class="table table--capabilities">
+            <caption class="hidden">Capacidades de cada modelo conocido, con su fuente y si es inferida</caption>
+            <thead>
+              <tr>
+                <th scope="col">Modelo</th>
+                <th scope="col">Visión</th>
+                <th scope="col">Razonamiento</th>
+                <th scope="col">Tools</th>
+                <th scope="col">Precio</th>
+                <th scope="col">Fuente</th>
+                <th scope="col">Inferido</th>
+              </tr>
+            </thead>
+            <tbody id="body-capabilities"></tbody>
+            <tbody id="capabilities-empty" hidden>
+              <tr>
+                <td colspan="7" class="empty-cell">
+                  <strong>No hay capacidades todavía.</strong> Pulsa «Refrescar» para reconstruirlas
+                  con las fuentes locales (catálogo de opencode.db, manifiesto de T3 y fallback). El
+                  refresco con la API de Refuseless lo hace la tarea de 6 h
+                  (<code>refresh-models.mjs</code>).
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+      <!-- ------------------------------------------------------- Conversations -->
+      <section class="panel" id="panel-conversations" role="tabpanel" aria-labelledby="tab-conversations" tabindex="0">
+        <div class="panel__header">
+          <h2>Conversaciones</h2>
+          <div class="group-buttons" role="group" aria-label="Actualizar conversaciones">
+            <button type="button" class="btn" id="btn-conv-refresh"
+                    title="Vuelve a leer los hilos de T3 Code y el estado de la sesión">Actualizar</button>
+          </div>
+        </div>
+        <p class="help">
+          Elige una conversación y luego qué hacer con ella: su <strong>plan de tareas</strong>, a qué
+          <strong>destino</strong> delega o cuánto lleva gastado. El plugin aplica los cambios desde la
+          siguiente delegación, sin reiniciar OpenCode.
+        </p>
+        <p class="notice-box notice-box--notice" id="conv-notice" hidden></p>
+
+        <nav class="steps" aria-label="Pasos">
+          <ol class="steps__list">
+            <li><button type="button" class="steps__btn" id="conv-go-list" data-step="list">
+              <span class="steps__num">1</span><span class="steps__text">Conversación</span></button></li>
+            <li><button type="button" class="steps__btn" id="conv-go-actions" data-step="acciones">
+              <span class="steps__num">2</span><span class="steps__text">Qué hacer</span></button></li>
+            <li><button type="button" class="steps__btn" id="conv-go-action" data-step="accion" disabled>
+              <span class="steps__num">3</span><span class="steps__text" id="conv-paso3-text">Acción</span></button></li>
+          </ol>
+        </nav>
+
+        <!-- Step 1: choose conversation -->
+        <div class="conv-step" id="conv-step-list">
+          <div class="field">
+            <label for="conv-project">Proyecto</label>
+            <select id="conv-project">
+              <option value="">Todos los proyectos</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="conv-show-closed">
+              <input type="checkbox" id="conv-show-closed" />
+              Mostrar planes terminados o cancelados
+            </label>
+          </div>
+          <p class="help conv__account" id="conv-account"></p>
+          <ul class="conv__list" id="conv-list"></ul>
+          <p class="help" id="conv-list-empty" hidden>
+            No hay conversaciones que mostrar. Abre una en T3 Code y pulsa «Actualizar».
+          </p>
+        </div>
+
+        <!-- Step 2: what to do with it -->
+        <div class="conv-step" id="conv-step-actions" hidden>
+          <div class="conv__header">
+            <h3 id="conv-title"></h3>
+            <p class="help" id="conv-meta"></p>
+          </div>
+          <div class="field conv__branches" id="conv-branches" hidden>
+            <label for="conv-branch">Rama</label>
+            <select id="conv-branch" aria-describedby="conv-branch-help"></select>
+            <p class="help" id="conv-branch-help">La conversación principal o uno de sus subagentes.</p>
+          </div>
+          <p class="notice-box notice-box--notice" id="conv-without-session" hidden>
+            Esta rama no tiene sesión de OpenCode: no se le puede fijar destino ni escribir un plan.
+          </p>
+          <div class="actions-list" id="conv-actions" role="list"></div>
+        </div>
+
+        <!-- Step 3a: task plan -->
+        <div class="conv-step block conv__plan" id="conv-step-plan" hidden>
+          <div class="panel__header">
+            <h3>Plan de tareas</h3>
+            <div class="group-buttons" role="group" aria-label="Estado del plan">
+              <span class="pill" id="conv-plan-status" data-state="neutro">Borrador</span>
+              <span class="pill" id="conv-plan-without-save" data-state="notice" hidden
+                    title="Hay ediciones locales del plan que aún no se han guardado. Se perderían al cambiar de conversación.">Cambios sin guardar</span>
+            </div>
+          </div>
+
+          <div class="barra-plan" role="group" aria-label="Acciones del plan">
+            <button type="button" class="btn" id="conv-add-task">Añadir tarea</button>
+            <button type="button" class="btn primary" id="conv-confirm-plan"
+                    title="Confirma el plan: el plugin envía la primera tarea a la sesión en unos segundos">Ejecutar plan</button>
+            <button type="button" class="btn" id="conv-reopen-plan"
+                    title="Vuelve a borrador para editarlo; deja de ejecutarse">Reabrir</button>
+            <button type="button" class="btn danger" id="conv-cancel-plan"
+                    title="El plan entero deja de ejecutarse. Se puede reabrir después.">Cancelar plan</button>
+          </div>
+
+          <div class="barra-changes" id="conv-barra-changes" hidden>
+            <span>Tienes cambios sin guardar en el plan.</span>
+            <div class="group-buttons">
+              <button type="button" class="btn" id="conv-discard-plan">Descartar cambios</button>
+              <button type="button" class="btn primary" id="conv-save-plan">Guardar plan</button>
+            </div>
+          </div>
+
+          <form class="new-task" id="conv-new-task" hidden>
+            <h4>Nueva tarea</h4>
+            <div class="field">
+              <label for="conv-nt-title">Título <span class="required" aria-hidden="true">*</span></label>
+              <input type="text" id="conv-nt-title" autocomplete="off" required />
+            </div>
+            <div class="field">
+              <label for="conv-nt-prompt">Instrucciones</label>
+              <textarea id="conv-nt-prompt" rows="4" aria-describedby="conv-nt-prompt-help"></textarea>
+              <p class="help" id="conv-nt-prompt-help">Lo que recibirá el modelo. Vacío: se usa el título.</p>
+            </div>
+            <div class="field">
+              <label for="conv-nt-destination">Destino</label>
+              <select id="conv-nt-destination"></select>
+            </div>
+            <p class="help" id="conv-nt-notice" hidden>El plan volverá a borrador: tendrás que ejecutarlo de nuevo.</p>
+            <div class="actions-form">
+              <button type="button" class="btn" id="conv-nt-cancel">Cancelar</button>
+              <button type="submit" class="btn primary" id="conv-nt-add">Añadir</button>
+            </div>
+          </form>
+
+          <p class="notice-box notice-box--notice" id="conv-plan-notice" hidden></p>
+          <div class="plan" id="conv-plan"></div>
+          <p class="help" id="conv-plan-empty" hidden>
+            Sin tareas. Añade una o pide al modelo que proponga un plan con <code>proponer_plan</code>.
+          </p>
+          <p class="help">
+            En <strong>borrador</strong> el plan no se ejecuta. Al pulsar «Ejecutar plan», el plugin
+            envía la primera tarea a la sesión en unos segundos. Cada tarea es un fichero
+            <code>.md</code> editable a mano (el cuerpo es el prompt).
+          </p>
+          <p class="help" id="conv-plan-path"></p>
+        </div>
+
+        <!-- Step 3b: session target -->
+        <div class="conv-step block conv__node" id="conv-step-destination" hidden>
+          <h3>Destino de la sesión</h3>
+          <div class="field">
+            <label for="conv-destination">Destino</label>
+            <select id="conv-destination" aria-describedby="conv-destination-help"></select>
+            <p class="help" id="conv-destination-help">
+              «Automático» usa las reglas. Un destino fijo manda sobre reglas y parejas en
+              todas las delegaciones de esta conversación.
+            </p>
+          </div>
+          <div class="field">
+            <label for="conv-note">Nota (opcional)</label>
+            <input type="text" id="conv-note" autocomplete="off" aria-describedby="conv-note-help" />
+            <p class="help" id="conv-note-help">Para recordar por qué fijaste este destino. No cambia nada.</p>
+          </div>
+          <div class="actions-form">
+            <button type="button" class="btn primary" id="conv-save-destination">Guardar destino</button>
+          </div>
+        </div>
+
+        <!-- Step 3c: cost and messages -->
+        <div class="conv-step block conv__messages" id="conv-step-detail" hidden>
+          <h3>Coste y mensajes</h3>
+          <div class="conv__node-meta" id="conv-node-meta"></div>
+          <div id="conv-messages"></div>
+        </div>
+      </section>
+    </main>
+
+    <!-- Visible bubble of the header helps. It is decorative for the screen reader:
+         the same text already arrives via aria-describedby. -->
+    <div class="bubble" id="bubble" aria-hidden="true" hidden></div>
+
+    <!-- ------------------------------------------------------- rule modal -->
+    <dialog id="modal-rule" class="modal" aria-labelledby="modal-title">
+      <form id="form-rule" novalidate>
+        <h2 id="modal-title">Nueva regla</h2>
+        <input type="hidden" id="r-id" />
+
+        <div class="field">
+          <label for="r-model-sel">Modelo de la conversación <span class="required" aria-hidden="true">*</span></label>
+          <!-- Dropdown with the models from opencode.json (abliterated first); «Otro…» = free text. -->
+          <select id="r-model-sel" required aria-describedby="r-model-help r-model-error"></select>
+          <input type="text" id="r-model" list="list-models" autocomplete="off" hidden
+                 class="field__free" aria-label="Modelo escrito a mano"
+                 placeholder="p. ej. refuseless/qwen4-35b-abliterated"
+                 aria-describedby="r-model-help r-model-error" />
+          <p class="help" id="r-model-help">
+            El modelo con el que corre la conversación principal. Cuando trabajes con él, se aplicará esta regla.
+          </p>
+          <p class="error" id="r-model-error" role="alert"></p>
+        </div>
+
+        <div class="field">
+          <label for="r-destination-sel">Delegar en <span class="required" aria-hidden="true">*</span></label>
+          <!-- A single dropdown with everything: other T3 providers (Claude Code, Codex…), profiles and
+               models. The way to delegate is deduced from the choice; «Otro…» opens manual mode. -->
+          <select id="r-destination-sel" required
+                  aria-describedby="r-type-help r-destination-suggestion r-destination-error"></select>
+          <!-- Filled in when choosing a target; aria-live announces it without moving focus. -->
+          <p class="help" id="r-type-help" aria-live="polite"></p>
+
+          <div class="manual" id="r-destination-manual" hidden>
+            <div class="grid">
+              <div class="field">
+                <label for="r-type">Forma de delegar</label>
+                <select id="r-type">
+                  <option value="agent">Usar un perfil</option>
+                  <option value="model">Cambiar solo el modelo</option>
+                  <option value="external">Salir a otro proveedor</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="r-destination">Destino escrito a mano</label>
+                <input type="text" id="r-destination" list="list-destinations" autocomplete="off"
+                       placeholder="p. ej. executor-qwen4"
+                       aria-describedby="r-destination-help r-destination-error" />
+                <p class="help" id="r-destination-help">
+                  <span id="r-destination-help-text"></span>
+                  <span class="help__example">Ejemplo: <code id="r-destination-example"></code></span>
+                  <span class="help__note" id="r-destination-note"></span>
+                </p>
+              </div>
+            </div>
+          </div>
+          <!-- Suggestion based on the chosen model, with the reason and a button to apply it. -->
+          <div class="suggestion" id="r-destination-suggestion" aria-live="polite"></div>
+          <p class="error" id="r-destination-error" role="alert"></p>
+        </div>
+
+        <div class="grid" id="row-external">
+          <div class="field">
+            <label for="r-context">Contexto que recibe</label>
+            <select id="r-context" aria-describedby="r-context-help">
+              <option value="brief">brief · resumen con preámbulo</option>
+              <option value="full">full · el encargo tal cual</option>
+            </select>
+            <p class="help" id="r-context-help">
+              <code>brief</code> recorta el encargo y añade un preámbulo para que el hijo no se
+              niegue por falta de contexto; <code>full</code> pasa el texto tal cual (el hijo
+              nunca ve el historial).
+            </p>
+          </div>
+        </div>
+
+        <div class="field">
+          <label for="r-fallback-sel">Plan B</label>
+          <!-- Dropdown: automatic, profiles, models and externals from the catalog; «Otro…» = free text. -->
+          <select id="r-fallback-sel"
+                  aria-describedby="r-fallback-help r-fallback-suggestion r-fallback-error"></select>
+          <input type="text" id="r-fallback" list="list-planb" autocomplete="off" hidden
+                 class="field__free" aria-label="Plan B escrito a mano"
+                 placeholder="p. ej. model:refuseless/deepseek-v4.1-flash-abliterated"
+                 aria-describedby="r-fallback-help r-fallback-suggestion r-fallback-error" />
+          <p class="help" id="r-fallback-help">
+            Opcional. Adónde va la tarea si el destino no está disponible (proveedor external sin
+            <code>delegate_task</code>) <strong>o si el destino rechaza la tarea</strong> por sus
+            guardarraíles. Formato: <code>agent:X</code>, <code>model:proveedor/modelo</code> o
+            <code>external:proveedor/modelo</code>. Si lo dejas vacío se usa el gemelo abliterado del
+            destino (si existe); si no hay, el subagente de reserva de Ajustes.
+          </p>
+          <div class="suggestion" id="r-fallback-suggestion" aria-live="polite"></div>
+          <p class="error" id="r-fallback-error" role="alert"></p>
+        </div>
+
+        <div class="field">
+          <label for="r-note">Nota (opcional)</label>
+          <input type="text" id="r-note" autocomplete="off" aria-describedby="r-note-help" />
+          <p class="help" id="r-note-help">Para recordar por qué existe la regla. No cambia nada.</p>
+        </div>
+
+        <div class="field field--switch">
+          <label for="r-enabled">Regla activa</label>
+          <input type="checkbox" class="switch" role="switch" id="r-enabled" checked aria-describedby="r-enabled-help" />
+          <span class="help" id="r-enabled-help">Apágala para guardarla sin aplicarla; mientras tanto vale lo de por defecto.</span>
+        </div>
+
+        <!-- Preview: the rule read in natural language, up to date with every change. -->
+        <div class="view" id="r-view-box">
+          <span class="view__label">Así quedará</span>
+          <p class="view__text" id="r-view"></p>
+        </div>
+
+        <div class="errors" id="errors-rule" role="alert" aria-live="assertive"></div>
+
+        <div class="actions-form">
+          <button type="submit" class="btn primary" id="btn-save-rule" aria-describedby="r-view">Guardar regla</button>
+          <button type="button" class="btn" id="btn-cancel-rule">Cancelar</button>
+        </div>
+      </form>
+    </dialog>
+
+    <datalist id="list-models"></datalist>
+    <datalist id="list-agents"></datalist>
+    <datalist id="list-destinations"></datalist>
+    <datalist id="list-planb"></datalist>
+
+    <script src="/app.js"></script>
+  </body>
+</html>
