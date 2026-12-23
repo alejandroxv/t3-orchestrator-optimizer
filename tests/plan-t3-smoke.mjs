@@ -758,11 +758,14 @@ console.log("\n=== H) Interface language, legacy keys and L() ===");
   process.env.ABLITERATED_OPTIMIZER_T3_DIR = t3Dir;
   const settingsFile = core.t3ClientSettingsPath();
   check("t3ClientSettingsPath uses ABLITERATED_OPTIMIZER_T3_DIR", settingsFile === path.join(t3Dir, "client-settings.json"), settingsFile);
-  let systemLocale = "";
-  try {
-    systemLocale = Intl.DateTimeFormat().resolvedOptions().locale || "";
-  } catch {}
-  const systemLanguage = core.pickLanguage(systemLocale || process.env.LC_ALL || process.env.LANG || "");
+  const systemLanguage = core.pickLanguage(core.systemLocale());
+  // Any Spanish variant is Spanish; other languages (including ones that merely start with
+  // "es", like "est") are English.
+  const variants = ["es", "ES", "es-ES", "es-MX", "es-AR", "es-CO", "es-CL", "es-US", "es-419", "es_ES.UTF-8", "es_MX.utf8", " es-PE "];
+  const others = ["en", "en-US", "fr-FR", "pt-BR", "ca-ES", "eu-ES", "gl-ES", "est", "esu", "", "C", "POSIX"];
+  check("every Spanish variant -> es", variants.every((v) => core.pickLanguage(v) === "es"), variants.filter((v) => core.pickLanguage(v) !== "es").join(","));
+  check("other languages -> en (also Catalan, Basque and Galician of Spain)", others.every((v) => core.pickLanguage(v) === "en"), others.filter((v) => core.pickLanguage(v) !== "en").join(","));
+  check("systemLocale() gives the OS language as a locale tag", /^[A-Za-z]{2,3}([-_][A-Za-z0-9]{2,8})*/.test(core.systemLocale()), core.systemLocale());
   let stamp = Date.now() / 1000 - 1000;
   const writeT3Settings = (doc) => {
     fs.writeFileSync(settingsFile, JSON.stringify(doc));

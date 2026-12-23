@@ -988,9 +988,9 @@ console.log("\n=== native surface (t3/native) ===");
     .replace(/name: string\)/, "name)");
   const i18n = vm.runInNewContext(`${i18nSrc}; ({ pickLanguage, panelText, fill })`, { TEXTS_ES: textsEs, TEXTS_EN: textsEn });
   check(
-    "panel: language follows T3's locale (es-ES -> es; en-US, fr, empty -> en)",
-    i18n.pickLanguage("es-ES") === "es" && i18n.pickLanguage("es") === "es" && i18n.pickLanguage("en-US") === "en" &&
-      i18n.pickLanguage("fr") === "en" && i18n.pickLanguage("") === "en",
+    "panel: language follows T3's locale (any es variant -> es; en-US, fr, est, empty -> en)",
+    ["es", "es-ES", "es-MX", "es-419", "ES-ar", "es_CO"].every((v) => i18n.pickLanguage(v) === "es") &&
+      ["en-US", "fr", "est", "esu", "ca-ES", ""].every((v) => i18n.pickLanguage(v) === "en"),
   );
   check(
     "panel: English texts with language en (and Spanish with es)",
