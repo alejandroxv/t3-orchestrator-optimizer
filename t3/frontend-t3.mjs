@@ -606,13 +606,52 @@ function pidAlive(pid) {
 }
 
 /** Launches a detached process that waits for T3 to close and then activates the panel. */
-export function spawnWaiter({ dir, script = fileURLToPath(import.meta.url), force = false, preferNative = false } = {}) {
-  const args = [script, "--quiet", force ? "--activate" : "--auto-activate", "--wait", "--dir", dir];
+export function spawnWaiter({
+  dir,
+  script = fileURLToPath(import.meta.url),
+  force = false,
+  preferNative = false,
+  settingsPath = t3DesktopSettingsPath(),
+  asar = defaultAsarPath(),
+} = {}) {
+  // The settings file and the asar go as arguments: on Windows the waiter does not inherit this
+  // environment (T3CODE_HOME…), see below.
+  const args = [script, "--quiet", force ? "--activate" : "--auto-activate", "--wait", "--dir", dir, "--t3-settings", settingsPath, "--asar", asar];
   if (preferNative) args.push("--prefer-native");
+  if (process.platform === "win32") {
+    const pid = spawnOutsideJob(process.execPath, args);
+    if (pid) return pid;
+  }
   const child = spawn(process.execPath, args, { detached: true, stdio: "ignore", windowsHide: true });
   child.on("error", () => {});
   child.unref();
   return child.pid;
+}
+
+/**
+ * Windows: when T3 Code closes, it kills every process started inside it, even detached ones
+ * (they share its job object), so a waiter launched from the plugin or from a terminal inside T3
+ * would die exactly when it is needed. Win32_Process.Create (WMI) starts the process from the WMI
+ * service, outside that job. Returns the pid, or null if it could not (the caller falls back).
+ */
+function spawnOutsideJob(exe, args) {
+  const quote = (a) => `"${String(a).replace(/"/g, '\\"')}"`;
+  const commandLine = [exe, ...args].map(quote).join(" ").replace(/'/g, "''");
+  const ps =
+    "$si = New-CimInstance -ClassName Win32_ProcessStartup -ClientOnly -Property @{ShowWindow=[uint16]0}; " +
+    `$r = Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{CommandLine='${commandLine}'; ProcessStartupInformation=$si}; ` +
+    "if ($r.ReturnValue -eq 0) { [Console]::Out.Write($r.ProcessId) }";
+  try {
+    const r = spawnSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-EncodedCommand", Buffer.from(ps, "utf16le").toString("base64")], {
+      encoding: "utf8",
+      windowsHide: true,
+      timeout: 30000,
+    });
+    const pid = Number.parseInt(String(r.stdout ?? "").trim(), 10);
+    return Number.isInteger(pid) && pid > 0 ? pid : null;
+  } catch {
+    return null;
+  }
 }
 
 /**
@@ -628,6 +667,8 @@ export async function autoActivate({
   preferNative = false,
   force = false,
   wait = false,
+  ask = wait && process.env.DELEGATIONS_NO_ASK !== "1",
+  askUser,
 } = {}) {
   dir = path.resolve(dir ?? (await loadCore()).defaultDir());
   if (!force && frontendDisabled(dir)) return { status: "none", code: "disabled", reason: L("disabled (frontendT3: false)", "desactivado (frontendT3: false)") };
@@ -656,6 +697,18 @@ export async function autoActivate({
     fs.writeFileSync(lock, String(process.pid));
   } catch {}
   try {
+    // Asks (once) whether to restart T3 now; otherwise it is applied when the user closes T3.
+    let restartUntil = 0;
+    if (ask && !readAutoState(dir)?.declinedAt) {
+      const answer = await askRestart(askUser);
+      if (answer === true) {
+        restartUntil = Date.now() + RESTART_WINDOW_MS;
+        closeT3(asar);
+      } else if (answer === false) {
+        const state = readAutoState(dir) ?? {};
+        writeAtomic(path.join(dir, AUTO_STATE_NAME), JSON.stringify({ ...state, declinedAt: new Date().toISOString() }, null, 2) + "\n");
+      }
+    }
     const end = Date.now() + WAIT_MAX_MS;
     let unknown = 0;
     while (Date.now() < end) {
@@ -667,11 +720,91 @@ export async function autoActivate({
       if (running !== false) continue;
       // T3 closed: the plan is recomputed (the user may have chosen something meanwhile).
       p = plan();
-      return p.action === "none" ? { status: "none", code: p.code, reason: p.reason } : apply(p);
+      const result = p.action === "none" ? { status: "none", code: p.code, reason: p.reason } : apply(p);
+      // T3 was closed because the user said yes: it is opened again (only if that was recent,
+      // so a later close by hand does not reopen it).
+      if (restartUntil && Date.now() < restartUntil) result.relaunched = launchT3(asar);
+      return result;
     }
     return { status: "error", reason: L("T3 was not closed in 7 days", "T3 no se cerró en 7 días") };
   } finally {
     if (Number.parseInt(readText(lock), 10) === process.pid) fs.rmSync(lock, { force: true });
+  }
+}
+
+const RESTART_WINDOW_MS = 5 * 60 * 1000;
+
+/** Yes/No dialog: restart T3 now? true / false / null (no dialog possible). */
+async function askRestart(askUser) {
+  let ask = askUser;
+  if (!ask) {
+    try {
+      ask = (await import(pathToFileURL(path.join(HERE, "..", "lib", "t3-native.mjs")).href)).askUser;
+    } catch {
+      return null;
+    }
+  }
+  return ask(
+    L("Delegations · restart T3 Code", "Delegaciones · reiniciar T3 Code"),
+    L(
+      "The Delegations panel is ready, but T3 Code only loads it when it starts.\n\n" +
+        "Restart T3 Code now to apply it? It closes and opens again by itself. Conversations that are working right now will be interrupted.\n\n" +
+        "If you choose No, it is applied the next time you close T3 Code.",
+      "El panel Delegaciones está listo, pero T3 Code solo lo carga al arrancar.\n\n" +
+        "¿Reiniciar T3 Code ahora para aplicarlo? Se cierra y se vuelve a abrir solo. Las conversaciones que estén trabajando en este momento se interrumpirán.\n\n" +
+        "Si eliges No, se aplicará la próxima vez que cierres T3 Code.",
+    ),
+  );
+}
+
+/** The T3 executable or app bundle next to its server.asar. */
+function t3App(asar) {
+  const resources = path.dirname(asar);
+  if (process.platform === "win32") {
+    const installDir = path.dirname(resources);
+    try {
+      const exe = fs.readdirSync(installDir).find((n) => /^T3.*\.exe$/i.test(n) && !/uninstall/i.test(n));
+      return exe ? path.join(installDir, exe) : null;
+    } catch {
+      return null;
+    }
+  }
+  if (process.platform === "darwin") return path.dirname(path.dirname(resources)); // …/T3 Code.app
+  return null;
+}
+
+/** Asks T3 to close the normal way (as if its window were closed). Never forces it. */
+function closeT3(asar) {
+  const app = t3App(asar);
+  if (!app) return false;
+  try {
+    if (process.platform === "win32") {
+      const ps =
+        `Get-Process | Where-Object { $_.Path -eq '${app.replace(/'/g, "''")}' -and $_.MainWindowHandle -ne 0 } | ` +
+        "ForEach-Object { [void]$_.CloseMainWindow() }";
+      return spawnSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", ps], { windowsHide: true, timeout: 30000 }).status === 0;
+    }
+    const name = path.basename(app, ".app").replace(/"/g, '\\"');
+    return spawnSync("osascript", ["-e", `tell application "${name}" to quit`], { timeout: 30000 }).status === 0;
+  } catch {
+    return false;
+  }
+}
+
+/** Opens T3 Code again. */
+function launchT3(asar) {
+  const app = t3App(asar);
+  if (!app) return false;
+  try {
+    const child =
+      process.platform === "win32"
+        ? spawn(app, [], { detached: true, stdio: "ignore" })
+        : spawn("open", [app], { detached: true, stdio: "ignore" });
+    child.on("error", () => {});
+    child.unref();
+    return true;
+  } catch {
+    return false;
   }
 }
 
@@ -694,8 +827,8 @@ export function activationMessage(r) {
     case "pending":
     case "waiting":
       return L(
-        "T3 Code is open: the Delegations panel will be activated by itself when you close it, and it will be there when you open it again.",
-        "T3 Code está abierto: el panel Delegaciones se activará solo cuando lo cierres y estará ahí al volver a abrirlo.",
+        "T3 Code is open: a window asks whether to restart it now to load the Delegations panel. If you say no, it is activated when you close T3.",
+        "T3 Code está abierto: una ventana te pregunta si quieres reiniciarlo ahora para cargar el panel Delegaciones. Si dices que no, se activa cuando cierres T3.",
       );
     case "error":
       return L(`The panel could not be activated: ${r.reason}`, `No se pudo activar el panel: ${r.reason}`);
@@ -724,6 +857,7 @@ change is applied when you close it.
   --auto-activate         the same, but only if it was never activated before (the plugin uses it)
   --prefer-native         activate the native panel (t3-frontend-native) if it is built
   --wait                  if T3 is open, wait here until it closes
+  --t3-settings <file>    T3's desktop-settings.json (default ~/.t3/userdata)
   --deactivate            T3 goes back to its original interface (with T3 closed)
   --quiet                 no output except errors
   --json                  JSON output
@@ -744,6 +878,7 @@ cambio se aplica cuando lo cierres.
   --auto-activate          lo mismo, pero solo si nunca se activó antes (lo usa el plugin)
   --prefer-native          activar el panel nativo (t3-frontend-native) si está compilado
   --wait                   si T3 está abierto, esperar aquí a que se cierre
+  --t3-settings <fichero>  desktop-settings.json de T3 (defecto ~/.t3/userdata)
   --deactivate             T3 vuelve a su interfaz original (con T3 cerrado)
   --quiet                  sin salida salvo errores
   --json                   salida en JSON
@@ -770,6 +905,7 @@ async function main(argv) {
     else if (a === "--activate") activation = "force";
     else if (a === "--auto-activate") activation ??= "auto";
     else if (a === "--prefer-native") preferNative = true;
+    else if (a === "--t3-settings") opt.t3SettingsPath = argv[++i];
     else if (a === "--wait") wait = true;
     else if (a === "--deactivate") off = true;
     else if (a === "--quiet") quiet = true;
@@ -784,7 +920,7 @@ async function main(argv) {
   }
   const dir = path.resolve(opt.dir ?? (await loadCore()).defaultDir());
   if (off) {
-    const d = deactivate({ dir, ...(opt.asar ? { asar: opt.asar } : {}) });
+    const d = deactivate({ dir, ...(opt.asar ? { asar: opt.asar } : {}), ...(opt.t3SettingsPath ? { settingsPath: opt.t3SettingsPath } : {}) });
     if (asJson) process.stdout.write(JSON.stringify(d, null, 2) + "\n");
     else if (!quiet || d.status === "running") {
       const text = {
@@ -799,8 +935,9 @@ async function main(argv) {
   const r = await sync({ ...opt, dir });
   if (activation && !opt.statusOnly) {
     const force = activation === "force";
-    const a = await autoActivate({ dir, ...(opt.asar ? { asar: opt.asar } : {}), preferNative, force, wait });
-    if (a.status === "pending") a.waiterPid = spawnWaiter({ dir, force, preferNative });
+    const where = { ...(opt.asar ? { asar: opt.asar } : {}), ...(opt.t3SettingsPath ? { settingsPath: opt.t3SettingsPath } : {}) };
+    const a = await autoActivate({ dir, ...where, preferNative, force, wait });
+    if (a.status === "pending") a.waiterPid = spawnWaiter({ dir, force, preferNative, ...where });
     r.activation = a;
   }
   if (asJson) {

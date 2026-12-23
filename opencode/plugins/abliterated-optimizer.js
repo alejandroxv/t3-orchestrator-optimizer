@@ -1533,9 +1533,11 @@ function syncT3Frontend(reason, { always: always = false } = {}) {
     if (settings().frontendT3 === false) return false;
     if (!fs.existsSync(T3_SYNC)) return false;
     if (!always && !t3AsarChanged()) return false;
-    // --auto-activate --wait: if T3 does not use the panel yet (and never did), the child waits
-    // until T3 closes and then saves it as T3's frontend (T3 reads that only when it starts).
-    const child = spawn(nodeExecutable(), [T3_SYNC, "--quiet", "--auto-activate", "--wait", "--dir", CONFIG_DIR], {
+    // --auto-activate: if T3 does not use the panel yet (and never did), the child leaves a
+    // process waiting for T3 to close, which then saves it as T3's frontend (T3 reads that only
+    // when it starts). That process is started outside T3 (see spawnWaiter): T3 kills its own
+    // child processes when it closes.
+    const child = spawn(nodeExecutable(), [T3_SYNC, "--quiet", "--auto-activate", "--dir", CONFIG_DIR], {
       detached: true,
       stdio: "ignore",
       windowsHide: true,

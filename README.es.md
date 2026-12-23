@@ -343,8 +343,10 @@ copia de la interfaz de T3 con «Delegaciones» añadido en `~/.config/opencode/
 **hace que T3 la use solo**:
 
 - Si T3 Code está **cerrado** mientras instalas, queda configurado en el momento.
-- Si T3 Code está **abierto**, se configura cuando lo cierres (T3 solo lee este ajuste al
-  arrancar y lo sobrescribe mientras está abierto). **Cierra T3 y vuelve a abrirlo.**
+- Si T3 Code está **abierto**, una ventana te pregunta si quieres reiniciar T3 ahora. Con *Sí*, T3
+  se cierra, se configura el panel y T3 se vuelve a abrir solo (las conversaciones que estén
+  trabajando en ese momento se interrumpen). Con *No*, se configura la próxima vez que cierres T3.
+  T3 solo lee este ajuste al arrancar y lo sobrescribe mientras está abierto.
 
 Después tienes:
 

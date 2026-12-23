@@ -342,8 +342,10 @@ interface with "Delegations" added in `~/.config/opencode/t3-frontend` and **swi
 itself**:
 
 - If T3 Code is **closed** while you install, it is set up right away.
-- If T3 Code is **open**, it is set up when you close it (T3 only reads this setting when it
-  starts, and overwrites it while it is running). **Close T3 and open it again.**
+- If T3 Code is **open**, a window asks whether to restart T3 now. With *Yes*, T3 closes, the
+  panel is set up and T3 opens again by itself (conversations that are working at that moment are
+  interrupted). With *No*, it is set up the next time you close T3. T3 only reads this setting
+  when it starts, and overwrites it while it is running.
 
 Then you have:
 

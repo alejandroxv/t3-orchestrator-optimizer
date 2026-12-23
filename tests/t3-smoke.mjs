@@ -327,6 +327,38 @@ console.log("\n== automatic activation in T3 ==");
   writeSettings({ customFrontend: { directory: path.join(root, "otro") } });
   check("deactivate leaves somebody else's frontend", t3.deactivate(opts).status === "none" && readSettings().customFrontend?.directory === path.join(root, "otro"));
 
+  // Waiting with T3 open: it asks once whether to restart T3 now.
+  writeSettings({});
+  fs.rmSync(path.join(config, t3.AUTO_STATE_NAME), { force: true });
+  process.env.DELEGATIONS_T3_RUNNING = "1";
+  let asked = 0;
+  const declined = await t3.autoActivate({
+    ...opts,
+    wait: true,
+    ask: true,
+    askUser: () => {
+      asked++;
+      process.env.DELEGATIONS_T3_RUNNING = "0"; // the user closes T3 later by hand
+      return false;
+    },
+  });
+  check("asks whether to restart T3 and, with No, applies it when T3 closes", asked === 1 && declined.status === "applied" && !declined.relaunched, JSON.stringify(declined));
+  check("the waiting lock is released", !fs.existsSync(path.join(config, ".t3-frontend-auto.lock")));
+  writeSettings({});
+  fs.rmSync(path.join(config, t3.AUTO_STATE_NAME), { force: true });
+  process.env.DELEGATIONS_T3_RUNNING = "1";
+  const accepted = await t3.autoActivate({
+    ...opts,
+    wait: true,
+    ask: true,
+    askUser: () => {
+      process.env.DELEGATIONS_T3_RUNNING = "0";
+      return true;
+    },
+  });
+  // (the test asar has no T3 executable next to it: it tries to reopen it and cannot)
+  check("with Yes it applies it and tries to reopen T3", accepted.status === "applied" && accepted.relaunched === false, JSON.stringify(accepted));
+
   // CLI: --activate with T3 closed writes it (T3CODE_HOME points at the test folder).
   writeSettings({});
   const cli = spawnSync(process.execPath, [path.join(ROOT, "t3", "frontend-t3.mjs"), "--activate", "--json", "--dir", config, "--asar", path.join(root, "no-existe.asar")], {

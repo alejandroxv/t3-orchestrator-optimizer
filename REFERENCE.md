@@ -1507,7 +1507,13 @@ rewrites the whole file from memory. So the setting is written **only while T3 C
 
 - The installer writes it right away if T3 is closed. If T3 is open, it leaves a small detached
   process (`frontend-t3.mjs --auto-activate --wait`) that checks every 3 s whether T3 is still
-  running and writes it once T3 closes. The next time T3 starts, the panel is there.
+  running and writes it once T3 closes. The next time T3 starts, the panel is there. On Windows
+  that process is started through WMI (`Win32_Process.Create`): T3 kills every process started
+  inside it when it closes, even detached ones, and the plugin and Claude's terminal run inside T3.
+- Before waiting, that process asks **once** with a Yes/No system dialog (Windows and macOS)
+  whether to restart T3 now. *Yes* closes T3 the normal way (as if its window were closed, never
+  forced), writes the setting and opens T3 again. *No* is remembered (`declinedAt`) and the setting
+  is written when the user closes T3. `DELEGATIONS_NO_ASK=1` skips the question.
 - The plugin does the same when the OpenCode service starts, so it also works if T3 was
   installed later. Only one waiting process runs at a time (`.t3-frontend-auto.lock`), and it
   stops if the package is uninstalled.

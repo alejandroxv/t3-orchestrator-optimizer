@@ -40,7 +40,8 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versio
 - **`REFERENCE.md`** (English) replaces `REFERENCIA.md`.
 - **The "Delegations" panel turns itself on in T3 Code.** There is no need for View → Use Custom
   Frontend… any more. The installer, the plugin and `t3/native/build.mjs` save the panel as T3's
-  frontend while T3 is closed. If T3 is open, they wait for it to close. This happens once: a
+  frontend while T3 is closed. If T3 is open, a dialog offers to restart T3 now (it closes, applies
+  and reopens by itself); otherwise it waits for T3 to close. This happens once: a
   later Restore Bundled Frontend is respected, and another custom frontend is never replaced.
   New flags `--no-t3-panel` (installer) and `--activate`, `--auto-activate`, `--prefer-native`,
   `--wait`, `--deactivate` (`t3/frontend-t3.mjs`). The uninstaller puts T3 back on its own
