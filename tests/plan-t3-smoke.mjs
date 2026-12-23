@@ -762,9 +762,11 @@ console.log("\n=== H) Interface language, legacy keys and L() ===");
   // Any Spanish variant is Spanish; other languages (including ones that merely start with
   // "es", like "est") are English.
   const variants = ["es", "ES", "es-ES", "es-MX", "es-AR", "es-CO", "es-CL", "es-US", "es-419", "es_ES.UTF-8", "es_MX.utf8", " es-PE "];
-  const others = ["en", "en-US", "fr-FR", "pt-BR", "ca-ES", "eu-ES", "gl-ES", "est", "esu", "", "C", "POSIX"];
+  // Catalan (also Valencian), Basque and Galician speakers get Spanish too.
+  variants.push("ca", "ca-ES", "ca-ES-valencia", "ca_ES.UTF-8", "eu", "eu-ES", "gl", "gl-ES", "gl_ES.UTF-8");
+  const others = ["en", "en-US", "fr-FR", "pt-BR", "it-IT", "est", "esu", "cat", "glk", "", "C", "POSIX"];
   check("every Spanish variant -> es", variants.every((v) => core.pickLanguage(v) === "es"), variants.filter((v) => core.pickLanguage(v) !== "es").join(","));
-  check("other languages -> en (also Catalan, Basque and Galician of Spain)", others.every((v) => core.pickLanguage(v) === "en"), others.filter((v) => core.pickLanguage(v) !== "en").join(","));
+  check("other languages -> en", others.every((v) => core.pickLanguage(v) === "en"), others.filter((v) => core.pickLanguage(v) !== "en").join(","));
   check("systemLocale() gives the OS language as a locale tag", /^[A-Za-z]{2,3}([-_][A-Za-z0-9]{2,8})*/.test(core.systemLocale()), core.systemLocale());
   let stamp = Date.now() / 1000 - 1000;
   const writeT3Settings = (doc) => {

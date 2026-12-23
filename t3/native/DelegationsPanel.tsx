@@ -916,10 +916,10 @@ const TEXTS_EN: Record<string, string> = {
   destinationMissingRest: 'invalid destination "{value}": missing what goes after "{type}:"',
 };
 
-/** T3's active locale -> panel language: any Spanish variant (es, es-ES, es-MX, es-419…) is Spanish;
- * everything else, English. Same rule as pickLanguage() in lib/delegations-core.mjs. */
+/** T3's active locale -> panel language: any Spanish variant (es, es-ES, es-MX, es-419…) and Catalan,
+ * Basque or Galician (ca, eu, gl) are Spanish; everything else, English. Same rule as pickLanguage() in lib/delegations-core.mjs. */
 function pickLanguage(locale: string): PanelLanguage {
-  return /^es([-_]|$)/i.test(locale.trim()) ? "es" : "en";
+  return /^(?:es|ca|eu|gl)(?:[-_]|$)/i.test(locale.trim()) ? "es" : "en";
 }
 
 /** Resolves a key: active language, falling back to English and to the key's own name. */

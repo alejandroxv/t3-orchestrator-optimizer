@@ -534,7 +534,7 @@ how to contribute, in [CONTRIBUTING.md](CONTRIBUTING.md).
 ## Interface language
 
 The interface — web UI, T3 panel, CLI, installer and the notices shown in the chat — follows **T3
-Code's language**: Spanish if T3 Code is set to Spanish, English otherwise. If T3 is set to follow
+Code's language**: Spanish if T3 Code is set to Spanish (any variant) or to Catalan, Basque or Galician, English otherwise. If T3 is set to follow
 the system, or T3 is not installed, it follows the **operating system's language**. To force one, set
 `ABLITERATED_OPTIMIZER_LANG=es` or `ABLITERATED_OPTIMIZER_LANG=en`. The prompts sent to the models
 are in English, and the models answer in the language you write in. Details in

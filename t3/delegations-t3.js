@@ -52,7 +52,7 @@
 
   // Language of the labels: T3's (<html lang>), else the browser's.
   // Same rules as pickLanguage() in lib/delegations-core.mjs.
-  const pickLanguage = (locale) => (/^es([-_]|$)/i.test(String(locale ?? "").trim()) ? "es" : "en");
+  const pickLanguage = (locale) => (/^(?:es|ca|eu|gl)(?:[-_]|$)/i.test(String(locale ?? "").trim()) ? "es" : "en");
   const uiLanguage = () => pickLanguage(document.documentElement.lang || navigator.language);
   const L = (en, es) => (uiLanguage() === "es" ? es : en);
 

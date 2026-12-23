@@ -33,7 +33,7 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versio
     `catalog` (were `manifiesto`, `catalogo`).
 - **Interface language follows T3 Code.** The web interface, the native T3 panel, the CLI, the
   installer and the notices shown in the chat are in Spanish when T3 Code is set to Spanish and in
-  English otherwise. When T3 follows the system (`auto`) or is not installed, the operating
+  English otherwise (any Spanish variant, and Catalan, Basque and Galician, give Spanish). When T3 follows the system (`auto`) or is not installed, the operating
   system's language is read directly (Windows registry, macOS `AppleLanguages`, then
   `LC_ALL`/`LANG`, then `Intl`). Override with `ABLITERATED_OPTIMIZER_LANG=es|en`.
 - **Prompts are English only.** Everything a model reads (agent prompts, injected instructions,

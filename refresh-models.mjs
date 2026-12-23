@@ -34,7 +34,7 @@ import {
 const LANGUAGE_ENV = "ABLITERATED_OPTIMIZER_LANG";
 
 function pickLanguage(locale) {
-  return /^es(?:[-_]|$)/i.test(String(locale ?? "").trim()) ? "es" : "en";
+  return /^(?:es|ca|eu|gl)(?:[-_]|$)/i.test(String(locale ?? "").trim()) ? "es" : "en";
 }
 
 let languageCache = { file: "", mtimeMs: -1, lang: "" };

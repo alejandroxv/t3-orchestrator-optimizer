@@ -110,7 +110,7 @@ function languageT3Dir() {
 
 /** "es" for any Spanish locale (es, es-ES, es_MX…), "en" for anything else. */
 function pickLanguage(locale) {
-  return /^es(?:[-_]|$)/i.test(String(locale ?? "").trim()) ? "es" : "en";
+  return /^(?:es|ca|eu|gl)(?:[-_]|$)/i.test(String(locale ?? "").trim()) ? "es" : "en";
 }
 
 let languageCache = { file: "", mtimeMs: -1, lang: "" };

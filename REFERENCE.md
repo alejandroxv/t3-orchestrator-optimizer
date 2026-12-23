@@ -151,7 +151,8 @@ Who reads the text decides its language:
   `MachinePreferredUILanguages`, then `International` `LocaleName`). On macOS it is
   `defaults read -g AppleLanguages`. Then come `LC_ALL`, `LC_MESSAGES` and `LANG`, and finally
   `Intl`, which alone is not reliable, because some runtimes always report `en-US`. Any Spanish
-  variant (`es`, `es-ES`, `es_MX`…) gives Spanish; anything else gives English.
+  variant (`es`, `es-ES`, `es_MX`, `es-419`…) gives Spanish, and so do Catalan/Valencian (`ca`),
+  Basque (`eu`) and Galician (`gl`). Anything else gives English.
 - **Override:** `ABLITERATED_OPTIMIZER_LANG=es` or `ABLITERATED_OPTIMIZER_LANG=en` forces one
   language (useful for tests and scripts).
 - **Text a model reads** (system and agent prompts, injected chat instructions, MCP/plugin tool

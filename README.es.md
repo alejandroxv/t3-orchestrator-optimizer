@@ -536,7 +536,7 @@ repositorio, la API de la interfaz y los detalles internos están en
 ## Idioma de la interfaz
 
 La interfaz —web, panel de T3, CLI, instalador y los avisos que aparecen en el chat— sigue **el
-idioma de T3 Code**: español si T3 Code está en español, inglés en cualquier otro caso. Si T3 está
+idioma de T3 Code**: español si T3 Code está en español (cualquier variante), catalán, euskera o gallego; inglés en cualquier otro caso. Si T3 está
 configurado para seguir al sistema, o no está instalado, sigue **el idioma del sistema operativo**. Para forzar
 uno, define `ABLITERATED_OPTIMIZER_LANG=es` o `ABLITERATED_OPTIMIZER_LANG=en`. Los prompts que se
 envían a los modelos están en inglés, y los modelos te responden en el idioma en que les escribas.
