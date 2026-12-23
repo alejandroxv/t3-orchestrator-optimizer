@@ -38,6 +38,14 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versio
   tool descriptions and results, plan prompts, `executor*.md` agents, the `manage-delegations`
   skill) is in English; the models are told to reply in the user's language.
 - **`REFERENCE.md`** (English) replaces `REFERENCIA.md`.
+- **The "Delegations" panel turns itself on in T3 Code.** There is no need for View → Use Custom
+  Frontend… any more. The installer, the plugin and `t3/native/build.mjs` save the panel as T3's
+  frontend while T3 is closed. If T3 is open, they wait for it to close. This happens once: a
+  later Restore Bundled Frontend is respected, and another custom frontend is never replaced.
+  New flags `--no-t3-panel` (installer) and `--activate`, `--auto-activate`, `--prefer-native`,
+  `--wait`, `--deactivate` (`t3/frontend-t3.mjs`). The uninstaller puts T3 back on its own
+  interface when T3 is closed. An old `t3-frontend-nativo` folder is renamed to
+  `t3-frontend-native`.
 - Data files written by older versions (plans, session context, capabilities, destinations,
   UI state, coordination claims…) are still read: legacy Spanish keys are migrated on read.
 
@@ -49,6 +57,7 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versio
 - Installer: bug when writing the API key to the Unix shell profile (macOS/Linux).
 - Web interface: reopening a plan did not work.
 - Native panel: edits to a task's title, destination or fallback were lost.
+- `t3/native/build.mjs` did not print where the panel was left (the message was unreachable).
 
 ## [3.0.0] — first public release
 

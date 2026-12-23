@@ -29,6 +29,7 @@ import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
 import crypto from "node:crypto";
+import { spawn, spawnSync } from "node:child_process";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -423,35 +424,327 @@ export async function sync({
   }
 }
 
+// ------------------------------------------------------------------ automatic activation
+//
+// T3 keeps its desktop settings in memory: it reads desktop-settings.json ONCE when it starts and,
+// while it runs, rewrites the whole file from memory (window bounds, etc.). A change written
+// while T3 is open is therefore ignored and soon overwritten. So `customFrontend` is only written
+// while T3 Code is CLOSED; if it is open, a small detached process waits until it closes, writes
+// it, and the next time T3 starts it opens with the Delegations panel.
+//
+// Rules (planActivation): it never replaces a custom frontend that is not ours, nor a development
+// server; it activates on its own only ONCE (t3-frontend-auto.json): if the user later goes back
+// with View -> Restore Bundled Frontend, that choice is respected. `"frontendT3": false` in the
+// settings turns everything off. `--activate` (by hand) ignores the "only once" rule.
+
+export const AUTO_STATE_NAME = "t3-frontend-auto.json";
+const AUTO_LOCK_NAME = ".t3-frontend-auto.lock";
+/** Older names of our folders (the native one was called «t3-frontend-nativo»). */
+const LEGACY_FOLDERS = ["t3-frontend-nativo"];
+const WAIT_POLL_MS = 3000;
+const WAIT_MAX_MS = 7 * 24 * 60 * 60 * 1000;
+
+const samePath = (a, b) => {
+  const norm = (p) => path.resolve(p).replace(/[\\/]+$/, "");
+  return process.platform === "win32" ? norm(a).toLowerCase() === norm(b).toLowerCase() : norm(a) === norm(b);
+};
+const hasIndex = (folder) => {
+  try {
+    return fs.statSync(path.join(folder, "index.html")).isFile();
+  } catch {
+    return false;
+  }
+};
+
+/** Our folders inside <config>. */
+export function frontendFolders(dir) {
+  return {
+    injected: path.join(dir, "t3-frontend"),
+    native: path.join(dir, "t3-frontend-native"),
+    legacy: LEGACY_FOLDERS.map((n) => path.join(dir, n)),
+  };
+}
+
+/** Is `directory` one of our frontend folders (current or legacy name)? */
+export function isOurFolder(dir, directory) {
+  const f = frontendFolders(dir);
+  return [f.injected, f.native, ...f.legacy].some((p) => samePath(p, directory));
+}
+
+export function readAutoState(dir) {
+  return readJson(path.join(dir, AUTO_STATE_NAME));
+}
+
+/** `"frontendT3": false` in abliterated-optimizer.json turns the T3 integration off. */
+function frontendDisabled(dir) {
+  return readJson(path.join(dir, "abliterated-optimizer.json"))?.frontendT3 === false;
+}
+
+/**
+ * What would have to change in T3's desktop settings. Writes nothing.
+ * @returns {{action:"none"|"set", reason:string, code:string, directory?:string, rename?:{from:string,to:string}, current:string|null}}
+ */
+export function planActivation({ dir, settingsPath = t3DesktopSettingsPath(), preferNative = false, force = false } = {}) {
+  const f = frontendFolders(dir);
+  const none = (code, reason, current = null) => ({ action: "none", code, reason, current });
+  if (!fs.existsSync(path.dirname(settingsPath))) {
+    return none("no-t3-data", L("T3 Code has not been opened yet on this computer", "T3 Code aún no se ha abierto en este equipo"));
+  }
+  let settings = {};
+  if (fs.existsSync(settingsPath)) {
+    settings = readJson(settingsPath);
+    if (!settings || typeof settings !== "object" || Array.isArray(settings)) {
+      return none("unreadable", L(`unreadable T3 settings (${settingsPath})`, `ajustes de T3 ilegibles (${settingsPath})`));
+    }
+  }
+  const cf = settings.customFrontend;
+  if (cf && typeof cf === "object" && "server" in cf) {
+    return none("dev-server", L("T3 uses a development server as its frontend: left as is", "T3 usa un servidor de desarrollo como frontend: no se toca"));
+  }
+  const current = typeof cf?.directory === "string" ? cf.directory : null;
+  const set = (directory, code, reason, extra = {}) => ({ action: "set", code, reason, directory, current, ...extra });
+  const best = hasIndex(f.native) ? f.native : !preferNative && hasIndex(f.injected) ? f.injected : null;
+
+  if (current) {
+    const legacy = f.legacy.find((p) => samePath(p, current));
+    if (legacy) {
+      if (hasIndex(f.native)) return set(f.native, "legacy", L("T3 points at the old folder name", "T3 apunta al nombre antiguo de la carpeta"));
+      if (hasIndex(legacy) && !fs.existsSync(f.native)) {
+        return set(f.native, "legacy", L("T3 points at the old folder name", "T3 apunta al nombre antiguo de la carpeta"), {
+          rename: { from: legacy, to: f.native },
+        });
+      }
+      return none("active", L("T3 already uses the Delegations panel", "T3 ya usa el panel Delegaciones"), current);
+    }
+    if (samePath(current, f.native) || samePath(current, f.injected)) {
+      if (preferNative && samePath(current, f.injected) && hasIndex(f.native)) {
+        return set(f.native, "native", L("the native panel was built", "se compiló el panel nativo"));
+      }
+      return none("active", L("T3 already uses the Delegations panel", "T3 ya usa el panel Delegaciones"), current);
+    }
+    if (!force) {
+      return none("other", L(`T3 uses another custom frontend (${current}): left as is`, `T3 usa otro frontend personalizado (${current}): no se toca`), current);
+    }
+  } else if (!force && !preferNative && readAutoState(dir)?.appliedAt) {
+    return none(
+      "restored",
+      L(
+        "you went back to T3's original interface: it is not activated again (use --activate)",
+        "volviste a la interfaz original de T3: no se vuelve a activar (usa --activate)",
+      ),
+    );
+  }
+  if (!best) return none("not-built", L("there is no Delegations frontend prepared yet", "aún no hay un frontend de Delegaciones preparado"), current);
+  return set(best, "new", L("T3 does not use the Delegations panel yet", "T3 aún no usa el panel Delegaciones"));
+}
+
+/** Is T3 Code (desktop) running? true / false / null (cannot be known). */
+export function t3DesktopRunning(asar = defaultAsarPath()) {
+  const forced = process.env.DELEGATIONS_T3_RUNNING;
+  if (forced === "0") return false;
+  if (forced === "1") return true;
+  try {
+    if (process.platform === "win32") {
+      let names = [];
+      try {
+        names = fs
+          .readdirSync(path.dirname(path.dirname(asar)))
+          .filter((n) => /^T3.*\.exe$/i.test(n));
+      } catch {}
+      if (!names.length) names = ["T3 Code (Beta).exe", "T3 Code.exe"];
+      const r = spawnSync("tasklist", ["/FO", "CSV", "/NH"], { encoding: "utf8", windowsHide: true, timeout: 15000 });
+      if (r.status !== 0 || typeof r.stdout !== "string") return null;
+      const images = new Set(r.stdout.split(/\r?\n/).map((l) => (l.match(/^"([^"]+)"/)?.[1] ?? "").toLowerCase()));
+      return names.some((n) => images.has(n.toLowerCase()));
+    }
+    const pattern = process.platform === "darwin" ? "/T3 Code[^/]*\\.app/Contents/MacOS/" : "[tT]3[ -]?[cC]ode";
+    const r = spawnSync("pgrep", ["-f", pattern], { encoding: "utf8", timeout: 15000 });
+    if (r.status === 0) return true;
+    if (r.status === 1) return false;
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+/** Writes the plan into T3's desktop settings (call it only with T3 closed). */
+export function applyActivation(plan, { dir, settingsPath = t3DesktopSettingsPath() } = {}) {
+  if (plan.rename) fs.renameSync(plan.rename.from, plan.rename.to);
+  // T3 compares the saved folder with its real path: the same is saved.
+  const directory = fs.realpathSync(plan.directory);
+  let settings = {};
+  if (fs.existsSync(settingsPath)) {
+    settings = readJson(settingsPath);
+    if (!settings || typeof settings !== "object" || Array.isArray(settings)) throw new Error(L("unreadable T3 settings", "ajustes de T3 ilegibles"));
+    const backup = `${settingsPath}.delegations-bak`;
+    if (!fs.existsSync(backup)) fs.copyFileSync(settingsPath, backup);
+  }
+  settings.customFrontend = { directory };
+  writeAtomic(settingsPath, JSON.stringify(settings));
+  writeAtomic(path.join(dir, AUTO_STATE_NAME), JSON.stringify({ directory, appliedAt: new Date().toISOString() }, null, 2) + "\n");
+  return directory;
+}
+
+/** Removes our frontend from T3's settings (T3 goes back to its interface). Only with T3 closed. */
+export function deactivate({ dir, settingsPath = t3DesktopSettingsPath(), asar = defaultAsarPath() } = {}) {
+  const settings = readJson(settingsPath);
+  const current = settings?.customFrontend?.directory;
+  if (typeof current !== "string" || !isOurFolder(dir, current)) return { status: "none" };
+  if (t3DesktopRunning(asar) !== false) return { status: "running", current };
+  delete settings.customFrontend;
+  writeAtomic(settingsPath, JSON.stringify(settings));
+  return { status: "removed", current };
+}
+
+function pidAlive(pid) {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (e) {
+    return e?.code === "EPERM";
+  }
+}
+
+/** Launches a detached process that waits for T3 to close and then activates the panel. */
+export function spawnWaiter({ dir, script = fileURLToPath(import.meta.url), force = false, preferNative = false } = {}) {
+  const args = [script, "--quiet", force ? "--activate" : "--auto-activate", "--wait", "--dir", dir];
+  if (preferNative) args.push("--prefer-native");
+  const child = spawn(process.execPath, args, { detached: true, stdio: "ignore", windowsHide: true });
+  child.on("error", () => {});
+  child.unref();
+  return child.pid;
+}
+
+/**
+ * Activates the Delegations panel in T3 if it is not active yet.
+ * @returns {Promise<{status:"none"|"applied"|"pending"|"waiting"|"error", reason?:string, code?:string, directory?:string}>}
+ *   none: nothing to do (see code/reason) · applied: written (T3 was closed) · pending: T3 is open
+ *   (without `wait`) · waiting: another process is already waiting for T3 to close
+ */
+export async function autoActivate({
+  dir,
+  asar = defaultAsarPath(),
+  settingsPath = t3DesktopSettingsPath(),
+  preferNative = false,
+  force = false,
+  wait = false,
+} = {}) {
+  dir = path.resolve(dir ?? (await loadCore()).defaultDir());
+  if (!force && frontendDisabled(dir)) return { status: "none", code: "disabled", reason: L("disabled (frontendT3: false)", "desactivado (frontendT3: false)") };
+  const plan = () => planActivation({ dir, settingsPath, preferNative, force });
+  let p = plan();
+  if (p.action === "none") return { status: "none", code: p.code, reason: p.reason };
+  const apply = (q) => {
+    try {
+      return { status: "applied", code: q.code, reason: q.reason, directory: applyActivation(q, { dir, settingsPath }) };
+    } catch (e) {
+      return { status: "error", reason: String(e?.message ?? e) };
+    }
+  };
+  if (t3DesktopRunning(asar) === false) return apply(p);
+  if (!wait) return { status: "pending", code: p.code, reason: p.reason, directory: p.directory };
+
+  // Waits (only one process at a time) until T3 closes.
+  const lock = path.join(dir, AUTO_LOCK_NAME);
+  const owner = Number.parseInt(readText(lock), 10);
+  let lockAge = Infinity;
+  try {
+    lockAge = Date.now() - fs.statSync(lock).mtimeMs;
+  } catch {}
+  if (Number.isInteger(owner) && owner !== process.pid && lockAge < WAIT_MAX_MS && pidAlive(owner)) return { status: "waiting" };
+  try {
+    fs.writeFileSync(lock, String(process.pid));
+  } catch {}
+  try {
+    const end = Date.now() + WAIT_MAX_MS;
+    let unknown = 0;
+    while (Date.now() < end) {
+      await new Promise((r) => setTimeout(r, WAIT_POLL_MS));
+      const running = t3DesktopRunning(asar);
+      if (running === null && ++unknown >= 20) return { status: "error", reason: L("cannot tell whether T3 is open", "no sé si T3 está abierto") };
+      // Uninstalled meanwhile (this script was deleted) or turned off: it stops waiting.
+      if (!fs.existsSync(fileURLToPath(import.meta.url)) || (!force && frontendDisabled(dir))) return { status: "none", code: "cancelled" };
+      if (running !== false) continue;
+      // T3 closed: the plan is recomputed (the user may have chosen something meanwhile).
+      p = plan();
+      return p.action === "none" ? { status: "none", code: p.code, reason: p.reason } : apply(p);
+    }
+    return { status: "error", reason: L("T3 was not closed in 7 days", "T3 no se cerró en 7 días") };
+  } finally {
+    if (Number.parseInt(readText(lock), 10) === process.pid) fs.rmSync(lock, { force: true });
+  }
+}
+
+function readText(filePath) {
+  try {
+    return fs.readFileSync(filePath, "utf8");
+  } catch {
+    return "";
+  }
+}
+
+/** Human message for the result of autoActivate (installer and CLI). */
+export function activationMessage(r) {
+  switch (r.status) {
+    case "applied":
+      return L(
+        `The Delegations panel is activated in T3 Code (${r.directory}): it will be there the next time you open T3.`,
+        `Panel Delegaciones activado en T3 Code (${r.directory}): estará ahí la próxima vez que abras T3.`,
+      );
+    case "pending":
+    case "waiting":
+      return L(
+        "T3 Code is open: the Delegations panel will be activated by itself when you close it, and it will be there when you open it again.",
+        "T3 Code está abierto: el panel Delegaciones se activará solo cuando lo cierres y estará ahí al volver a abrirlo.",
+      );
+    case "error":
+      return L(`The panel could not be activated: ${r.reason}`, `No se pudo activar el panel: ${r.reason}`);
+    default:
+      return r.code === "active" ? L("T3 already uses the Delegations panel.", "T3 ya usa el panel Delegaciones.") : L(`Not activated: ${r.reason}.`, `No se activa: ${r.reason}.`);
+  }
+}
+
 // ------------------------------------------------------------------ CLI
 
 function help() {
   return L(
     `Usage: node t3/frontend-t3.mjs [options]
 
-Prepares a copy of the T3 Code interface with “Delegations” built in. Activate it in T3 with
-View -> Use Custom Frontend… choosing the folder this command prints (undo it with
-View -> Restore Bundled Frontend).
+Prepares a copy of the T3 Code interface with “Delegations” built in. With --activate it also
+tells T3 to use it (View -> Use Custom Frontend… does the same by hand; undo it with
+View -> Restore Bundled Frontend). T3 only reads that choice when it starts: if it is open, the
+change is applied when you close it.
 
   --dir <folder>          OpenCode configuration (default ~/.config/opencode)
   --asar <file>           T3's server.asar (default: user installation)
   --destination <folder>  where to leave the frontend (default <dir>/t3-frontend)
   --force                 copy even if it is already up to date
   --status                only report
+  --activate              make T3 open with the Delegations panel
+  --auto-activate         the same, but only if it was never activated before (the plugin uses it)
+  --prefer-native         activate the native panel (t3-frontend-native) if it is built
+  --wait                  if T3 is open, wait here until it closes
+  --deactivate            T3 goes back to its original interface (with T3 closed)
   --quiet                 no output except errors
   --json                  JSON output
 `,
     `Uso: node t3/frontend-t3.mjs [opciones]
 
-Prepara una copia de la interfaz de T3 Code con «Delegaciones» integrado. Actívala en T3 con
-View -> Use Custom Frontend… eligiendo la carpeta que imprime este comando (se deshace con
-View -> Restore Bundled Frontend).
+Prepara una copia de la interfaz de T3 Code con «Delegaciones» integrado. Con --activate además
+le dice a T3 que la use (View -> Use Custom Frontend… hace lo mismo a mano; se deshace con
+View -> Restore Bundled Frontend). T3 solo lee esa elección al arrancar: si está abierto, el
+cambio se aplica cuando lo cierres.
 
   --dir <carpeta>          configuración de OpenCode (defecto ~/.config/opencode)
   --asar <fichero>         server.asar de T3 (defecto: instalación de usuario)
   --destination <carpeta>  dónde dejar el frontend (defecto <dir>/t3-frontend)
   --force                  copiar aunque ya esté al día
   --status                 solo informar
+  --activate               que T3 abra con el panel Delegaciones
+  --auto-activate          lo mismo, pero solo si nunca se activó antes (lo usa el plugin)
+  --prefer-native          activar el panel nativo (t3-frontend-native) si está compilado
+  --wait                   si T3 está abierto, esperar aquí a que se cierre
+  --deactivate             T3 vuelve a su interfaz original (con T3 cerrado)
   --quiet                  sin salida salvo errores
   --json                   salida en JSON
 `,
@@ -462,6 +755,10 @@ async function main(argv) {
   const opt = {};
   let quiet = false;
   let asJson = false;
+  let activation = null; // "auto" | "force"
+  let wait = false;
+  let preferNative = false;
+  let off = false;
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === "--dir") opt.dir = argv[++i];
@@ -470,6 +767,11 @@ async function main(argv) {
     else if (a === "--destination" || a === "--destino") opt.destination = argv[++i];
     else if (a === "--force" || a === "--forzar") opt.force = true;
     else if (a === "--status" || a === "--estado") opt.statusOnly = true;
+    else if (a === "--activate") activation = "force";
+    else if (a === "--auto-activate") activation ??= "auto";
+    else if (a === "--prefer-native") preferNative = true;
+    else if (a === "--wait") wait = true;
+    else if (a === "--deactivate") off = true;
     else if (a === "--quiet") quiet = true;
     else if (a === "--json") asJson = true;
     else if (a === "-h" || a === "--help") {
@@ -480,7 +782,27 @@ async function main(argv) {
       return 2;
     }
   }
-  const r = await sync(opt);
+  const dir = path.resolve(opt.dir ?? (await loadCore()).defaultDir());
+  if (off) {
+    const d = deactivate({ dir, ...(opt.asar ? { asar: opt.asar } : {}) });
+    if (asJson) process.stdout.write(JSON.stringify(d, null, 2) + "\n");
+    else if (!quiet || d.status === "running") {
+      const text = {
+        removed: L("T3 Code will open with its original interface.", "T3 Code abrirá con su interfaz original."),
+        running: L("Close T3 Code first and run this again.", "Cierra T3 Code primero y vuelve a ejecutar esto."),
+        none: L("T3 does not use the Delegations panel: nothing to do.", "T3 no usa el panel Delegaciones: nada que hacer."),
+      }[d.status];
+      process.stdout.write(text + "\n");
+    }
+    return d.status === "running" ? 1 : 0;
+  }
+  const r = await sync({ ...opt, dir });
+  if (activation && !opt.statusOnly) {
+    const force = activation === "force";
+    const a = await autoActivate({ dir, ...(opt.asar ? { asar: opt.asar } : {}), preferNative, force, wait });
+    if (a.status === "pending") a.waiterPid = spawnWaiter({ dir, force, preferNative });
+    r.activation = a;
+  }
   if (asJson) {
     process.stdout.write(JSON.stringify(r, null, 2) + "\n");
     return r.ok ? 0 : 1;
@@ -506,10 +828,12 @@ async function main(argv) {
     );
   }
   lines.push(L(`  folder: ${r.destination}`, `  carpeta: ${r.destination}`));
-  if (r.active === true) {
+  if (r.activation && r.activation.code !== "active") {
+    lines.push(`  ${activationMessage(r.activation)}`);
+  } else if (r.active === true || r.activation?.code === "active") {
     lines.push(L("  T3 already uses this folder: it reloads by itself when index.html changes.", "  T3 ya usa esta carpeta: recarga sola al cambiar index.html."));
   } else {
-    lines.push(L("  To activate it in T3 Code (only once):", "  Para activarlo en T3 Code (una sola vez):"));
+    lines.push(L("  To activate it in T3 Code: run this again with --activate, or", "  Para activarlo en T3 Code: vuelve a ejecutar esto con --activate, o"));
     lines.push(L("    View -> Use Custom Frontend…  and choose the folder above.", "    View -> Use Custom Frontend…  y elige la carpeta de arriba."));
     lines.push(L("  To undo it: View -> Restore Bundled Frontend.", "  Para deshacerlo: View -> Restore Bundled Frontend."));
   }

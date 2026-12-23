@@ -268,8 +268,8 @@ folders that are missing (`~/.config/opencode`, `auth.json`, T3 settings…).
 
 1. **Restart OpenCode / Pi / T3 Code** (or `Refresh` in T3 → Settings → Providers) so they load
    the plugin and the key.
-2. In T3 Code, **View → Use Custom Frontend…** and choose `<config>/t3-frontend` (undo it with
-   View → Restore Bundled Frontend).
+2. If T3 Code was open during the install, close it and open it again: the "Delegations" panel
+   is switched on when T3 closes (see below).
 3. If you install by hand on macOS/Linux, make the launcher executable: `chmod +x install.sh`.
 4. Review the scheduler permissions if Windows asks when the refresh task is registered (without
    administrator rights it is registered in `Interactive` mode).
@@ -1293,6 +1293,7 @@ On Windows there is also `delegations.cmd` (same usage: `delegations.cmd list`).
 | `--clean-packages` | Deletes the sibling `delegar-abliterated-v1`/`-v2` folders of v3 and exits (never v3). Legacy alias: `--limpiar-paquetes`. |
 | `--no-t3` | Doesn't prepare the T3 Code integration (frontend, Claude hook or MCP). |
 | `--no-mcp-t3` | Doesn't register the `delegations` MCP server in T3 Code. |
+| `--no-t3-panel` | Prepares `t3-frontend` but doesn't switch T3 Code to it (activate it by hand). |
 | `--no-hook-claude` | Doesn't add the PreToolUse hook to `~/.claude/settings.json` ("Plan before executing" in T3 Claude threads). It is added with a `.bak-*` copy, keeps your other hooks, and `--uninstall` removes it. |
 | `--t3-home DIR` | T3 Code data folder (default `$T3CODE_HOME` or `~/.t3`); lets you test the MCP registration without touching the real T3. |
 | `--opencode-dir DIR` | Custom OpenCode config. **Implies OpenCode only.** |
@@ -1500,10 +1501,32 @@ from a folder** (the official "Custom frontend" feature). The installer takes ad
 without touching anything in the installation) to `<config>/t3-frontend` and adds
 `t3/delegations-t3.js` to it.
 
-**Turning it on, only once:** in T3 Code, menu **View → Use Custom Frontend…** (or the "Custom
-frontend" action of the command palette) and choose `~/.config/opencode/t3-frontend`.
-**Undoing it:** View → **Restore Bundled Frontend**. T3's error screen also offers to go back to
-the original interface.
+**Turning it on is automatic.** T3 saves its choice in `~/.t3/userdata/desktop-settings.json`
+(`customFrontend.directory`), but it reads that file only when it starts and, while it runs,
+rewrites the whole file from memory. So the setting is written **only while T3 Code is closed**:
+
+- The installer writes it right away if T3 is closed. If T3 is open, it leaves a small detached
+  process (`frontend-t3.mjs --auto-activate --wait`) that checks every 3 s whether T3 is still
+  running and writes it once T3 closes. The next time T3 starts, the panel is there.
+- The plugin does the same when the OpenCode service starts, so it also works if T3 was
+  installed later. Only one waiting process runs at a time (`.t3-frontend-auto.lock`), and it
+  stops if the package is uninstalled.
+- It saves the folder's real path, which T3 checks, and keeps T3's other settings. Before the
+  first change it backs up the file as `desktop-settings.json.delegations-bak`.
+
+Rules: it never replaces a custom frontend that is not ours, or a development server, and it
+switches T3 on its own **only once** (`<config>/t3-frontend-auto.json`). If you go back with View
+→ **Restore Bundled Frontend**, that choice is respected. If T3 still points at the old
+`t3-frontend-nativo` folder, the folder is renamed to `t3-frontend-native` and T3 follows it.
+After `t3/native/build.mjs`, T3 is switched from the injected panel to the native one.
+
+Turning it off: `"frontendT3": false` in `abliterated-optimizer.json`, or install with
+`--no-t3-panel`. By hand: `node ~/.config/opencode/t3/frontend-t3.mjs --activate` switches it on,
+even after a restore, and `--deactivate` (with T3 closed) goes back to T3's interface. The
+uninstaller does that by itself when T3 is closed. The manual way still works: **View → Use Custom
+Frontend…** (or the "Custom frontend" action of the command palette) and choose
+`~/.config/opencode/t3-frontend`. **Undoing it:** View → **Restore Bundled Frontend**. T3's error
+screen also offers to go back to the original interface.
 
 What shows up:
 
@@ -1545,7 +1568,8 @@ It reads the version of the installed T3 and downloads that code, only what `app
 `%LOCALAPPDATA%\delegations-t3\t3code`, outside the repo. The cache is left with push disabled.
 Then it applies the patch, installs dependencies (`corepack` with the pnpm T3 asks for), builds like
 the official release (no telemetry) and leaves the result in
-`~/.config/opencode/t3-frontend-native`. That is the folder to choose in "Custom frontend". To
+`~/.config/opencode/t3-frontend-native`, and T3 switches to that folder by itself (when it is
+closed). To
 change the surface, edit it in the cache and dump the changes with `--save-patch`.
 
 **When T3 is updated.** The build stays on the T3 version it was made for. `build.mjs` leaves a

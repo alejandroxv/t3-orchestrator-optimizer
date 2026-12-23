@@ -1512,6 +1512,7 @@ function nodeExecutable() {
 // always synchronized (the script exits right away if it is up to date) and, on the re-checks every
 // 5 min, only if T3's server.asar changed (T3 was updated): an old copy of its
 // interface against a new server might not work. No await: it never blocks.
+// The same child also activates the panel in T3 the first time (see autoActivate there).
 
 const T3_SYNC = path.join(CONFIG_DIR, "t3", "frontend-t3.mjs");
 const T3_FINGERPRINT = path.join(CONFIG_DIR, "t3-frontend", ".delegations-t3.json");
@@ -1532,7 +1533,9 @@ function syncT3Frontend(reason, { always: always = false } = {}) {
     if (settings().frontendT3 === false) return false;
     if (!fs.existsSync(T3_SYNC)) return false;
     if (!always && !t3AsarChanged()) return false;
-    const child = spawn(nodeExecutable(), [T3_SYNC, "--quiet", "--dir", CONFIG_DIR], {
+    // --auto-activate --wait: if T3 does not use the panel yet (and never did), the child waits
+    // until T3 closes and then saves it as T3's frontend (T3 reads that only when it starts).
+    const child = spawn(nodeExecutable(), [T3_SYNC, "--quiet", "--auto-activate", "--wait", "--dir", CONFIG_DIR], {
       detached: true,
       stdio: "ignore",
       windowsHide: true,

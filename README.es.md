@@ -238,6 +238,7 @@ node install.mjs --all                 # OpenCode + Pi
 node install.mjs --api-key TU_CLAVE    # instalar y guardar la clave de Refuseless
 node install.mjs --offline             # sin red: usa la lista de modelos incluida
 node install.mjs --no-t3               # sin integración en T3 Code
+node install.mjs --no-t3-panel         # prepara el panel pero no cambia T3 a él
 node install.mjs --status              # estado, reglas, versión y último refresco
 node install.mjs --help                # todas las opciones
 ```
@@ -338,17 +339,26 @@ Usa la ruta **absoluta** de `node` (`where node` en Windows, `which node` en mac
 ### 2. Panel «Delegaciones» dentro de T3 (recomendado)
 
 T3 permite cargar su interfaz desde una carpeta («Custom frontend»). El instalador prepara una
-copia de la interfaz de T3 con «Delegaciones» añadido en `~/.config/opencode/t3-frontend`.
+copia de la interfaz de T3 con «Delegaciones» añadido en `~/.config/opencode/t3-frontend` y
+**hace que T3 la use solo**:
 
-1. En T3 Code: menú **View → Use Custom Frontend…** (o `Ctrl+K` → «Custom frontend»).
-2. Elige la carpeta `~/.config/opencode/t3-frontend`
-   (en Windows: `C:\Users\TU_USUARIO\.config\opencode\t3-frontend`).
-3. T3 se recarga. Ahora tienes:
-   - **«Delegaciones»** en el lanzador del panel derecho («Open a surface»), con tecla `G`;
-   - **`Ctrl+Alt+D`** para abrirlo o cerrarlo desde cualquier sitio.
+- Si T3 Code está **cerrado** mientras instalas, queda configurado en el momento.
+- Si T3 Code está **abierto**, se configura cuando lo cierres (T3 solo lee este ajuste al
+  arrancar y lo sobrescribe mientras está abierto). **Cierra T3 y vuelve a abrirlo.**
 
-El panel usa los colores del tema de T3. Cuando T3 se actualiza, el plugin vuelve a sincronizar la
-carpeta solo. **Para deshacerlo:** *View → Restore Bundled Frontend*.
+Después tienes:
+
+- **«Delegaciones»** en el lanzador del panel derecho («Open a surface»), con tecla `G`;
+- **`Ctrl+Alt+D`** para abrirlo o cerrarlo desde cualquier sitio.
+
+Nunca sustituye un frontend personalizado tuyo, y lo hace una sola vez. Si vuelves con
+*View → Restore Bundled Frontend*, no se vuelve a activar. El panel usa los colores del tema de
+T3, y cuando T3 se actualiza, el plugin vuelve a sincronizar la carpeta solo.
+
+Para hacerlo a mano: *View → Use Custom Frontend…* (o `Ctrl+K` → «Custom frontend») y elige
+`~/.config/opencode/t3-frontend` (en Windows: `C:\Users\TU_USUARIO\.config\opencode\t3-frontend`).
+Instala con `--no-t3-panel` para preparar la carpeta sin cambiar T3 a ella.
+`node ~/.config/opencode/t3/frontend-t3.mjs --activate` lo vuelve a activar después de restaurar.
 
 ### 3. Panel nativo (avanzado)
 
@@ -361,8 +371,8 @@ node t3/native/build.mjs              # compila en ~/.config/opencode/t3-fronten
 node t3/native/build.mjs --check      # ¿hay que reconstruir tras actualizar T3?
 ```
 
-Luego elige `~/.config/opencode/t3-frontend-native` en *View → Use Custom Frontend…*. Cuando T3 se
-actualiza, el panel avisa y pide confirmación antes de reconstruir (nunca lo hace solo). El panel nativo se compila desde un
+Al terminar, T3 pasa a usar `~/.config/opencode/t3-frontend-native` solo (en el momento si T3 está
+cerrado y, si no, cuando lo cierres). Cuando T3 se actualiza, el panel avisa y pide confirmación antes de reconstruir (nunca lo hace solo). El panel nativo se compila desde un
 clon de este repositorio: el ZIP portable no incluye `t3/native/`.
 
 ### 4. Hook de Claude Code (automático)
@@ -438,8 +448,8 @@ la sustituye conservando reglas, planes y ajustes.
 <a id="desinstalacion"></a>
 ## Desinstalación
 
-1. **Si usas el panel en T3 Code**, primero vuelve a la interfaz original:
-   *View → Restore Bundled Frontend*.
+1. **Cierra T3 Code** si usas el panel: así el desinstalador devuelve T3 a su interfaz original
+   solo. Con T3 abierto, usa antes *View → Restore Bundled Frontend*.
 2. Ejecuta el desinstalador desde la carpeta del repositorio:
 
    ```bash
@@ -497,7 +507,7 @@ Detalles y cómo avisar de una vulnerabilidad: [SECURITY.md](SECURITY.md).
 | `no encontré ninguna credencial` | `node install.mjs --set-key TU_CLAVE` o define `REFUSELESS_API_KEY`. |
 | La delegación no salta | `node install.mjs --status`: comprueba que está activa y que el modelo tiene regla o pareja. |
 | La interfaz responde `401` | Abre la URL completa con `?t=…` (está en `delegations-ui.json`) o regenera con `node delegations-ui.mjs --reset-token`. |
-| T3 no muestra «Delegaciones» | Comprueba *View → Use Custom Frontend…* apunta a `t3-frontend`. Si T3 falla, *Restore Bundled Frontend*. |
+| T3 no muestra «Delegaciones» | Cierra T3 Code y vuelve a abrirlo (el panel se activa al cerrar T3). Si no, ejecuta `node ~/.config/opencode/t3/frontend-t3.mjs --activate` o comprueba que *View → Use Custom Frontend…* apunta a `t3-frontend`. Si T3 falla, *Restore Bundled Frontend*. |
 | `parent_not_active` al delegar en Claude | Error transitorio de T3: reintentar una vez funciona. |
 
 Para depurar: `OPENCODE_ABLITERATED_OPTIMIZER_DEBUG=/ruta/optimizer.log` (OpenCode) o `PI_ABLITERATED_OPTIMIZER_DEBUG` (Pi).

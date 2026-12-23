@@ -74,7 +74,14 @@ import {
   LEGACY_SETTINGS_KEYS,
   LEGACY_DATA_KEYS,
 } from "./lib/delegations-core.mjs";
-import { sync as syncT3Frontend, activeFrontend } from "./t3/frontend-t3.mjs";
+import {
+  sync as syncT3Frontend,
+  activeFrontend,
+  autoActivate as autoActivateT3Panel,
+  activationMessage,
+  spawnWaiter as spawnT3PanelWaiter,
+  deactivate as deactivateT3Panel,
+} from "./t3/frontend-t3.mjs";
 
 const args = process.argv.slice(2);
 const flag = (name) => args.includes(name);
@@ -106,6 +113,7 @@ const KNOWN_FLAGS = new Set([
   "--no-auto",
   "--no-t3",
   "--no-mcp-t3",
+  "--no-t3-panel",
   "--no-hook-claude",
   "--no-env",
   "--api-key",
@@ -145,6 +153,7 @@ Options:
   --no-auto           Do not schedule the automatic refresh when installing
   --no-t3             Do not prepare “Delegations” inside T3 Code (frontend, Claude hook and MCP)
   --no-mcp-t3         Do not register the “delegations” MCP server in T3 Code
+  --no-t3-panel       Prepare the panel but do not switch T3 to it (activate it by hand)
   --no-hook-claude    Do not add the Claude Code hook (alwaysPlan in T3's Claude threads)
   --no-env            Do not persist REFUSELESS_API_KEY in the user environment
   --api-key KEY       Refuseless key: it is verified and saved (auth.json / models.json + env)
@@ -172,6 +181,7 @@ Opciones:
   --no-auto           No programar el refresco automático al instalar
   --no-t3             No preparar «Delegaciones» dentro de T3 Code (frontend, hook de Claude y MCP)
   --no-mcp-t3         No registrar el servidor MCP «delegations» en T3 Code
+  --no-t3-panel       Preparar el panel pero no cambiar T3 a él (actívalo a mano)
   --no-hook-claude    No añadir el hook de Claude Code (alwaysPlan en hilos de Claude de T3)
   --no-env            No persistir REFUSELESS_API_KEY en el entorno del usuario
   --api-key CLAVE     Clave de Refuseless: se verifica y se guarda (auth.json / models.json + env)
@@ -1032,11 +1042,25 @@ async function prepareT3Frontend(dir) {
   );
   if (r.active === true) {
     console.log(L("  T3 already uses this folder: it reloads by itself.", "  T3 ya usa esta carpeta: recarga sola."));
-  } else {
-    console.log(L("  To activate it (only once): in T3 Code, View -> Use Custom Frontend…", "  Para activarlo (una sola vez): en T3 Code, View -> Use Custom Frontend…"));
-    console.log(L(`  and choose ${r.destination}`, `  y elige ${r.destination}`));
-    console.log(L("  Undo it with View -> Restore Bundled Frontend.", "  Se deshace con View -> Restore Bundled Frontend."));
+    return;
   }
+  // T3 only reads its frontend choice when it starts and rewrites it from memory while it is
+  // open: with T3 closed it is written now; with T3 open, a detached process waits for it to close.
+  const a = flag("--no-t3-panel") ? { status: "none", code: "skipped" } : await autoActivateT3Panel({ dir });
+  if (a.status === "pending") spawnT3PanelWaiter({ dir, script: path.join(dir, "t3", "frontend-t3.mjs") });
+  if (a.code === "active") {
+    console.log(L("  T3 already uses the Delegations panel.", "  T3 ya usa el panel Delegaciones."));
+    return;
+  }
+  if (a.status !== "none") console.log(`  ${activationMessage(a)}`);
+  else if (a.code !== "skipped") console.log(`  ${activationMessage(a)}`);
+  if (a.status === "applied" || a.status === "pending") {
+    console.log(L("  To undo it: View -> Restore Bundled Frontend (it is not activated again).", "  Para deshacerlo: View -> Restore Bundled Frontend (no se vuelve a activar)."));
+    return;
+  }
+  console.log(L("  To activate it by hand: in T3 Code, View -> Use Custom Frontend…", "  Para activarlo a mano: en T3 Code, View -> Use Custom Frontend…"));
+  console.log(L(`  and choose ${r.destination}`, `  y elige ${r.destination}`));
+  console.log(L("  Undo it with View -> Restore Bundled Frontend.", "  Se deshace con View -> Restore Bundled Frontend."));
 }
 
 // ------------------------------------------------------------------ Claude Code hook
@@ -1407,6 +1431,15 @@ async function saveKey(rawKey) {
 /** Deletes <dir>/t3-frontend unless T3 is using it as its frontend. */
 function removeT3Frontend(dir) {
   const folder = path.join(dir, "t3-frontend");
+  // With T3 closed, T3 goes back to its own interface first (only if it uses one of our folders).
+  if (!DRY) {
+    const d = deactivateT3Panel({ dir });
+    if (d.status === "removed") {
+      console.log(L("  T3 Code will open with its original interface again.", "  T3 Code volverá a abrir con su interfaz original."));
+    }
+    // A reinstall activates the panel again on its own.
+    fs.rmSync(path.join(dir, "t3-frontend-auto.json"), { force: true });
+  }
   if (!fs.existsSync(folder)) return;
   if (activeFrontend(folder) === true) {
     console.log(L(`  kept ${folder}: T3 Code uses it as its frontend.`, `  se conserva ${folder}: T3 Code lo usa como frontend.`));

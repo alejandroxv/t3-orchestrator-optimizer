@@ -35,7 +35,15 @@ import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { defaultDir, L, migrateLegacyKeys } from "../../lib/delegations-core.mjs";
-import { filesUnder, readAsarHeader, asarNode, defaultAsarPath } from "../frontend-t3.mjs";
+import {
+  filesUnder,
+  readAsarHeader,
+  asarNode,
+  defaultAsarPath,
+  autoActivate,
+  spawnWaiter,
+  activationMessage,
+} from "../frontend-t3.mjs";
 import {
   writeFingerprint,
   writeJobAt,
@@ -442,11 +450,28 @@ async function main() {
   if (fs.existsSync(asar)) verify(dist, asar);
   publish(dist, destination);
   writeFingerprint(destination, { t3Version: version, packageDir: path.resolve(HERE, "..", "..") });
-  return { version, destination };
 
   console.log(L(`\nDone: ${destination}`, `\nListo: ${destination}`));
-  console.log(L("In T3: Ctrl+K -> “Custom frontend” -> Configure… and choose that folder.", "En T3: Ctrl+K -> «Custom frontend» -> Configure… y elige esa carpeta."));
-  console.log(L("To go back: Ctrl+K -> “Custom frontend” -> Restore bundled frontend.", "Para volver: Ctrl+K -> «Custom frontend» -> Restore bundled frontend."));
+  // T3 is switched to the native panel by itself (only with the default folder).
+  let activation = null;
+  if (samePath(destination, defaultDestination())) {
+    activation = await autoActivate({ dir: defaultDir(), preferNative: true });
+    if (activation.status === "pending") {
+      const installed = path.join(defaultDir(), "t3", "frontend-t3.mjs");
+      spawnWaiter({ dir: defaultDir(), preferNative: true, ...(fs.existsSync(installed) ? { script: installed } : {}) });
+    }
+    if (activation.status !== "none" || activation.code === "active") console.log(activationMessage(activation));
+  }
+  if (!activation || (activation.status === "none" && activation.code !== "active")) {
+    console.log(L("In T3: View -> Use Custom Frontend… and choose that folder.", "En T3: View -> Use Custom Frontend… y elige esa carpeta."));
+  }
+  console.log(L("To go back: View -> Restore Bundled Frontend.", "Para volver: View -> Restore Bundled Frontend."));
+  return { version, destination };
+}
+
+function samePath(a, b) {
+  const norm = (p) => path.resolve(p).replace(/[\\/]+$/, "");
+  return process.platform === "win32" ? norm(a).toLowerCase() === norm(b).toLowerCase() : norm(a) === norm(b);
 }
 
 /** --check: is a rebuild needed? Exits 0 if up to date and 3 if a rebuild is advisable. */

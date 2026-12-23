@@ -237,6 +237,7 @@ node install.mjs --all                 # OpenCode + Pi
 node install.mjs --api-key YOUR_KEY    # install and store the Refuseless key
 node install.mjs --offline             # no network: use the bundled model list
 node install.mjs --no-t3               # without T3 Code integration
+node install.mjs --no-t3-panel         # prepares the panel but does not switch T3 to it
 node install.mjs --status              # status, rules, version and last refresh
 node install.mjs --help                # every option
 ```
@@ -337,17 +338,26 @@ Use the **absolute** path of `node` (`where node` on Windows, `which node` on ma
 ### 2. "Delegations" panel inside T3 (recommended)
 
 T3 can load its interface from a folder ("Custom frontend"). The installer prepares a copy of T3's
-interface with "Delegations" added in `~/.config/opencode/t3-frontend`.
+interface with "Delegations" added in `~/.config/opencode/t3-frontend` and **switches T3 to it by
+itself**:
 
-1. In T3 Code: menu **View → Use Custom Frontend…** (or `Ctrl+K` → "Custom frontend").
-2. Choose the folder `~/.config/opencode/t3-frontend`
-   (on Windows: `C:\Users\YOUR_USER\.config\opencode\t3-frontend`).
-3. T3 reloads. Now you have:
-   - **"Delegations"** in the right panel's launcher ("Open a surface"), with the `G` key;
-   - **`Ctrl+Alt+D`** to open or close it from anywhere.
+- If T3 Code is **closed** while you install, it is set up right away.
+- If T3 Code is **open**, it is set up when you close it (T3 only reads this setting when it
+  starts, and overwrites it while it is running). **Close T3 and open it again.**
 
-The panel uses T3's theme colors. When T3 updates, the plugin re-syncs the folder by itself.
-**To undo it:** *View → Restore Bundled Frontend*.
+Then you have:
+
+- **"Delegations"** in the right panel's launcher ("Open a surface"), with the `G` key;
+- **`Ctrl+Alt+D`** to open or close it from anywhere.
+
+It never replaces a custom frontend of your own, and it does this only once. If you go back with
+*View → Restore Bundled Frontend*, it is not switched on again. The panel uses T3's theme colors,
+and when T3 updates, the plugin re-syncs the folder by itself.
+
+To do it by hand instead: *View → Use Custom Frontend…* (or `Ctrl+K` → "Custom frontend") and
+choose `~/.config/opencode/t3-frontend` (on Windows: `C:\Users\YOUR_USER\.config\opencode\t3-frontend`).
+Install with `--no-t3-panel` to prepare the folder without switching T3 to it.
+`node ~/.config/opencode/t3/frontend-t3.mjs --activate` switches it on again after a restore.
 
 ### 3. Native panel (advanced)
 
@@ -360,8 +370,8 @@ node t3/native/build.mjs              # builds into ~/.config/opencode/t3-fronte
 node t3/native/build.mjs --check      # does it need rebuilding after a T3 update?
 ```
 
-Then choose `~/.config/opencode/t3-frontend-native` in *View → Use Custom Frontend…*. When T3
-updates, the panel warns you and asks for confirmation before rebuilding (it never does it by
+When it finishes, T3 switches to `~/.config/opencode/t3-frontend-native` by itself (right away if
+T3 is closed, otherwise when you close it). When T3 updates, the panel warns you and asks for confirmation before rebuilding (it never does it by
 itself). The native panel is built from a clone of this repository; the portable ZIP does not
 include `t3/native/`.
 
@@ -437,8 +447,8 @@ replaces it while keeping rules, plans and settings.
 <a id="uninstall"></a>
 ## Uninstalling
 
-1. **If you use the panel in T3 Code**, first go back to the original interface:
-   *View → Restore Bundled Frontend*.
+1. **Close T3 Code** if you use the panel: the uninstaller then puts T3 back on its original
+   interface by itself. With T3 open, use *View → Restore Bundled Frontend* first.
 2. Run the uninstaller from the repository folder:
 
    ```bash
@@ -496,7 +506,7 @@ Details and how to report a vulnerability: [SECURITY.md](SECURITY.md).
 | No credential found | `node install.mjs --set-key YOUR_KEY` or set `REFUSELESS_API_KEY`. |
 | The delegation doesn't kick in | `node install.mjs --status`: check that it is enabled and that the model has a rule or a pair. |
 | The interface answers `401` | Open the full URL with `?t=…` (it is in `delegations-ui.json`) or regenerate it with `node delegations-ui.mjs --reset-token`. |
-| T3 doesn't show "Delegations" | Check that *View → Use Custom Frontend…* points to `t3-frontend`. If T3 fails, *Restore Bundled Frontend*. |
+| T3 doesn't show "Delegations" | Close T3 Code and open it again (the panel is switched on when T3 closes). Otherwise run `node ~/.config/opencode/t3/frontend-t3.mjs --activate`, or check that *View → Use Custom Frontend…* points to `t3-frontend`. If T3 fails, *Restore Bundled Frontend*. |
 | `parent_not_active` when delegating to Claude | A transient T3 error: retrying once works. |
 
 To debug: `OPENCODE_ABLITERATED_OPTIMIZER_DEBUG=/path/optimizer.log` (OpenCode) or

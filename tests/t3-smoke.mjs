@@ -12,6 +12,7 @@ process.env.ABLITERATED_OPTIMIZER_LANG ??= "es";
 // Usage:  node tests/t3-smoke.mjs
 
 import fs from "node:fs";
+import { spawnSync } from "node:child_process";
 import os from "node:os";
 import path from "node:path";
 import vm from "node:vm";
@@ -231,6 +232,120 @@ console.log("\n== synchronization ==");
 
   const r7 = await t3.sync({ ...opts, asar: path.join(root, "no-existe.asar") });
   check("without T3 installed: ok=false with a reason, without launching", !r7.ok && /no encuentro T3/.test(r7.reason), JSON.stringify(r7));
+  fs.rmSync(root, { recursive: true, force: true });
+}
+
+// ------------------------------------------------------------------ automatic activation
+
+console.log("\n== automatic activation in T3 ==");
+{
+  const root = tmpDir("activation");
+  const config = path.join(root, "config");
+  const userdata = path.join(root, "userdata");
+  fs.mkdirSync(config);
+  fs.mkdirSync(userdata);
+  const settingsPath = path.join(userdata, "desktop-settings.json");
+  const injected = path.join(config, "t3-frontend");
+  const native = path.join(config, "t3-frontend-native");
+  const legacy = path.join(config, "t3-frontend-nativo");
+  const makeFrontend = (folder) => {
+    fs.mkdirSync(folder, { recursive: true });
+    fs.writeFileSync(path.join(folder, "index.html"), "<html></html>");
+  };
+  const writeSettings = (doc) => fs.writeFileSync(settingsPath, JSON.stringify(doc));
+  const readSettings = () => JSON.parse(fs.readFileSync(settingsPath, "utf8"));
+  const opts = { dir: config, settingsPath, asar: path.join(root, "no-existe.asar") };
+  const previousRunning = process.env.DELEGATIONS_T3_RUNNING;
+
+  check("without T3 data it does nothing", t3.planActivation({ ...opts, settingsPath: path.join(root, "nada", "desktop-settings.json") }).code === "no-t3-data");
+  check("nothing prepared yet: nothing to activate", t3.planActivation(opts).code === "not-built");
+  makeFrontend(injected);
+  const p1 = t3.planActivation(opts);
+  check("a new install activates the injected panel", p1.action === "set" && p1.directory === injected, JSON.stringify(p1));
+
+  // T3 open: nothing is written (T3 would overwrite it), the caller is told to wait.
+  writeSettings({ mainWindowBounds: { x: 1, y: 2, width: 800, height: 600 } });
+  process.env.DELEGATIONS_T3_RUNNING = "1";
+  const pending = await t3.autoActivate(opts);
+  check("with T3 open: pending, without writing", pending.status === "pending" && !("customFrontend" in readSettings()), JSON.stringify(pending));
+
+  // T3 closed: it is written, keeping the rest of T3's settings.
+  process.env.DELEGATIONS_T3_RUNNING = "0";
+  const applied = await t3.autoActivate(opts);
+  const after = readSettings();
+  check("with T3 closed: applied", applied.status === "applied", JSON.stringify(applied));
+  check("saves the real path of the folder as customFrontend", after.customFrontend?.directory === fs.realpathSync(injected), JSON.stringify(after));
+  check("keeps T3's other settings", after.mainWindowBounds?.width === 800);
+  check("leaves a backup of T3's settings", fs.existsSync(`${settingsPath}.delegations-bak`));
+  check("records that it was activated", Boolean(t3.readAutoState(config)?.appliedAt));
+  check("already active: nothing to do", (await t3.autoActivate(opts)).code === "active");
+
+  // The user goes back to the bundled frontend: it is not activated again (only by hand).
+  writeSettings({ mainWindowBounds: after.mainWindowBounds });
+  check("respects Restore Bundled Frontend", (await t3.autoActivate(opts)).code === "restored");
+  const forced = await t3.autoActivate({ ...opts, force: true });
+  check("--activate activates it again", forced.status === "applied" && readSettings().customFrontend?.directory === fs.realpathSync(injected), JSON.stringify(forced));
+
+  // Somebody else's frontend and dev servers are never replaced.
+  writeSettings({ customFrontend: { directory: path.join(root, "otro") } });
+  check("does not replace another custom frontend", t3.planActivation(opts).code === "other");
+  writeSettings({ customFrontend: { server: "http://x", publicKey: "k" } });
+  check("does not replace a development server", t3.planActivation(opts).code === "dev-server");
+  fs.writeFileSync(settingsPath, "{roto");
+  check("unreadable settings: does not touch them", t3.planActivation(opts).code === "unreadable" && fs.readFileSync(settingsPath, "utf8") === "{roto");
+
+  // "frontendT3": false turns it off.
+  writeSettings({});
+  fs.rmSync(path.join(config, t3.AUTO_STATE_NAME), { force: true });
+  fs.writeFileSync(path.join(config, "abliterated-optimizer.json"), JSON.stringify({ frontendT3: false }));
+  check("frontendT3: false turns it off", (await t3.autoActivate(opts)).code === "disabled" && !("customFrontend" in readSettings()));
+  fs.rmSync(path.join(config, "abliterated-optimizer.json"));
+
+  // A freshly built native panel replaces our injected one.
+  writeSettings({ customFrontend: { directory: injected } });
+  makeFrontend(native);
+  const pn = t3.planActivation({ ...opts, preferNative: true });
+  check("after building the native panel it switches to it", pn.action === "set" && pn.directory === native, JSON.stringify(pn));
+  check("without preferNative it keeps the current one of ours", t3.planActivation(opts).code === "active");
+
+  // Old folder name (t3-frontend-nativo): it is renamed and T3 follows it.
+  fs.rmSync(native, { recursive: true, force: true });
+  makeFrontend(legacy);
+  writeSettings({ customFrontend: { directory: legacy } });
+  const pl = await t3.autoActivate(opts);
+  check(
+    "migrates the old t3-frontend-nativo folder",
+    pl.status === "applied" && fs.existsSync(path.join(native, "index.html")) && !fs.existsSync(legacy) && readSettings().customFrontend?.directory === fs.realpathSync(native),
+    JSON.stringify(pl),
+  );
+
+  // Uninstall: T3 goes back to its interface only if it uses one of our folders, and only when closed.
+  process.env.DELEGATIONS_T3_RUNNING = "1";
+  check("deactivate with T3 open: does not write", t3.deactivate(opts).status === "running" && "customFrontend" in readSettings());
+  process.env.DELEGATIONS_T3_RUNNING = "0";
+  check("deactivate with T3 closed: removes customFrontend", t3.deactivate(opts).status === "removed" && !("customFrontend" in readSettings()));
+  writeSettings({ customFrontend: { directory: path.join(root, "otro") } });
+  check("deactivate leaves somebody else's frontend", t3.deactivate(opts).status === "none" && readSettings().customFrontend?.directory === path.join(root, "otro"));
+
+  // CLI: --activate with T3 closed writes it (T3CODE_HOME points at the test folder).
+  writeSettings({});
+  const cli = spawnSync(process.execPath, [path.join(ROOT, "t3", "frontend-t3.mjs"), "--activate", "--json", "--dir", config, "--asar", path.join(root, "no-existe.asar")], {
+    encoding: "utf8",
+    env: { ...process.env, T3CODE_HOME: root, DELEGATIONS_T3_RUNNING: "0" },
+  });
+  let cliResult = null;
+  try {
+    cliResult = JSON.parse(cli.stdout);
+  } catch {}
+  check(
+    "CLI --activate with T3 closed: applied",
+    cliResult?.activation?.status === "applied" && readSettings().customFrontend?.directory === fs.realpathSync(native),
+    cli.stdout + cli.stderr,
+  );
+
+  if (previousRunning === undefined) delete process.env.DELEGATIONS_T3_RUNNING;
+  else process.env.DELEGATIONS_T3_RUNNING = previousRunning;
+  check("detecting T3 returns true/false/null", [true, false, null].includes(t3.t3DesktopRunning(path.join(root, "no-existe.asar"))));
   fs.rmSync(root, { recursive: true, force: true });
 }
 
