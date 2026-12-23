@@ -1747,8 +1747,10 @@ only on request.
 
 ### Screenshots
 
-The screenshots are in `docs/screenshots/` and are versioned with the repo. They were made with
-**demo data** (folder `C:\demo\opencode`, made-up conversations and plan), not with real data:
+The screenshots are in `docs/screenshots/` (English interface, used by `README.md`) and
+`docs/screenshots/es/` (the same shots with the interface in Spanish, used by `README.es.md`). They are
+versioned with the repo and were made with **demo data** (folders `C:\demo\en\opencode` and
+`C:\demo\es\opencode`, made-up conversations and plan), not with real data:
 
 | File | What it shows |
 |---|---|

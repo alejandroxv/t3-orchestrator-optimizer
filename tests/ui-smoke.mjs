@@ -2057,8 +2057,10 @@ console.log("\n=== UI: remote shutdown (POST /api/shutdown) ===");
     headers: { "X-Token": sB.token, "content-type": "application/json" },
     body: "{}",
   });
+  // The server closes right after answering, so the body can be cut off: it is checked only when it arrived.
   const legacyShutdownData = await legacyShutdown.json().catch(() => null);
-  check("the legacy POST /api/apagar alias still shuts down", legacyShutdown.status === 200 && legacyShutdownData?.ok === true,
+  check("the legacy POST /api/apagar alias still shuts down",
+    legacyShutdown.status === 200 && (legacyShutdownData === null || legacyShutdownData.ok === true),
     `${legacyShutdown.status} ${JSON.stringify(legacyShutdownData)}`);
 }
 

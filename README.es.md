@@ -36,7 +36,7 @@ antes de ejecutarse e integración en T3 Code.
 > ([REFERENCE.md](REFERENCE.md)) están en inglés. La interfaz sigue el idioma de T3 Code (ver
 > [Idioma de la interfaz](#idioma)); las capturas de abajo muestran la versión en español.
 
-![Pestaña Reglas de la interfaz](docs/screenshots/ui-01-rules-light.png)
+![Pestaña Reglas de la interfaz](docs/screenshots/es/ui-01-rules-light.png)
 
 ---
 
@@ -188,9 +188,9 @@ Hay tres formas de delegar (los «tipos» de regla):
 
 | | |
 |---|---|
-| ![Conversaciones](docs/screenshots/ui-07-conversations.png) | ![Plan de tareas](docs/screenshots/ui-08-plan.png) |
+| ![Conversaciones](docs/screenshots/es/ui-07-conversations.png) | ![Plan de tareas](docs/screenshots/es/ui-08-plan.png) |
 | **Conversaciones** de T3 Code | **Plan de tareas** con destino por tarea |
-| ![Nueva regla](docs/screenshots/ui-04-external-modal.png) | ![Tema oscuro](docs/screenshots/ui-02-rules-dark.png) |
+| ![Nueva regla](docs/screenshots/es/ui-04-external-modal.png) | ![Tema oscuro](docs/screenshots/es/ui-02-rules-dark.png) |
 | Alta de una regla «Salir a otro proveedor» | Tema oscuro |
 
 ---
