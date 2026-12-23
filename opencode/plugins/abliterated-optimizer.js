@@ -94,7 +94,7 @@ import os from "node:os";
 import path from "node:path";
 import zlib from "node:zlib";
 import http from "node:http";
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
 // ------------------------------------------------------------------ interface language
@@ -114,6 +114,54 @@ function pickLanguage(locale) {
 }
 
 let languageCache = { file: "", mtimeMs: -1, lang: "" };
+
+let systemLocaleCache = null;
+
+/**
+ * Language of the operating system ("es-ES", "en-US"…), asked to the system itself: Windows
+ * display language (registry), macOS AppleLanguages, then LC_ALL/LC_MESSAGES/LANG and Intl.
+ * (Intl alone is not reliable: some runtimes always report en-US.) Cached per process.
+ */
+function systemLocale() {
+  if (systemLocaleCache !== null) return systemLocaleCache;
+  const tag = /([A-Za-z]{2,3}(?:[-_][A-Za-z0-9]{2,8})*)/;
+  let found = "";
+  try {
+    if (process.platform === "win32") {
+      for (const [key, value] of [
+        ["HKCU\\Control Panel\\Desktop", "PreferredUILanguages"],
+        ["HKCU\\Control Panel\\Desktop\\MuiCached", "MachinePreferredUILanguages"],
+        ["HKCU\\Control Panel\\International", "LocaleName"],
+      ]) {
+        const r = spawnSync("reg", ["query", key, "/v", value], { encoding: "utf8", windowsHide: true, timeout: 5000 });
+        const m = r.status === 0 ? new RegExp(`REG_(?:MULTI_)?SZ\\s+${tag.source}`).exec(r.stdout ?? "") : null;
+        if (m) {
+          found = m[1];
+          break;
+        }
+      }
+    } else if (process.platform === "darwin") {
+      const r = spawnSync("defaults", ["read", "-g", "AppleLanguages"], { encoding: "utf8", timeout: 5000 });
+      const m = r.status === 0 ? new RegExp(`\\(\\s*"?${tag.source}`).exec(r.stdout ?? "") : null;
+      if (m) found = m[1];
+    }
+  } catch {
+    // no system answer: the environment and Intl decide
+  }
+  if (!found) {
+    const env = [process.env.LC_ALL, process.env.LC_MESSAGES, process.env.LANG].find((v) => v && !/^(C|POSIX)([._]|$)/i.test(v));
+    if (env) found = env;
+  }
+  if (!found) {
+    try {
+      found = Intl.DateTimeFormat().resolvedOptions().locale || "";
+    } catch {
+      found = "";
+    }
+  }
+  systemLocaleCache = found;
+  return found;
+}
 
 /** Language of the interface: "es" or "en". Cached by the settings file mtime. */
 function uiLanguage() {
@@ -139,15 +187,7 @@ function uiLanguage() {
     const value = doc && typeof doc === "object" ? String(doc.language ?? "").trim() : "";
     if (value && value.toLowerCase() !== "auto") chosen = pickLanguage(value);
   }
-  if (!chosen) {
-    let locale = "";
-    try {
-      locale = Intl.DateTimeFormat().resolvedOptions().locale || "";
-    } catch {
-      locale = "";
-    }
-    chosen = pickLanguage(locale || process.env.LC_ALL || process.env.LANG || "");
-  }
+  if (!chosen) chosen = pickLanguage(systemLocale());
   languageCache = { file, mtimeMs, lang: chosen };
   return chosen;
 }

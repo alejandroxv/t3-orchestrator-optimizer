@@ -1626,7 +1626,8 @@ function checkLSource(src, name) {
     const src = fs.readFileSync(path.join(ROOT, ...rel.split("/")), "utf8");
     check(
       `${rel}: inline language rule, marked as a copy of uiLanguage()`,
-      src.includes("// Same rules as uiLanguage() in lib/delegations-core.mjs.") && /function L\(en, es\)/.test(src) && !/^import[^\n]*from\s*["'][^"']*delegations-core\.mjs["']/m.test(src),
+      src.includes("// Same rules as uiLanguage() in lib/delegations-core.mjs.") && /function L\(en, es\)/.test(src) &&
+        src.includes("function systemLocale()") && src.includes("chosen = pickLanguage(systemLocale())") && !/^import[^\n]*from\s*["'][^"']*delegations-core\.mjs["']/m.test(src),
     );
   }
 }

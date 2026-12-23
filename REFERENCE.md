@@ -143,8 +143,15 @@ Who reads the text decides its language:
   validation errors shown in the interface or the CLI, notices the plugin shows verbatim in the
   chat or as toasts, `--help`) follows **T3 Code's language**: Spanish if T3 Code is set to
   Spanish, English otherwise. The language is read from T3's `client-settings.json`
-  (`language`; when it is `auto`, the system locale is used) at the moment the text is produced,
-  so changing T3's language applies without restarting anything.
+  (`language`) at the moment the text is produced, so changing T3's language applies without
+  restarting anything.
+- **Operating system language:** when T3's `language` is `auto`, or there is no T3, the system is
+  asked directly. On Windows that is the display language in the registry
+  (`HKCU\Control Panel\Desktop` `PreferredUILanguages`, then `MuiCached`
+  `MachinePreferredUILanguages`, then `International` `LocaleName`). On macOS it is
+  `defaults read -g AppleLanguages`. Then come `LC_ALL`, `LC_MESSAGES` and `LANG`, and finally
+  `Intl`, which alone is not reliable, because some runtimes always report `en-US`. Any Spanish
+  variant (`es`, `es-ES`, `es_MX`…) gives Spanish; anything else gives English.
 - **Override:** `ABLITERATED_OPTIMIZER_LANG=es` or `ABLITERATED_OPTIMIZER_LANG=en` forces one
   language (useful for tests and scripts).
 - **Text a model reads** (system and agent prompts, injected chat instructions, MCP/plugin tool
