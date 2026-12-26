@@ -54,6 +54,10 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versio
 
 ### Added
 
+- **Automatic cleanup of what is completed** (setting `cleanupAfter`, "Delete what is completed" in
+  both interfaces): after the days (`"30d"`) or hours (`"12h"`) you choose, or never (default).
+  It deletes OpenCode subtasks that ended well and finished or cancelled plans; never main
+  conversations, nor anything that failed, was interrupted or is still running.
 - **Progress window for the native panel rebuild (Windows)**: steps, live log, errors and Retry.
   `t3/native/build.mjs --launch` opens it from the command line.
 - **Settings backup on every native panel rebuild**, in `<config>/backups/t3-rebuild-<date>/` (last

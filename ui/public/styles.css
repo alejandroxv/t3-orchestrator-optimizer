@@ -1344,6 +1344,9 @@ td.planb--auto { color: var(--text-soft); }
 
 .field { display: flex; flex-direction: column; gap: 6px; margin-bottom: var(--space-4); min-width: 0; }
 .field label { font-size: var(--t-sm); font-weight: 600; }
+.field__inline { display: flex; gap: var(--space-2); }
+.field__inline select { flex: 1; min-width: 0; }
+.field__inline input { width: 7rem; flex: none; }
 
 .field--switch {
   flex-direction: row;

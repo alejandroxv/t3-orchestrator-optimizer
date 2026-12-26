@@ -1494,6 +1494,19 @@ Settings in `abliterated-optimizer.json` (kept when saving from the UI):
 | `autoUi` | `true` | `false` disables auto-start from the plugin. |
 | `openUi` | `false` | `true` makes auto-start also open the browser. |
 | `stopWithT3` | `true` | `false` disables the joint shutdown: the UI outlives the OpenCode server. |
+| `cleanupAfter` | `"never"` | Automatic cleanup of what is completed: `"30d"` (days), `"12h"` (hours) or `"never"`. |
+
+**What `cleanupAfter` deletes** (also in Settings → "Delete what is completed"), once it has gone
+that long without activity:
+
+- OpenCode subtasks (child sessions) whose last run ended well. The plugin deletes them through
+  OpenCode's own API, at most once an hour, while OpenCode is running.
+- Plans that finished or were cancelled: their folder in `plans/` and their entry in
+  `session-context.json`. The interface server does it, so it also works without OpenCode.
+
+It never deletes main conversations, forks, T3 threads, or anything that failed, was interrupted
+or is still running; a subtask with a descendant that must stay is kept too. **There is no undo.**
+An invalid value counts as `"never"`.
 
 Requirement: `install.mjs` must have copied the launcher (`delegations-ui.mjs` + `ui/` + `lib/`)
 into the configuration folder; if it is missing, auto-start is silently skipped.
@@ -2200,6 +2213,7 @@ ui/public.generated.mjs         GENERATED at build time: embedded static files f
 t3/frontend-t3.mjs              copies T3 Code's interface to t3-frontend with "Delegations" built in
 t3/delegations-t3.js            script injected into T3: launcher entry, panel and theme
 t3/native/build.mjs             builds T3 with "Delegations" as a native surface
+t3/native/progress-window.ps1   native Windows window that follows the rebuild
 t3/native/surface.patch         changes to T3 files (store, launcher, tab, translations)
 t3/native/DelegationsPanel.tsx  React panel of the native surface
 
@@ -2213,7 +2227,6 @@ tests/threads-smoke.mjs         T3 Code threads and OpenCode sessions
 tests/migration-smoke.mjs       detection and replacement of v1/v2 installations
 tests/plan-t3-smoke.mjs         plans in T3 threads of any provider (MCP, watchdog, hook)
 tests/capabilities-smoke.mjs    model capability map
-t3/native/progress-window.ps1   native Windows window that follows the rebuild
 tests/audit-watchdog-smoke.mjs  plan watchdog audit
 tests/t3-native-smoke.mjs       version detection and rebuild of the native panel
 

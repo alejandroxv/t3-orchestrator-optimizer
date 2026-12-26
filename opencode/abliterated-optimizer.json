@@ -39,5 +39,6 @@
   "autoUi": true,
   "openUi": false,
   "stopWithT3": true,
-  "refreshModelsOnStart": true
+  "refreshModelsOnStart": true,
+  "cleanupAfter": "never"
 }

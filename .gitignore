@@ -23,6 +23,7 @@ service.json
 t3-native-state.json
 t3-native-request.json
 t3-native-window.json
+cleanup-state.json
 plans/
 t3-frontend/
 t3-frontend-native/

@@ -1191,6 +1191,12 @@ console.log("\n=== UI: destinations (per-conversation selector) ===");
   );
   const state2 = await api("/api/state");
   check("the state reflects askDestination", state2.data.settings.askDestination === true);
+  const cleanup = await api("/api/settings", { method: "PUT", body: { cleanupAfter: "12h" } });
+  check("PUT /api/settings saves the automatic cleanup", cleanup.status === 200 && cleanup.data.settings.cleanupAfter === "12h", JSON.stringify(cleanup.data));
+  const badCleanup = await api("/api/settings", { method: "PUT", body: { cleanupAfter: "d" } });
+  check("a cleanup without a number returns 422", badCleanup.status === 422, String(badCleanup.status));
+  const noCleanup = await api("/api/settings", { method: "PUT", body: { cleanupAfter: "never" } });
+  check("the cleanup can be turned off", noCleanup.data.settings?.cleanupAfter === "never", JSON.stringify(noCleanup.data));
   const bad = await api("/api/settings", { method: "PUT", body: { askDestination: "yes" } });
   check("non-boolean askDestination returns 422", bad.status === 422, String(bad.status));
 

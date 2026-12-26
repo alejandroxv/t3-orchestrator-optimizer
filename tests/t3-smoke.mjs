@@ -838,6 +838,11 @@ console.log("\n=== native surface (t3/native) ===");
       panel.includes("No hacer nada"),
   );
   check(
+    "panel: Settings has the automatic cleanup (never, days, hours) and validates it before saving",
+    panel.includes('t("cleanupNever")') && panel.includes('t("cleanupDays")') && panel.includes('t("cleanupHours")') &&
+      panel.includes('changeDraft("cleanupAfter"') && panel.includes('problems.push(t("cleanupInvalid"))'),
+  );
+  check(
     "panel: Settings uses Dropdown for defaultSubagent and pairs (model and agent) with the catalog",
     panel.includes("value={defaultReserve}") && panel.includes("agentOptions(defaultReserve)") &&
       panel.includes("pairModelOptions(row.model)") && panel.includes("agentOptions(row.agent)") &&

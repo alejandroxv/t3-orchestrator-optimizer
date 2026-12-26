@@ -132,6 +132,12 @@
     "settings.refusal": "Si el destino rechaza la tarea",
     "settings.refusalAuto": "Automático: reintentar con el gemelo abliterado",
     "settings.refusalAsk": "Preguntar antes de reintentar",
+    "settings.cleanup": "Borrar lo completado",
+    "settings.cleanupNever": "No borrar nunca",
+    "settings.cleanupDays": "Pasados unos días",
+    "settings.cleanupHours": "Pasadas unas horas",
+    "settings.cleanupAmount@aria-label": "Número de días u horas",
+    "settings.cleanupHelp": "Borra las subtareas de OpenCode que acabaron bien y los planes terminados o cancelados cuando llevan ese tiempo sin actividad. Nunca borra tus conversaciones principales, ni lo que falló, se interrumpió o sigue en marcha. <strong>No se puede deshacer.</strong>",
     "settings.refusalOff": "No hacer nada",
     "settings.refusalHelp": "Cuando un subagente responde «no puedo…» en vez de trabajar, el plugin puede reenviar la <strong>misma</strong> tarea a un modelo abliterado. <strong>Automático</strong>: usa el gemelo abliterado del destino (si existe) o el Plan B de la regla. <strong>Preguntar</strong>: pide confirmación al modelo antes de reintentar. <strong>No hacer nada</strong>: el rechazo se queda como está.",
     "settings.mark": "Marca de los modelos abliterated",
@@ -1739,6 +1745,10 @@
     $("set-plan-parallel").checked = a.parallelPlan !== false;
     $("set-plan-threads-t3").checked = a.planT3Threads !== false;
     $("set-fallback-refusal").value = refusalValue(a.refusalFallback);
+    var cleanup = /^(\d+)([dh])$/.exec(a.cleanupAfter || "");
+    $("set-cleanup-unit").value = cleanup ? cleanup[2] : "never";
+    if (cleanup) $("set-cleanup-amount").value = cleanup[1];
+    showCleanupAmount();
     $("set-mark").value = a.mark || "";
     $("set-subagent").value = a.defaultSubagent || "";
     $("set-provider").value = a.provider || "";
@@ -1747,6 +1757,11 @@
     renderTools(a.allowed || []);
     originalSettings = JSON.parse(JSON.stringify(a));
     renderUnsavedSettings();
+  }
+
+  /** The number is only needed with days or hours. */
+  function showCleanupAmount() {
+    $("set-cleanup-amount").hidden = $("set-cleanup-unit").value === "never";
   }
 
   /** Value of the "if the destination refuses" selector; the legacy "preguntar" is "ask". */
@@ -1766,6 +1781,7 @@
       parallelPlan: a.parallelPlan !== false,
       planT3Threads: a.planT3Threads !== false,
       refusalFallback: refusalValue(a.refusalFallback),
+      cleanupAfter: a.cleanupAfter || "never",
       provider: a.provider || "",
       mark: a.mark || "",
       defaultSubagent: a.defaultSubagent || "",
@@ -2035,6 +2051,9 @@
       parallelPlan: $("set-plan-parallel").checked,
       planT3Threads: $("set-plan-threads-t3").checked,
       refusalFallback: $("set-fallback-refusal").value,
+      cleanupAfter: $("set-cleanup-unit").value === "never"
+        ? "never"
+        : $("set-cleanup-amount").value.trim() + $("set-cleanup-unit").value,
       provider: $("set-provider").value.trim(),
       mark: $("set-mark").value.trim(),
       defaultSubagent: $("set-subagent").value.trim(),
@@ -3556,6 +3575,7 @@
   });
   $("btn-cancel-rule").addEventListener("click", closeModal);
   $("form-rule").addEventListener("submit", saveRule);
+  $("set-cleanup-unit").addEventListener("change", showCleanupAmount);
   $("r-type").addEventListener("change", updateType);
   ["r-model", "r-destination", "r-fallback"].forEach(function (id) {
     $(id).addEventListener("input", function () { checkField(id); updatePreview(); });

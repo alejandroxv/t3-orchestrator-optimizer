@@ -4385,6 +4385,115 @@ function findLCalls(source) {
   return out;
 }
 
+console.log("\n=== Automatic cleanup (cleanupAfter) ===");
+{
+  const core = await import(pathToFileURL(path.join(ROOT, "lib", "delegations-core.mjs")).href);
+  const plansLib = await import(pathToFileURL(path.join(ROOT, "lib", "plans.mjs")).href);
+  const DAY = 86400000;
+  const now = Date.now();
+  const p = await loadPlugin({ settings: { ...BASE_SETTINGS, cleanupAfter: "30d" } });
+  const plug = p.mod;
+
+  const values = ["never", "30d", " 12 H ", "3650d", "3651d", "87600h", "87601h", "0d", "d", "-1d", "1.5d", "30", 30, null, undefined, true, "30m"];
+  check(
+    "cleanup: plugin and core read the setting the same way",
+    values.every((v) => core.normalizeCleanup(v) === plug.normalizeCleanup(v) && core.cleanupMs(v) === plug.cleanupMs(v)),
+  );
+  check(
+    "cleanup: days, hours and never; anything else is invalid and deletes nothing",
+    core.cleanupMs("30d") === 30 * DAY && core.cleanupMs("12h") === DAY / 2 && core.normalizeCleanup(" 12 H ") === "12h" &&
+      core.cleanupMs("never") === 0 && values.slice(7).every((v) => core.normalizeCleanup(v) === null && core.cleanupMs(v) === 0),
+  );
+  const dirCfg = tmpDir("cleanup-settings");
+  check("cleanup: never by default", core.loadSettings(dirCfg).settings.cleanupAfter === "never");
+  core.saveSettings(dirCfg, { cleanupAfter: "12h" });
+  core.saveSettings(dirCfg, { enabled: true });
+  check("cleanup: it is saved and a partial save keeps it", core.loadSettings(dirCfg).settings.cleanupAfter === "12h");
+  check("cleanup: an invalid value is reported", core.reviewSettings({ cleanupAfter: "d" }).some((x) => x.includes("cleanupAfter")));
+
+  const ses = (id, parentID, days, extra = {}) => ({
+    id, parentID, outcome: "succeeded", ...extra,
+    time: { created: 1, updated: now - days * DAY, busy: now - days * DAY - 5, idle: now - days * DAY, ...extra.time },
+  });
+  const sessions = [
+    ses("main", undefined, 90),
+    ses("old", "main", 31), ses("oldChild", "old", 31), ses("recent", "main", 29),
+    ses("failed", "main", 90, { outcome: "failed" }), ses("interrupted", "main", 90, { outcome: "interrupted" }),
+    ses("noOutcome", "main", 90, { outcome: undefined }),
+    ses("busy", "main", 90, { time: { busy: now - 80 * DAY } }), ses("neverIdle", "main", 90, { time: { idle: undefined } }),
+    ses("fork", "main", 90, { fork: { sessionID: "main" } }),
+    ses("parentOfRecent", "main", 90), ses("recentChild", "parentOfRecent", 2),
+    ses("inPlan", "main", 90), ses("resumed", "main", 90), ses("parentOfResumed", "main", 90), ses("resumedChild", "parentOfResumed", 90),
+  ];
+  const picked = plug.subtasksToClean(sessions, 30 * DAY, { now, keep: new Set(["inPlan"]) }).map((s) => s.id);
+  check(
+    "cleanup: only completed old subtasks, children before parents",
+    picked.join() === "oldChild,old,resumed,resumedChild,parentOfResumed",
+    picked.join(),
+  );
+
+  const removed = [];
+  const pages = [sessions.slice(0, 5), sessions.slice(5), []];
+  const api = {
+    session: {
+      list: async (q) => ({ data: pages[Number(q.cursor ?? 0)], cursor: { next: String(Number(q.cursor ?? 0) + 1) } }),
+      get: async ({ sessionID }) => {
+        const s = sessions.find((x) => x.id === sessionID);
+        return sessionID.startsWith("resumed") ? { ...s, time: { ...s.time, busy: now } } : s;
+      },
+      remove: async ({ sessionID }) => void removed.push(sessionID),
+    },
+  };
+  fs.mkdirSync(path.join(p.dir, "plans", "x"), { recursive: true });
+  fs.writeFileSync(
+    path.join(p.dir, "plans", "x", "plan.json"),
+    JSON.stringify({ session: "x", status: "running", tasks: [{ id: "t1", title: "A", status: "running", childSession: "inPlan" }] }),
+  );
+  const planKept = !(await plug.cleanOldSubtasks({ session: { ...api.session, list: async () => { throw new Error("down"); } } }, { now: now - 2 * 3600000 }).catch(() => 0));
+  check("cleanup: if the list cannot be read, nothing is deleted", planKept && removed.length === 0);
+  const count = await plug.cleanOldSubtasks(api, { now });
+  check(
+    "cleanup: reads every page and skips what is in a plan or was resumed (and its parent)",
+    count === 2 && removed.join() === "oldChild,old",
+    `${count}: ${removed.join()}`,
+  );
+  check("cleanup: at most once an hour", (await plug.cleanOldSubtasks(api, { now: now + 1000 })) === null);
+  p.cleanup?.();
+
+  const off = await loadPlugin({ settings: { ...BASE_SETTINGS } });
+  const plugOff = off.mod;
+  check("cleanup: with «never» it does not even list the sessions", (await plugOff.cleanOldSubtasks({ session: { list: () => { throw new Error("listed"); }, remove() {} } })) === null);
+  off.cleanup?.();
+
+  // Finished plans.
+  const dir = tmpDir("cleanup-plans");
+  const mk = (id, status, taskStatus) => {
+    plansLib.createPlan(dir, id, { summary: id, tasks: [{ title: "A", prompt: "x" }], status: "confirmed" });
+    if (taskStatus) plansLib.markTask(dir, id, "t1", taskStatus);
+    if (status) plansLib.changePlanStatus(dir, id, status);
+  };
+  mk("ses_done0000001", null, "done");
+  mk("ses_cancel00001", "cancelled");
+  mk("ses_open0000001");
+  mk("ses_error000001", null, "error");
+  mk("ses_note0000001", null, "done");
+  const { doc } = plansLib.loadDoc(dir);
+  doc.sessions.ses_note0000001.note = "keep me";
+  plansLib.saveDoc(dir, doc);
+  check("cleanup: recent plans stay", plansLib.cleanOldPlans(dir, 30 * DAY).length === 0);
+  check("cleanup: with «never» plans stay", plansLib.cleanOldPlans(dir, 0, { now: now + 900 * DAY }).length === 0);
+  const gone = plansLib.cleanOldPlans(dir, 30 * DAY, { now: now + 31 * DAY }).sort();
+  const after = plansLib.loadDoc(dir).doc.sessions;
+  check(
+    "cleanup: old finished and cancelled plans go; open and failed ones stay",
+    gone.join() === "ses_cancel00001,ses_done0000001,ses_note0000001" &&
+      gone.every((id) => !plansLib.readPlan(dir, id).exists && !fs.existsSync(plansLib.planFolder(dir, id))) &&
+      plansLib.readPlan(dir, "ses_open0000001").exists && plansLib.readPlan(dir, "ses_error000001").exists,
+    gone.join(),
+  );
+  check("cleanup: the conversation's note is kept", after.ses_note0000001?.note === "keep me" && !after.ses_done0000001);
+}
+
 // ---------------------------------------------------------------- summary
 console.log(`\n${tests - failures}/${tests} tests passed`);
 if (failures) {

@@ -385,6 +385,13 @@ const TEXTS_ES: Record<string, string> = {
   askDestinationHelp: "Pregunta a qué destino delegar en el primer turno de cada conversación, con la lista de la pestaña Destinos. Con esto apagado, mandan siempre las reglas.",
   fallbackAuto: "Automático: reintentar con el gemelo abliterado",
   fallbackAsk: "Preguntar antes de reintentar",
+  cleanup: "Borrar lo completado",
+  cleanupNever: "No borrar nunca",
+  cleanupDays: "Pasados unos días",
+  cleanupHours: "Pasadas unas horas",
+  cleanupAmount: "Número de días u horas",
+  cleanupHelp: "Borra las subtareas de OpenCode que acabaron bien y los planes terminados o cancelados cuando llevan ese tiempo sin actividad. Nunca borra tus conversaciones principales, ni lo que falló, se interrumpió o sigue en marcha. No se puede deshacer.",
+  cleanupInvalid: 'cleanupAfter debe ser "never" o un número entero de días u horas, como "30d" o "12h"',
   fallbackOff: "No hacer nada",
   fallbackHelp: "Cuando un subagente responde «no puedo…» en vez de trabajar, el plugin puede reenviar la misma tarea a un modelo abliterado. Automático usa el gemelo abliterado del destino o el Plan B de la regla; Preguntar pide confirmación; No hacer nada deja el rechazo como está.",
   brandHelp: "Texto que delata a un modelo abliterated en su nombre. Si lo lleva y no tiene pareja, delega en el subagente de reserva.",
@@ -799,6 +806,13 @@ const TEXTS_EN: Record<string, string> = {
   askDestinationHelp: "Asks which destination to delegate to on the first turn of each conversation, using the Destinations list. With this off, rules always win.",
   fallbackAuto: "Automatic: retry with the abliterated twin",
   fallbackAsk: "Ask before retrying",
+  cleanup: "Delete what is completed",
+  cleanupNever: "Never",
+  cleanupDays: "After some days",
+  cleanupHours: "After some hours",
+  cleanupAmount: "Number of days or hours",
+  cleanupHelp: "Deletes OpenCode subtasks that ended well and plans that finished or were cancelled, once they have gone that long without activity. Your main conversations are never deleted, nor anything that failed, was interrupted or is still running. It cannot be undone.",
+  cleanupInvalid: 'cleanupAfter must be "never" or a whole number of days or hours, such as "30d" or "12h"',
   fallbackOff: "Do nothing",
   fallbackHelp: "When a subagent replies “I can't…” instead of working, the plugin can resend the same task to an abliterated model. Automatic uses the destination's abliterated twin or the rule's fallback; Ask asks for confirmation; Do nothing leaves the rejection as is.",
   brandHelp: "Text that reveals an abliterated model in its name. If it has it and no pair, it delegates to the fallback subagent.",
@@ -1606,6 +1620,12 @@ function checkSettingsPanel(raw: Record<string, unknown>, t: (key: string) => st
     if (typeof raw.planMaxRetries === "boolean" || !Number.isInteger(n) || n < 0) {
       mustBe("mustBeNonNegativeInteger", "planMaxRetries");
     }
+  }
+  if (raw.cleanupAfter !== undefined) {
+    // Same limits as normalizeCleanup in the core (ten years).
+    const m = /^([1-9]\d{0,4})([dh])$/.exec(String(raw.cleanupAfter));
+    const valid = raw.cleanupAfter === "never" || (m !== null && Number(m[1]) <= (m[2] === "d" ? 3650 : 87600));
+    if (!valid) problems.push(t("cleanupInvalid"));
   }
   for (const key of ["autoUi", "openUi", "stopWithT3"]) {
     if (raw[key] !== undefined && typeof raw[key] !== "boolean") mustBe("mustBeBoolean", key);
@@ -4220,6 +4240,10 @@ export function DelegationsPanel() {
     : [];
   const storedFallback = text(effectiveSettings.refusalFallback) || "auto";
   const effectiveFallback = storedFallback === "preguntar" ? "ask" : storedFallback; // legacy value
+  // `cleanupAfter`: "never", "<n>d" or "<n>h"; while typing, the number may be empty.
+  const cleanupParts = /^(\d*)([dh])$/.exec(text(effectiveSettings.cleanupAfter));
+  const cleanupUnit = cleanupParts?.[2] ?? "never";
+  const cleanupAmount = cleanupParts?.[1] ?? "30";
   const defaultProvider = text(effectiveSettings.provider);
   const defaultBrand = text(effectiveSettings.mark);
   const defaultReserve = text(effectiveSettings.defaultSubagent) || "executor";
@@ -4979,6 +5003,40 @@ export function DelegationsPanel() {
                 />
               </label>
               <p className="text-[11px] text-muted-foreground">{t("fallbackHelp")}</p>
+            </div>
+            <div className="flex flex-col py-1">
+              <div className="flex items-center justify-between gap-3">
+                <span className="text-xs text-foreground">{t("cleanup")}</span>
+                <div className="flex items-center gap-1">
+                  {cleanupUnit !== "never" ? (
+                    <input
+                      type="number"
+                      min={1}
+                      step={1}
+                      className="h-6 w-16 rounded-md border border-input bg-background px-1.5 text-xs text-foreground"
+                      value={cleanupAmount}
+                      disabled={!canWrite || busy || savingSetting}
+                      onChange={(event) => changeDraft("cleanupAfter", `${event.target.value.trim()}${cleanupUnit}`)}
+                      aria-label={t("cleanupAmount")}
+                    />
+                  ) : null}
+                  <Dropdown
+                    value={cleanupUnit}
+                    options={[
+                      { value: "never", label: t("cleanupNever") },
+                      { value: "d", label: t("cleanupDays") },
+                      { value: "h", label: t("cleanupHours") },
+                    ]}
+                    isDisabled={!canWrite || busy || savingSetting}
+                    ariaLabel={t("cleanup")}
+                    className="w-44"
+                    onSettingChange={(value) =>
+                      changeDraft("cleanupAfter", value === "never" ? "never" : `${cleanupAmount}${value}`)
+                    }
+                  />
+                </div>
+              </div>
+              <p className="text-[11px] text-muted-foreground">{t("cleanupHelp")}</p>
             </div>
             <div className="flex flex-col py-1">
               <div className="flex items-center justify-between gap-3">

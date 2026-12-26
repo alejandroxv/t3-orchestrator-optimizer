@@ -715,7 +715,28 @@ function normalizeSettings(rawInput) {
     // Refresh of the model list when starting with T3 (background, at most once an hour).
     // After the refresh the abliterated -> normal twin pairs are recomputed.
     refreshModelsOnStart: raw.refreshModelsOnStart !== false,
+    // Automatic cleanup of completed subtasks: "never", "<n>d" or "<n>h". An invalid
+    // value is "never": when in doubt, nothing is deleted.
+    cleanupAfter: normalizeCleanup(raw.cleanupAfter) ?? "never",
   };
+}
+
+/** Canonical value of `cleanupAfter`, or null (must match lib/delegations-core.mjs). */
+export function normalizeCleanup(value) {
+  if (typeof value !== "string") return null;
+  const v = value.trim().toLowerCase();
+  if (v === "never") return "never";
+  const m = /^([1-9]\d{0,4})\s*([dh])$/.exec(v);
+  if (!m) return null;
+  const n = Number(m[1]);
+  return n <= (m[2] === "d" ? 3650 : 87600) ? `${n}${m[2]}` : null;
+}
+
+/** Milliseconds of a `cleanupAfter` value; 0 = never (must match lib/delegations-core.mjs). */
+export function cleanupMs(value) {
+  const v = normalizeCleanup(value);
+  if (!v || v === "never") return 0;
+  return Number(v.slice(0, -1)) * (v.endsWith("d") ? 86400000 : 3600000);
 }
 
 const DEFAULTS = normalizeSettings({});
@@ -4820,6 +4841,132 @@ function entryText(entry) {
   return "";
 }
 
+// ------------------------------------------------------------------ automatic cleanup
+//
+// Setting `cleanupAfter`: deletes the completed subtasks (OpenCode child sessions) once they
+// have been idle for that long. Main conversations are never touched, nor anything that
+// failed, was interrupted, was forked or is still running. Finished plans are deleted by the
+// interface server (lib/plans.mjs, cleanOldPlans).
+
+const CLEANUP_STATE = path.join(CONFIG_DIR, "cleanup-state.json");
+const CLEANUP_EVERY_MS = 60 * 60 * 1000;
+let cleaning = false;
+
+/** Is this session a subtask that ended well and has been idle for `limitMs`? */
+export function isCompletedSubtask(session, limitMs, now = Date.now()) {
+  const time = session?.time ?? {};
+  const idle = Number(time.idle);
+  const updated = Number(time.updated);
+  return (
+    limitMs > 0 &&
+    !!session?.id &&
+    !!session.parentID &&
+    !session.fork &&
+    session.outcome === "succeeded" &&
+    idle > 0 &&
+    updated > 0 &&
+    !(Number(time.busy) > idle) &&
+    now - Math.max(idle, updated) >= limitMs
+  );
+}
+
+/**
+ * Subtasks to delete, children before parents (deleting a session deletes its children too,
+ * so one with a descendant that must stay is kept as well).
+ */
+export function subtasksToClean(sessions, limitMs, { now = Date.now(), keep = new Set() } = {}) {
+  const children = new Map();
+  for (const s of sessions) {
+    if (!s?.parentID) continue;
+    if (!children.has(s.parentID)) children.set(s.parentID, []);
+    children.get(s.parentID).push(s);
+  }
+  const result = [];
+  const seen = new Map();
+  const visit = (s) => {
+    if (seen.has(s.id)) return seen.get(s.id);
+    seen.set(s.id, false); // a cycle (corrupt data) is never deleted
+    const free = (children.get(s.id) ?? []).map(visit).every(Boolean);
+    const ok = free && !keep.has(s.id) && isCompletedSubtask(s, limitMs, now);
+    seen.set(s.id, ok);
+    if (ok) result.push(s);
+    return ok;
+  };
+  sessions.forEach((s) => s?.id && visit(s));
+  return result;
+}
+
+/** All of OpenCode's sessions, page by page. Throws if the list could not be completed. */
+async function listAllSessions(api) {
+  const all = new Map();
+  let query = { limit: 200 };
+  for (let page = 0; page < 500; page++) {
+    const r = await api.session.list(query);
+    if (!Array.isArray(r?.data)) throw new Error("session.list did not return a list");
+    const before = all.size;
+    for (const s of r.data) if (s?.id) all.set(s.id, s);
+    if (!r.data.length || !r.cursor?.next || all.size === before) return [...all.values()];
+    query = { limit: 200, cursor: r.cursor.next };
+  }
+  throw new Error("too many sessions to list");
+}
+
+/**
+ * Deletes the completed subtasks if it is due: at most once an hour among all the plugin's
+ * instances (OpenCode loads one per folder), or right away if the setting changed.
+ * Returns the number deleted, or null if it was not its turn.
+ */
+export async function cleanOldSubtasks(api = lastApi, { now = Date.now() } = {}) {
+  const limit = settings().cleanupAfter;
+  const limitMs = cleanupMs(limit);
+  if (!limitMs || cleaning) return null;
+  if (typeof api?.session?.list !== "function" || typeof api.session.remove !== "function") return null;
+  cleaning = true;
+  try {
+    const due = withLockPlugin(() => {
+      let state = null;
+      try {
+        state = JSON.parse(fs.readFileSync(CLEANUP_STATE, "utf8"));
+      } catch {}
+      const elapsed = now - Number(state?.lastRunAt);
+      if (state?.limit === limit && elapsed >= 0 && elapsed < CLEANUP_EVERY_MS) return false;
+      fs.writeFileSync(CLEANUP_STATE, JSON.stringify({ lastRunAt: now, limit }) + "\n", "utf8");
+      return true;
+    });
+    if (!due) return null;
+
+    // A task that a plan still has in progress is the plan watchdog's business.
+    const keep = new Set();
+    for (const { sessionId } of plansOnDisk()) {
+      for (const t of readPlanFromMd(sessionId)?.tasks ?? []) {
+        if (t.childSession && t.status === "running") keep.add(String(t.childSession));
+      }
+    }
+    const kept = new Set();
+    let deleted = 0;
+    for (const s of subtasksToClean(await listAllSessions(api), limitMs, { now, keep })) {
+      if (settings().cleanupAfter !== limit) break; // changed halfway: the next round decides
+      if (kept.has(s.id)) {
+        kept.add(s.parentID);
+        continue;
+      }
+      try {
+        // Looked at again just before deleting: it may have been resumed in the meantime.
+        if (!isCompletedSubtask(await api.session.get({ sessionID: s.id }), limitMs, now)) throw new Error("it is in use again");
+        await api.session.remove({ sessionID: s.id });
+        deleted++;
+      } catch (e) {
+        kept.add(s.parentID);
+        log("cleanup.skip", { session: s.id, error: String(e?.message ?? e) });
+      }
+    }
+    if (deleted) log("cleanup.done", { deleted, limit });
+    return deleted;
+  } finally {
+    cleaning = false;
+  }
+}
+
 export default {
   id: "local.abliterated-optimizer",
   async setup(api) {
@@ -6093,6 +6240,15 @@ export default {
       log("plan.watchdog.error", String(e));
     }
 
+    // ---- Automatic cleanup of completed subtasks (setting `cleanupAfter`) -------------
+    // First look a minute after starting, so as not to slow startup; then every 5 min
+    // (cleanOldSubtasks itself decides whether it is due).
+    const cleanNow = () => cleanOldSubtasks(api).catch((e) => log("cleanup.error", String(e?.message ?? e)));
+    const firstCleanup = setTimeout(cleanNow, 60 * 1000);
+    const cleanupTimer = setInterval(cleanNow, 5 * 60 * 1000);
+    firstCleanup?.unref?.();
+    cleanupTimer?.unref?.();
+
     // ---- Cleanup when the plugin is unloaded (OpenCode graceful shutdown) ------------------
     // OpenCode v2 runs whatever setup() returns when the plugin is unloaded (e.g.
     // `opencode service stop` or a reload): it requests the UI shutdown so it dies with the
@@ -6109,6 +6265,8 @@ export default {
       try {
         if (planTimer) clearInterval(planTimer);
       } catch {}
+      clearTimeout(firstCleanup);
+      clearInterval(cleanupTimer);
       stopRemoteUi();
     };
   },

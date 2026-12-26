@@ -401,6 +401,24 @@
             </p>
           </div>
 
+          <div class="field">
+            <label for="set-cleanup-unit" data-i18n="settings.cleanup">Delete what is completed</label>
+            <div class="field__inline">
+              <select id="set-cleanup-unit" aria-describedby="set-cleanup-help">
+                <option value="never" data-i18n="settings.cleanupNever">Never</option>
+                <option value="d" data-i18n="settings.cleanupDays">After some days</option>
+                <option value="h" data-i18n="settings.cleanupHours">After some hours</option>
+              </select>
+              <input type="number" id="set-cleanup-amount" min="1" step="1" value="30" hidden
+                     aria-label="Number of days or hours" data-i18n="settings.cleanupAmount" data-i18n-attr="aria-label" />
+            </div>
+            <p class="help" id="set-cleanup-help" data-i18n="settings.cleanupHelp">
+              Deletes OpenCode subtasks that ended well and plans that finished or were cancelled, once they
+              have gone that long without activity. Your main conversations are never deleted, nor anything that
+              failed, was interrupted or is still running. <strong>It cannot be undone.</strong>
+            </p>
+          </div>
+
           <div class="grid">
             <div class="field">
               <label for="set-mark" data-i18n="settings.mark">Mark of the abliterated models</label>

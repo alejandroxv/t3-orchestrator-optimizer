@@ -1105,6 +1105,21 @@ export async function start({
     }
   }
 
+  // ---- Automatic cleanup of finished plans (setting `cleanupAfter`) ---------
+  // OpenCode's subtasks are deleted by the plugin, which is the one with access to its sessions.
+  const cleanPlans = () => {
+    try {
+      const deleted = plans.cleanOldPlans(folder, core.cleanupMs(core.loadSettings(folder).settings.cleanupAfter));
+      if (deleted.length) log(`cleanup.plans ${JSON.stringify(deleted)}`);
+    } catch (e) {
+      log(`cleanup.plans.error ${String(e?.message ?? e)}`);
+    }
+  };
+  const firstCleanup = setTimeout(cleanPlans, 60 * 1000);
+  const cleanupTimer = setInterval(cleanPlans, 60 * 60 * 1000);
+  firstCleanup.unref();
+  cleanupTimer.unref();
+
   // ---- T3 plan watchdog (outside OpenCode: works for any provider) ---------
   let watchdog = null;
   if (t3Watchdog) {
@@ -1186,6 +1201,8 @@ export async function start({
     isClosed = true;
     if (timer) clearTimeout(timer);
     if (watchdog) watchdog.stop();
+    clearTimeout(firstCleanup);
+    clearInterval(cleanupTimer);
     if (poll) clearInterval(poll);
     let relaunched = false;
     const relaunchOnce = () => {
