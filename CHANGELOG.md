@@ -52,8 +52,20 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versio
 - Data files written by older versions (plans, session context, capabilities, destinations,
   UI state, coordination claims…) are still read: legacy Spanish keys are migrated on read.
 
+### Added
+
+- **Progress window for the native panel rebuild (Windows)**: steps, live log, errors and Retry.
+  `t3/native/build.mjs --launch` opens it from the command line.
+- **Settings backup on every native panel rebuild**, in `<config>/backups/t3-rebuild-<date>/` (last
+  10). When it finishes, missing or broken files are restored, and rules saved by a pre-3.1 panel in
+  `delegaciones.json` after the migration are recovered.
+
 ### Fixed
 
+- After a T3 update, the rebuild was not offered if the panel had been built before 3.1 (its
+  fingerprint has the old Spanish name) or if T3 had gone back to its own interface.
+- Importing rules exported by a version before 3.1 (Spanish keys) rejected all of them.
+- A rebuild whose process died blocked new ones for 30 minutes.
 - Native panel: the Rules, Settings, Catalog and Destinations tabs rendered nothing.
 - Native panel: the import notice and the missing-agent warning crashed (undefined variables).
 - Plugin: wrong label shown for external destinations.

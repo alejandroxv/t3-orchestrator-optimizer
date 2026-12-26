@@ -371,10 +371,11 @@ descarga el código de T3 de la misma versión que tienes instalada:
 ```bash
 node t3/native/build.mjs              # compila en ~/.config/opencode/t3-frontend-native
 node t3/native/build.mjs --check      # ¿hay que reconstruir tras actualizar T3?
+node t3/native/build.mjs --launch     # en segundo plano, con ventana de progreso (Windows)
 ```
 
 Al terminar, T3 pasa a usar `~/.config/opencode/t3-frontend-native` solo (en el momento si T3 está
-cerrado y, si no, cuando lo cierres). Cuando T3 se actualiza, el panel avisa y pide confirmación antes de reconstruir (nunca lo hace solo). El panel nativo se compila desde un
+cerrado y, si no, cuando lo cierres). Cuando T3 se actualiza, el panel avisa y pide confirmación antes de reconstruir (nunca lo hace solo). En Windows, una ventana muestra la recompilación: pasos, registro en directo, errores y un botón Reintentar. El panel nativo se compila desde un
 clon de este repositorio: el ZIP portable no incluye `t3/native/`.
 
 ### 4. Hook de Claude Code (automático)

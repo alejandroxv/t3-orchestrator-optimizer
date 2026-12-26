@@ -370,11 +370,12 @@ Node) and downloads T3's source code for the same version you have installed:
 ```bash
 node t3/native/build.mjs              # builds into ~/.config/opencode/t3-frontend-native
 node t3/native/build.mjs --check      # does it need rebuilding after a T3 update?
+node t3/native/build.mjs --launch     # in the background, with a progress window (Windows)
 ```
 
 When it finishes, T3 switches to `~/.config/opencode/t3-frontend-native` by itself (right away if
 T3 is closed, otherwise when you close it). When T3 updates, the panel warns you and asks for confirmation before rebuilding (it never does it by
-itself). The native panel is built from a clone of this repository; the portable ZIP does not
+itself). On Windows a window shows the rebuild: steps, live log, errors and a Retry button. The native panel is built from a clone of this repository; the portable ZIP does not
 include `t3/native/`.
 
 ### 4. Claude Code hook (automatic)

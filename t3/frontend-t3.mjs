@@ -674,7 +674,7 @@ export function spawnWaiter({
  * would die exactly when it is needed. Win32_Process.Create (WMI) starts the process from the WMI
  * service, outside that job. Returns the pid, or null if it could not (the caller falls back).
  */
-function spawnOutsideJob(exe, args) {
+export function spawnOutsideJob(exe, args) {
   const quote = (a) => `"${String(a).replace(/"/g, '\\"')}"`;
   const commandLine = [exe, ...args].map(quote).join(" ").replace(/'/g, "''");
   const ps =

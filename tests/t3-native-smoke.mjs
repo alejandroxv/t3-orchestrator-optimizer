@@ -12,6 +12,7 @@ const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "t3-native-"));
 // Fake T3 desktop settings (customFrontend) and no real notices.
 process.env.T3CODE_HOME = path.join(tmp, "t3home");
 process.env.ABLITERATED_OPTIMIZER_NO_T3_NOTICE = "1";
+process.env.ABLITERATED_OPTIMIZER_NO_WINDOW = "1";
 
 const m = await import("../lib/t3-native.mjs");
 
@@ -60,6 +61,45 @@ console.log("\n=== t3-native: state ===");
   e = m.nativeState({ dir, t3Version: "0.1.17" });
   check("different panel sources: improvements (not urgent)", e.improvements && !e.outdated && e.needsRebuild);
   m.writeFingerprint(destination, { t3Version: "0.1.17", packageDir: e.packageDir });
+
+  // T3 back on its own interface: only offered if the panel had been activated and is outdated.
+  const auto = path.join(dir, "t3-frontend-auto.json");
+  activate(false);
+  check("never activated: an old build is not offered", !m.nativeState({ dir, t3Version: "0.1.18" }).needsRebuild);
+  fs.writeFileSync(auto, JSON.stringify({ directory: destination, appliedAt: new Date().toISOString() }));
+  e = m.nativeState({ dir, t3Version: "0.1.18" });
+  check("restored after a T3 update: the rebuild is offered", !e.active && e.retired && e.outdated && e.needsRebuild, JSON.stringify(e));
+  check("restored with the panel up to date: respected", !m.nativeState({ dir, t3Version: "0.1.17" }).needsRebuild);
+  fs.writeFileSync(t3Settings, JSON.stringify({ customFrontend: { directory: tmp } }));
+  check("with another custom frontend it is not offered", !m.nativeState({ dir, t3Version: "0.1.18" }).needsRebuild);
+  fs.rmSync(auto);
+  activate(true);
+
+  // Builds made before 3.1 left the fingerprint with its Spanish name and keys.
+  fs.rmSync(path.join(destination, m.NATIVE_FINGERPRINT));
+  fs.writeFileSync(path.join(destination, ".delegaciones-nativo.json"), JSON.stringify({ version: 1, versionT3: "0.1.16", compilado: "2026-01-01T00:00:00Z" }));
+  e = m.nativeState({ dir, t3Version: "0.1.18" });
+  check("reads the fingerprint with its old name", e.builtVersion === "0.1.16" && e.outdated && !e.noFingerprint, JSON.stringify(e));
+  fs.rmSync(path.join(destination, ".delegaciones-nativo.json"));
+  m.writeFingerprint(destination, { t3Version: "0.1.17", packageDir: e.packageDir });
+}
+
+console.log("\n=== t3-native: progress window ===");
+{
+  let started = null;
+  const start = (exe, args) => ((started = { exe, args }), 1234);
+  check("ABLITERATED_OPTIMIZER_NO_WINDOW=1: no window", m.openProgressWindow({ dir, start }) === false && started === null);
+  delete process.env.ABLITERATED_OPTIMIZER_NO_WINDOW;
+  const opened = m.openProgressWindow({ dir, start });
+  if (process.platform === "win32") {
+    const config = JSON.parse(fs.readFileSync(path.join(dir, m.WINDOW_NAME), "utf8"));
+    check("Windows: starts the window with its configuration", opened && started.args.includes(path.join(dir, m.WINDOW_NAME)) && config.texts.steps.length === 5);
+    check("the files the window needs exist", fs.existsSync(config.launcher) && fs.existsSync(started.args[started.args.indexOf("-File") + 1]));
+    check("if it cannot be started it says so", m.openProgressWindow({ dir, start: () => null }) === false);
+  } else check("other systems: no window", opened === false && started === null);
+  process.env.ABLITERATED_OPTIMIZER_NO_WINDOW = "1";
+  const ps1 = fs.readFileSync(new URL("../t3/native/progress-window.ps1", import.meta.url), "utf8");
+  check("progress-window.ps1 is plain ASCII (PowerShell 5.1)", /^[\x00-\x7F]*$/.test(ps1));
 }
 
 console.log("\n=== t3-native: job ===");
@@ -75,6 +115,10 @@ console.log("\n=== t3-native: job ===");
   check("a legacy en_curso job from an hour ago is considered dead", m.readWork(dir)?.status === "error", JSON.stringify(m.readWork(dir)));
   fs.writeFileSync(path.join(dir, m.JOB_NAME), JSON.stringify({ estado: "en_curso", inicio: new Date().toISOString() }));
   check("a recent legacy en_curso job is read as running", m.readWork(dir)?.status === "running", JSON.stringify(m.readWork(dir)));
+  m.writeWork(dir, { status: "running", start: new Date().toISOString(), pid: 2 ** 30 });
+  check("a running job whose process no longer exists is considered dead", m.readWork(dir)?.status === "error");
+  m.writeWork(dir, { status: "running", start: new Date().toISOString(), pid: process.pid });
+  check("a running job whose process is alive is running", m.readWork(dir)?.status === "running");
   m.writeWork(dir, { status: "running", start: new Date().toISOString() });
   const r = m.launchRebuild({ dir });
   check("does not launch two rebuilds at once", !r.ok && /en marcha/.test(r.error), JSON.stringify(r));
@@ -126,6 +170,56 @@ console.log("\n=== t3-native: notice with confirmation ===");
   });
   check("with a rebuild in progress it does not ask", r.done === "nothing" && questions === 2);
   check("notifyInBackground respects ABLITERATED_OPTIMIZER_NO_T3_NOTICE", m.notifyInBackground(dir) === false);
+}
+
+console.log("\n=== t3-native: settings backup ===");
+{
+  const d = path.join(tmp, "settings");
+  fs.mkdirSync(d, { recursive: true });
+  const file = (n) => path.join(d, n);
+  const put = (n, doc, ageMs = 0) => {
+    fs.writeFileSync(file(n), typeof doc === "string" ? doc : JSON.stringify(doc));
+    const t = new Date(Date.now() - ageMs);
+    fs.utimesSync(file(n), t, t);
+  };
+  const rulesNow = () => JSON.parse(fs.readFileSync(file("delegations.json"), "utf8")).rules;
+  check("nothing to back up: no folder", m.backupSettings(d).folder === null && !fs.existsSync(file("backups")));
+
+  put("delegations.json", { version: 1, rules: [] }, 60_000);
+  put("abliterated-optimizer.json", { enabled: true, alwaysPlan: true }, 60_000);
+  put("delegaciones.json", {
+    version: 1,
+    reglas: [{ id: "r-old", modelo: "refuseless/qwen4-35b-abliterated", tipo: "externo", destino: "claudeAgent/claude-opus-5-5", contexto: "brief", respaldo: "agente:ejecutor-qwen4", habilitada: true }],
+  }, 30_000);
+  const b = m.backupSettings(d);
+  check("backs up the settings, old names included", ["delegations.json", "abliterated-optimizer.json", "delegaciones.json"].every((f) => fs.existsSync(path.join(b.folder, f))));
+
+  fs.rmSync(file("abliterated-optimizer.json"));
+  let r = m.restoreSettings(d, b);
+  check("a missing file is restored", r.restored.join() === "abliterated-optimizer.json" && JSON.parse(fs.readFileSync(file("abliterated-optimizer.json"), "utf8")).alwaysPlan === true);
+  check("rules saved by the old panel after the migration are recovered", r.rules.join() === "r-old" && rulesNow()[0]?.destination === "claudeAgent/claude-opus-5-5" && rulesNow()[0]?.type === "external", JSON.stringify(rulesNow()));
+  r = m.restoreSettings(d, b);
+  check("doing it again changes nothing", !r.restored.length && !r.rules.length && rulesNow().length === 1);
+
+  put("delegations.json", { version: 1, rules: [] });
+  r = m.restoreSettings(d, b);
+  check("rules deleted by the user do not come back", !r.rules.length && !r.restored.length && rulesNow().length === 0);
+  put("abliterated-optimizer.json", { enabled: false });
+  m.restoreSettings(d, b);
+  check("settings changed during the build are kept", JSON.parse(fs.readFileSync(file("abliterated-optimizer.json"), "utf8")).enabled === false);
+  put("abliterated-optimizer.json", "{ broken");
+  r = m.restoreSettings(d, b);
+  check("a broken file is restored", r.restored.join() === "abliterated-optimizer.json");
+
+  put("destinos.json", { version: 1, fuente: "t3", locales: [], externos: [] });
+  r = m.restoreSettings(d, b);
+  check("destinations with only their old name are recovered, once", r.restored.join() === "destinations.json" && !m.restoreSettings(d, b).restored.length);
+
+  for (let i = 0; i < 12; i++) m.backupSettings(d, { now: new Date(Date.now() + i * 1000) });
+  fs.mkdirSync(file("backups/mine"));
+  m.backupSettings(d, { now: new Date(Date.now() + 60_000) });
+  const names = fs.readdirSync(file("backups"));
+  check("keeps the last 10 copies and nothing else is deleted", names.filter((n) => n.startsWith("t3-rebuild-")).length === 10 && names.includes("mine"), names.join());
 }
 
 console.log("\n=== t3-native: translation merge ===");

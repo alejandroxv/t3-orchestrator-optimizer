@@ -1608,7 +1608,23 @@ confirmation**:
   (state, and whether there are package improvements not yet installed) for the panel to read.
   The web interface has to be running: it starts by itself when a thread opens with the
   `delegations` MCP.
-- **CLI.** `node t3/native/build.mjs --check [--json]` (exits 3 if a rebuild is advisable).
+- **CLI.** `node t3/native/build.mjs --check [--json]` (exits 3 if a rebuild is advisable);
+  `--launch` starts the rebuild in the background with the progress window.
+- **Progress window (Windows).** However the rebuild was requested, a native window
+  (`t3/native/progress-window.ps1`) shows the five steps with their times, the live log and the
+  result or the error, with Retry, Open log and Copy log. It runs outside T3's process job, so it
+  stays open if T3 closes; if that interrupts the build, it says so. It replaces the final dialog.
+  `ABLITERATED_OPTIMIZER_NO_WINDOW=1` disables it.
+- **Settings backup.** Before building, rules, settings, destinations, conversation context and the
+  web interface's port and token are copied to `<config>/backups/t3-rebuild-<date>/` (the last 10
+  are kept; if the copy fails, nothing is built). When it finishes, files that are missing or
+  unreadable are restored; readable ones are left as they are, since you may have changed them
+  meanwhile. Rules that a panel from before 3.1 saved in `delegaciones.json` later than the current
+  `delegations.json` are imported, and settings or destinations that only exist with their old name
+  are copied to the current one. T3's own settings are not touched by the rebuild.
+- **After Restore Bundled Frontend.** If the panel had been activated, T3 is on its own interface
+  and the build is for another T3 version, the rebuild is offered too (an old panel may not load in
+  a new T3). With the panel up to date, or with another custom frontend, nothing is offered.
 
 The rebuild adapts by itself to whatever can be adapted: if the patch doesn't apply cleanly, a
 3-way merge is tried; if only the translations clash (both sides add keys), they are merged
@@ -2197,6 +2213,7 @@ tests/threads-smoke.mjs         T3 Code threads and OpenCode sessions
 tests/migration-smoke.mjs       detection and replacement of v1/v2 installations
 tests/plan-t3-smoke.mjs         plans in T3 threads of any provider (MCP, watchdog, hook)
 tests/capabilities-smoke.mjs    model capability map
+t3/native/progress-window.ps1   native Windows window that follows the rebuild
 tests/audit-watchdog-smoke.mjs  plan watchdog audit
 tests/t3-native-smoke.mjs       version detection and rebuild of the native panel
 

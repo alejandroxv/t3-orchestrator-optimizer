@@ -26,6 +26,8 @@
 //   --sourcemaps         keeps the .map files (to debug with DevTools)
 //   --job <file>         job state file to update (used by lib/t3-native.mjs)
 //   --notify             system dialog with the result when it finishes
+//   --launch             does it in the background and follows it in a window (Windows); with
+//                        --no-window, without it. --dir <dir>: configuration folder
 //   The old Spanish flags are still accepted: --ayuda, --comprobar, --destino, --guardar-parche,
 //   --mapas, --trabajo, --avisar.
 
@@ -51,6 +53,9 @@ import {
   mergeTranslations,
   notifyUser,
   installedT3Version,
+  launchRebuild,
+  backupSettings,
+  restoreSettings,
 } from "../../lib/t3-native.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -137,6 +142,7 @@ const VALUE_FLAGS = {
   "--cache": "cache",
   "--destination": "destination",
   "--job": "job",
+  "--dir": "dir",
   "--destino": "destination",
   "--trabajo": "job",
 };
@@ -179,6 +185,9 @@ Options:
   --sourcemaps         keeps the .map files (to debug with DevTools)
   --job <file>         job state file to update (used by the rebuild launcher)
   --notify             system dialog with the result when it finishes
+  --launch             builds in the background and shows the progress in a window (Windows)
+  --no-window          with --launch: without the window
+  --dir <dir>          with --launch: configuration folder (default ${defaultDir()})
   -h, --help           this help
 `,
     `build.mjs — compila la interfaz de T3 Code con «Delegaciones» como superficie nativa del
@@ -199,6 +208,9 @@ Opciones:
   --sourcemaps         conserva los .map (para depurar con DevTools)
   --job <fichero>      fichero de estado del trabajo a actualizar (lo usa el lanzador)
   --notify             diálogo del sistema con el resultado al terminar
+  --launch             compila en segundo plano y muestra el progreso en una ventana (Windows)
+  --no-window          con --launch: sin la ventana
+  --dir <dir>          con --launch: carpeta de configuración (defecto ${defaultDir()})
   -h, --help           esta ayuda
 `,
   );
@@ -420,6 +432,12 @@ async function main() {
   }
   if (a.flags.has("--save-patch")) return savePatch(cache);
   if (a.flags.has("--check")) return check(a);
+  if (a.flags.has("--launch")) {
+    const r = launchRebuild({ dir: path.resolve(a.dir ?? defaultDir()), window: !a.flags.has("--no-window") });
+    if (!r.ok) throw new Error(r.error);
+    console.log(L("Rebuild started in the background.", "Recompilación iniciada en segundo plano."));
+    return;
+  }
 
   const asar = defaultAsarPath();
   const version = a.version ?? installedVersion(asar);
@@ -432,6 +450,9 @@ async function main() {
     );
   }
   const destination = path.resolve(a.destination ?? defaultDestination());
+  // If the configuration cannot be copied, nothing is built.
+  const backup = backupSettings(defaultDir());
+  if (backup.folder) console.log(L(`Settings backed up in ${backup.folder}`, `Ajustes guardados en ${backup.folder}`));
 
   step(L(`1/5 T3 code v${version}`, `1/5 código de T3 v${version}`));
   prepareCache(cache, `v${version}`);
@@ -451,6 +472,9 @@ async function main() {
   publish(dist, destination);
   writeFingerprint(destination, { t3Version: version, packageDir: path.resolve(HERE, "..", "..") });
 
+  const settingsMessage = putSettingsBack(backup);
+  if (settingsMessage) console.log(settingsMessage);
+
   console.log(L(`\nDone: ${destination}`, `\nListo: ${destination}`));
   // T3 is switched to the native panel by itself (only with the default folder).
   let activation = null;
@@ -466,7 +490,26 @@ async function main() {
     console.log(L("In T3: View -> Use Custom Frontend… and choose that folder.", "En T3: View -> Use Custom Frontend… y elige esa carpeta."));
   }
   console.log(L("To go back: View -> Restore Bundled Frontend.", "Para volver: View -> Restore Bundled Frontend."));
-  return { version, destination };
+  const activated = activation && (activation.status !== "none" || activation.code === "active") ? activationMessage(activation) : "";
+  return { version, destination, message: [activated, settingsMessage].filter(Boolean).join("\n\n") };
+}
+
+/** Restores the configuration and says what happened. A problem here does not spoil the build. */
+function putSettingsBack(backup) {
+  const lines = [];
+  try {
+    const r = restoreSettings(defaultDir(), backup);
+    if (r.restored.length) lines.push(L(`Settings restored: ${r.restored.join(", ")}.`, `Ajustes restaurados: ${r.restored.join(", ")}.`));
+    if (r.rules.length) {
+      lines.push(L(`Rules recovered from the previous panel: ${r.rules.length}.`, `Reglas recuperadas del panel anterior: ${r.rules.length}.`));
+    }
+    for (const c of r.conflicts) lines.push(`  ~ ${c}`);
+    if (!lines.length && backup.folder) lines.push(L("Your settings are kept as they were.", "Tus ajustes se conservan como estaban."));
+  } catch (e) {
+    lines.push(L(`The settings could not be checked: ${e.message}`, `No se pudieron comprobar los ajustes: ${e.message}`));
+  }
+  if (backup.folder) lines.push(L(`Backup: ${backup.folder}`, `Copia de seguridad: ${backup.folder}`));
+  return lines.join("\n");
 }
 
 function samePath(a, b) {
@@ -532,7 +575,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   main()
     .then((r) => {
       if (!r?.version) return;
-      record({ status: "ok", t3Version: r.version, destination: r.destination });
+      record({ status: "ok", t3Version: r.version, destination: r.destination, message: r.message });
       if (a.flags.has("--notify")) {
         notifyUser(
           L("Delegations · panel rebuilt", "Delegaciones · panel reconstruido"),

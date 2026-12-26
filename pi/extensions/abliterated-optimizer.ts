@@ -227,7 +227,7 @@ function getConfig(): NormalizedConfig {
 function normalizeRule(r: unknown): Rule | null {
 	if (!r || typeof r !== "object" || Array.isArray(r)) return null;
 	const obj = r as Record<string, unknown>;
-	const model = String(obj.model ?? obj["model"] ?? "").trim().toLowerCase();
+	const model = String(obj.model ?? obj["modelo"] ?? "").trim().toLowerCase();
 	const rawType = String(obj.type ?? obj["tipo"] ?? "").trim().toLowerCase();
 	// Canonical types (English) with the legacy Spanish ones as aliases.
 	const type = (rawType === "agente" ? "agent" : rawType === "modelo" ? "model" : rawType === "externo" ? "external" : rawType) as RuleType;

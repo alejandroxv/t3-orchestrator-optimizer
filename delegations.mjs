@@ -122,7 +122,7 @@ function failUsage(msg) {
 
 function ruleText(r) {
   const active = (r.enabled ?? r["habilitada"]) !== false;
-  const model = String(r.model ?? r["model"] ?? "");
+  const model = String(r.model ?? r["modelo"] ?? "");
   const type = String(r.type ?? r["tipo"] ?? "");
   const destination = String(r.destination ?? r["destino"] ?? "");
   const context = r.context ?? r["contexto"];

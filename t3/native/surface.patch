@@ -1,8 +1,8 @@
 diff --git a/apps/web/src/closedViewStore.ts b/apps/web/src/closedViewStore.ts
-index a71e597a..2f316ee9 100644
+index a27a0ea..2201919 100644
 --- a/apps/web/src/closedViewStore.ts
 +++ b/apps/web/src/closedViewStore.ts
-@@ -66,6 +66,7 @@ const isClosedViewEntry = (entry: unknown): entry is ClosedViewEntry => {
+@@ -64,6 +64,7 @@ const isClosedViewEntry = (entry: unknown): entry is ClosedViewEntry => {
      case "files":
      case "pull-requests":
      case "subagents":
@@ -11,10 +11,10 @@ index a71e597a..2f316ee9 100644
      case "preview":
        return surface.resourceId === null || typeof surface.resourceId === "string";
 diff --git a/apps/web/src/components/ChatView.tsx b/apps/web/src/components/ChatView.tsx
-index b44df176..8c39b9ed 100644
+index c2dc3f3..ce5efba 100644
 --- a/apps/web/src/components/ChatView.tsx
 +++ b/apps/web/src/components/ChatView.tsx
-@@ -2935,6 +2935,7 @@ export default function ChatView(props: ChatViewProps) {
+@@ -2911,6 +2911,7 @@ export default function ChatView(props: ChatViewProps) {
      addPullRequestSurfaceStable,
      addPullRequestsSurfaceStable,
      addSubagentsSurfaceStable,
@@ -22,7 +22,7 @@ index b44df176..8c39b9ed 100644
      closePreviewPanelStable,
      copyRightPanelFilePathStable,
      createBrowserSurface,
-@@ -4927,6 +4928,7 @@ export default function ChatView(props: ChatViewProps) {
+@@ -4995,6 +4996,7 @@ export default function ChatView(props: ChatViewProps) {
            onAddDevice={addDeviceSurfaceStable}
            onAddSubagents={isServerThread ? addSubagentsSurfaceStable : undefined}
            onAddSideChat={sideChatsOffered ? openSideChatStable : undefined}
@@ -31,10 +31,10 @@ index b44df176..8c39b9ed 100644
            terminalAvailable={activeProject !== null && canOperateTerminal}
            diffAvailable={diffAvailable}
 diff --git a/apps/web/src/components/RightPanelTabs.tsx b/apps/web/src/components/RightPanelTabs.tsx
-index a30422e3..51698488 100644
+index 0933370..8616597 100644
 --- a/apps/web/src/components/RightPanelTabs.tsx
 +++ b/apps/web/src/components/RightPanelTabs.tsx
-@@ -58,6 +58,7 @@ import {
+@@ -54,6 +54,7 @@ import {
    TerminalSquare,
    Volume2Icon,
    VolumeOffIcon,
@@ -42,7 +42,7 @@ index a30422e3..51698488 100644
    WorkflowIcon,
  } from "lucide-react";
  import {
-@@ -187,6 +188,8 @@ export interface RightPanelTabsProps {
+@@ -183,6 +184,8 @@ export interface RightPanelTabsProps {
    onAddSubagents?: (() => void) | undefined;
    /** Absent where side chats are not offered. */
    onAddSideChat?: (() => void) | undefined;
@@ -51,7 +51,7 @@ index a30422e3..51698488 100644
    browserAvailable: boolean;
    terminalAvailable: boolean;
    diffAvailable: boolean;
-@@ -381,6 +384,7 @@ function RightPanelEmptyState(props: {
+@@ -378,6 +381,7 @@ function RightPanelEmptyState(props: {
    onAddSubagents?: (() => void) | undefined;
    /** Absent where side chats are not offered. */
    onAddSideChat?: (() => void) | undefined;
@@ -59,7 +59,7 @@ index a30422e3..51698488 100644
    browserAvailable: boolean;
    terminalAvailable: boolean;
    diffAvailable: boolean;
-@@ -483,6 +487,19 @@ function RightPanelEmptyState(props: {
+@@ -480,6 +484,19 @@ function RightPanelEmptyState(props: {
            },
          ]
        : []),
@@ -79,7 +79,7 @@ index a30422e3..51698488 100644
    ] as const;
  
    type SurfaceAction = (typeof actions)[number];
-@@ -683,6 +700,8 @@ function surfaceTitle(
+@@ -680,6 +697,8 @@ function surfaceTitle(
        return resolve(msg("Linked items"));
      case "subagents":
        return resolve(msg("Subagents"));
@@ -88,7 +88,7 @@ index a30422e3..51698488 100644
      case "issue":
        // A git host numbers its issues; a tracker with keys of its own, such as Linear, names them.
        return /^\d+$/.test(surface.key) ? `#${surface.key}` : surface.key;
-@@ -785,6 +804,8 @@ function SurfaceIcon({
+@@ -782,6 +801,8 @@ function SurfaceIcon({
        );
      case "pull-requests":
        return <PullRequestGlyph.link className="size-3 shrink-0" />;
@@ -97,7 +97,7 @@ index a30422e3..51698488 100644
      case "subagents":
        return (
          <>
-@@ -1446,6 +1467,18 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
+@@ -1451,6 +1472,18 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
            },
          ]
        : []),
@@ -116,7 +116,7 @@ index a30422e3..51698488 100644
    ] as const;
    const canAddSurface = addSurfaceActions.some((action) => action.available);
  
-@@ -1992,6 +2025,7 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
+@@ -1998,6 +2031,7 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
              onAddDevice={props.onAddDevice}
              onAddSubagents={props.onAddSubagents}
              onAddSideChat={props.onAddSideChat}
@@ -125,10 +125,10 @@ index a30422e3..51698488 100644
              terminalAvailable={props.terminalAvailable}
              diffAvailable={props.diffAvailable}
 diff --git a/apps/web/src/components/chat/RightPanelSurfaceContent.tsx b/apps/web/src/components/chat/RightPanelSurfaceContent.tsx
-index c22532ac..b5bb1f98 100644
+index 5579c78..049296b 100644
 --- a/apps/web/src/components/chat/RightPanelSurfaceContent.tsx
 +++ b/apps/web/src/components/chat/RightPanelSurfaceContent.tsx
-@@ -16,6 +16,7 @@ import { lazy, Suspense } from "react";
+@@ -15,6 +15,7 @@ import { lazy, Suspense, useState } from "react";
  import { LinkedThreadPane } from "./LinkedThreadPane";
  import SideThreadPane from "./SideThreadPane";
  import { ThreadSubagentsPanel } from "./ThreadSubagentsPanel";
@@ -136,7 +136,7 @@ index c22532ac..b5bb1f98 100644
  import type { ComposerImageAttachment, DraftId } from "../../composerDraftStore";
  import type { ShortcutMatchContext } from "../../keybindings";
  import { trackRequiredChunkLoad } from "../../lib/chunkReloadGuard";
-@@ -266,6 +267,8 @@ export function RightPanelSurfaceContent(props: {
+@@ -409,6 +410,8 @@ function SelectedSurface(props: RightPanelSurfaceContentProps) {
        );
      case "subagents":
        return <ThreadSubagentsPanel key={scopedThreadKey(threadRef)} threadRef={threadRef} />;
@@ -146,10 +146,10 @@ index c22532ac..b5bb1f98 100644
        // Not lazy: revealing a suspended tiptap editor tears down its view and crashes the composer.
        return (
 diff --git a/apps/web/src/components/chat/useRightPanelActions.ts b/apps/web/src/components/chat/useRightPanelActions.ts
-index 135b4bf9..46630012 100644
+index 7f0bce5..b312ee8 100644
 --- a/apps/web/src/components/chat/useRightPanelActions.ts
 +++ b/apps/web/src/components/chat/useRightPanelActions.ts
-@@ -193,6 +193,11 @@ export function useRightPanelActions(input: RightPanelActionsInput) {
+@@ -186,6 +186,11 @@ export function useRightPanelActions(input: RightPanelActionsInput) {
      useRightPanelStore.getState().open(activeThreadRef, "subagents");
    };
    const addSubagentsSurfaceStable = useStableCallback(addSubagentsSurface);
@@ -161,7 +161,7 @@ index 135b4bf9..46630012 100644
    const addDeviceSurface = () => {
      if (!activeThreadRef) return;
      if (needsDeviceSetup(readLoadedDeviceState(activeThreadRef.environmentId), serverSettings)) {
-@@ -385,6 +390,7 @@ export function useRightPanelActions(input: RightPanelActionsInput) {
+@@ -375,6 +380,7 @@ export function useRightPanelActions(input: RightPanelActionsInput) {
      addPullRequestSurfaceStable,
      addPullRequestsSurfaceStable,
      addSubagentsSurfaceStable,
@@ -170,15 +170,338 @@ index 135b4bf9..46630012 100644
      copyRightPanelFilePathStable,
      createBrowserSurface,
 diff --git a/apps/web/src/i18n/translations/en.json b/apps/web/src/i18n/translations/en.json
-index a89059b1..9b26369a 100644
+index d25251d..25e2e84 100644
 --- a/apps/web/src/i18n/translations/en.json
 +++ b/apps/web/src/i18n/translations/en.json
-@@ -23463,5 +23463,112 @@
-   "db7510b9fd01d062": "Overrides",
-   "4b0d04596075e4c8": "Every repository uses the default account. Add an override to use another login for one owner or repository.",
-   "1c62629150f90c20": "All of this owner's repositories",
--  "d474542c17ada902": "Add override"
-+  "d474542c17ada902": "Add override",
+@@ -12605,5 +12605,434 @@
+   "bb1270b2126e33f3": ["On ", ["count"], " environments"],
+   "7411bdeb7cecff5d": ["Sign out all other clients on ", ["environment"], "?"],
+   "a3ba97233cdeb61c": ["Sign out all other clients on ", ["count"], " environments?"],
+-  "5effc6199cade99e": ["Links from other machines stop working: ", ["machines"], "."]
++  "5effc6199cade99e": ["Links from other machines stop working: ", ["machines"], "."],
++  "50bf2c8a1914d74d": "No longer registered on this server",
++  "ff740b9a85183f7a": "Runs as part of other workflows",
++  "3a22d6e521b377c5": "Started by hand",
++  "8aa55921887920b0": ["Starts on ",["triggers"]],
++  "7c3356f5c9b20257": "<1m",
++  "be0b1613de92e6ea": [["count"],"m"],
++  "2623428ac6566efa": [["count"],"h"],
++  "0494da6b334ce1dc": [["count"],"d"],
++  "38d3b175ee996092": "Account usage from Cursor",
++  "bbcaa620cee86923": [["attempt","plural",{"one":["Provider recovered (",["progress"]," retries)"],"other":["Provider recovered (",["progress"]," retries)"]}]],
++  "4eabca0c205a03e4": [["attempt","plural",{"one":["Usage limit reached after ",["progress"]," retries"],"other":["Usage limit reached after ",["progress"]," retries"]}]],
++  "16c4ec04bb4ced1f": [["attempt","plural",{"one":["Provider error after ",["progress"]," retries"],"other":["Provider error after ",["progress"]," retries"]}]],
++  "e30ed48a0b98a0ca": ["Retrying in ",["delay"],"ms."],
++  "6a566abbb26c0730": ["Retrying in ",["delay"],"s."],
++  "ca25a5a511f44f1f": ["Run ",{"i":1,"v":"v"}],
++  "93fa9502d3486944": "Project actions",
++  "4951ced799fd3053": "Add project action…",
++  "4b560e8031503fc3": "Attach files or a folder",
++  "8c2d81e40e6a8454": [{"i":1,"v":"v"}," ",{"i":2,"v":"v"},{"t":"ArrowRightIcon","i":3},{"i":4,"v":"v"}," tokens"],
++  "1ef62b9636671aea": ["Context compacted ",{"i":1,"v":"v"},{"t":"ArrowRightIcon","i":2},{"i":3,"v":"v"}," tokens"],
++  "264293d91243f251": ["Open in ",{"i":1,"v":"v"}],
++  "d951cb8c12ccd52e": "Open in…",
++  "ded43a280aed9f20": "Open thread",
++  "d31763024acacb68": ["Delegated from ",["label"],". Connect to it to open the parent thread."],
++  "31c8f30f37ec949b": "Delegated from a linked environment. Connect to it to open the parent thread.",
++  "d9f5bf8eeef91a04": ["Remove ",["name"]," from the message?\nIt is referenced in your text; removing it also removes every reference."],
++  "4d88bf4222a02fd6": "Remove this image from the message?\nIt is referenced in your text; removing it also removes every reference.",
++  "75fbeae8ec601c58": "Versions unavailable",
++  "43fcfd1dcb02d09d": "Versions",
++  "23ff609ac6345c85": ["Managed by ",["owner"],"."],
++  "5bcb1854d06fdb27": [["hidden"]," hidden"],
++  "fafa2027faa4bc6f": "Installs with the official installer.",
++  "b089e0792d542bed": ["T3 Code collects pseudonymous product usage data to improve the app. To opt out, see the"," ",{"t":"a","i":1,"c":"privacy policy"},"."],
++  "7632e576bfdde552": "Open DevTools",
++  "82f90776dbf36695": [["size"]," ",["terms","select",{"cr":"change requests","mr":"merge requests","other":"pull requests"}]," chained by base branch."],
++  "9b43664a04147b5d": "The ACP could not be prepared.",
++  "2511766c65226760": "Preparing",
++  "7bad506049b1cd9a": ["Already added ",["name"]],
++  "616ec985c9a18180": ["Add ",["name"]],
++  "5ada4dd68270c9ff": "Added",
++  "74c9bbb10516e2f7": "Add",
++  "25a62c0f3cb82bf9": "Choose an agent",
++  "38c1697744ef934b": "Enter manually",
++  "75eb4fd9db07ee00": "Local ACP command",
++  "0dc3b4628cc4ee7e": "Searching the registry...",
++  "2586a4f199e1b2ab": "Each account has its own Codex instance and sign-in. Choose the other account on the sign-in page.",
++  "0708395b968a9c69": "Codex runtime",
++  "67aa733858141cde": "Preparing managed setup.",
++  "512373bedfc9726f": "Adding account…",
++  "f52bb55b43d2db0c": "Identity",
++  "13b83d289879b6f2": "Config",
++  "9a31e29d56f5ffe8": "Sign in",
++  "0e8544b32529eff2": "Instance ID is required.",
++  "2769938afa6ea521": "Instance ID must be 64 characters or fewer.",
++  "26be4b5c77d7d068": "Instance ID must start with a letter and use only letters, digits, '-', or '_'.",
++  "1353c99d1abbf66b": ["An instance named '",["id"],"' already exists."],
++  "b32fc56bbecf4451": [["provider"]," Workspace"],
++  "a9985abc10c7d5b5": "Executable is required.",
++  "6d514bae93eaa6c6": "Select an ACP or configure one manually.",
++  "41f5ded3b43327ed": "Local ACP command",
++  "f2c54a3cbb70d886": "Local ACP",
++  "4d4bae0235d33bf5": "Could not add provider instance",
++  "6b2748dff14da0f2": "Provider instance added",
++  "2d287723ff1c491a": [["provider"]," instance '",["instanceId"],"' was added."],
++  "f26ff5861e819ae9": "More providers",
++  "c3f9fa259cdecbbd": ["Run an installed ACP executable on ",["environment"],"."],
++  "75f79257fbe9b637": "Enter an official registry ID and any local executable or auth override.",
++  "a48b34d1adb829b6": "Adding...",
++  "2d83ef9a9653d5cc": "Sign in to Codex",
++  "90678cefd1e1704a": "Continue to sign-in",
++  "8e7ed4a9fd24edb6": "Add instance",
++  "ad7e13b5449c0e58": "Connect a ChatGPT account instead",
++  "87885e38700e366f": "Or choose from ACP Registry",
++  "2b69552f9e747c4e": "Search registry",
++  "100e99f08fd3ab4b": "Shown in the provider list.",
++  "dc87902396b8ade4": "Letters, digits, '-', or '_'.",
++  "251dfec07b7c3612": "This driver has no required configuration. You can add the instance now.",
++  "08fe32f007e788f1": "Configure manually",
++  "3c5d56cf95f2d856": "Defaults to the hub's host name",
++  "0c026221dcd2820b": "Add an HTTP quota source",
++  "e3548407052e9e12": "Add a CLIProxyAPI hub",
++  "cedbce06121a1d2f": ["Read quotas from an endpoint on ",{"i":1,"v":"v"},"."],
++  "f371e2fcc7fad6bc": ["Show the quota of every Codex, Claude, and Grok account the hub pools, next to the providers on ",{"i":1,"v":"v"},". The key stays on that server."],
++  "e4e5b75bba51396c": "Bearer token (optional)",
++  "e62cedcbcdbafc75": "Management key",
++  "f1b3d0634ec035cb": "Label (optional)",
++  "52814dd6f7d0a15c": "Add hub",
++  "dd89d1ad1667ec1e": ["Connected for ",["duration"]],
++  "4c036a30f07c7caf": ["Last connected at ",["time"]],
++  "3590f38baae16865": "Not connected yet.",
++  "6926af8ef81aa40a": "Desktop",
++  "e29138233134f2b1": "Mobile",
++  "b496347fa0c25ab7": "Tablet",
++  "cf351d5d12aa11e4": "Bot",
++  "dd875ef79956ae6a": "Revoke others",
++  "415be9664d98e332": "This device",
++  "3ac47fc45cfe7327": "This client can create or revoke access for other devices.",
++  "d7b3a54919b1e460": "No pairing links or client sessions.",
++  "b0f535667fb1e651": "Reconnect ChatGPT",
++  "0060cf3253f851c6": "On OpenAI, sign in with the account you choose here.",
++  "ce84e0c74d921247": "Using your installed Codex.",
++  "971ac9e4c3a1fbad": "Managed by T3 Code.",
++  "66f98835467ce801": "Finishing sign-in...",
++  "ba40572040ee5f0f": "Finish signing in in your browser.",
++  "26aca7d6598f91f2": "Open ChatGPT sign-in",
++  "667cfc8bcb7590ba": "Open sign-in page",
++  "1fc22d9ddebdebbc": "Signing in...",
++  "28b88ea0d7fa181a": "Having trouble signing in?",
++  "9556324c52e143d4": "Codex setup",
++  "e9f0097131f9f67a": "Setting up...",
++  "9a12ec418f919ea5": "Binary path",
++  "1e1898a41b16669f": "Selected by T3 Code.",
++  "5154ad8f04662671": "Codex binary path",
++  "9fe8ab688d5a67b8": "CODEX_HOME path",
++  "4992466c2c61f2c6": "Shared Codex config, sessions, and state.",
++  "cf362bc1264f9954": "Codex home path",
++  "1f4893a50a931882": "Shadow home path",
++  "2974e73ecd67808c": "Account-specific home sharing the Codex state above.",
++  "35bde43752e9bb65": "This instance uses the shared Codex home directly.",
++  "d384ffb94a5cd878": "Codex shadow home path",
++  "9f8126f4ba0d14c7": "Not used",
++  "cf752b8679a723c4": "Complete sign-in in your browser.",
++  "2c2643bd8741ad26": ["Signed in as"," ",{"t":"RedactedSensitiveText","i":1},"."],
++  "2c2103f711ffceb5": "Try sign-in in your browser",
++  "f2400365e53495c3": "Other ways to connect",
++  "c4e68ca143d1cb28": "Change account",
++  "d356add77d113720": "Disconnect",
++  "9cadf972da80c2d7": ["Revoke ",["name"],"?"],
++  "495adccdce09ec07": "Could not revoke the device",
++  "4fc92c62a4361578": ["Trusted since"," ",{"i":1,"v":"v"}],
++  "220872060b083701": "No device has connected through T3 Connect yet.",
++  "cc02b788b6488cf4": "Turn on Network access to detect Tailscale.",
++  "760cd2da38226a41": [["count","plural",{"one":[["count"]," client"],"other":[["count"]," clients"]}]],
++  "a90dd420b1880cc9": [["count","plural",{"one":[["count"]," pairing link"],"other":[["count"]," pairing links"]}]],
++  "c0141018210d6de2": "Failed to revoke client access.",
++  "9c1b99fcc371af0f": "Failed to revoke other clients.",
++  "9601411b66e0e2a4": "Revoke all other clients?",
++  "e296d3b314d1ec4c": "Limited to this machine.",
++  "a353886ba6693ab7": "Authorized clients",
++  "5efa21c55ba2ac54": "This connection can create access links but cannot view authorized clients.",
++  "60edca873aeab5aa": "These databases still hold space freed by history cleanup. Run the command on each machine to reclaim it. It restarts the background service. Quit the desktop app first if it hosts the environment.",
++  "130b55a1410a8030": "Simlock pool (alpha)",
++  "4674823505f89562": "Agents reach HTTP MCP servers through T3 Code, which signs them in and keeps the sign-in out of the agent's config. Servers signed in elsewhere sign in again here. Open threads switch over when their agent restarts.",
++  "889c35cc22f62748": "MCP gateway",
++  "a9a30551ce8c448f": "Simlock device hosts",
++  "852caba091be79ab": "On a Mac, clone new worktrees from a checkout cached in the T3 home folder instead of writing every file. Uses Git’s normal checkout when it can’t. Turning it off deletes the cache.",
++  "ce6a3933a976ac7e": ["Let the Device panel lease simulators and emulators from your own"," ",{"t":"a","i":1,"c":"Simlock"}," ","pool, added in"," ",{"t":"Link","i":2,"c":"Devices"},". An alpha that may change or break. T3 Code never installs Simlock."],
++  "c6441dec648218e1": "Every agent in this environment gets it.",
++  "4b38d6d240fa28ea": "Arguments, one per line",
++  "47ad995f980033f7": "T3 Code already has a server with this name.",
++  "d5ae1220fef464ca": "Use lowercase letters, digits, - and _, starting with a letter.",
++  "b8f689eb90bde889": "Enter the command that starts the server.",
++  "5997d8db800cf069": "Enter the server's URL.",
++  "eed34bc76fe74838": "Enter an http:// or https:// URL.",
++  "7c9b0b2119661b39": "Enter the client ID you registered.",
++  "c2ac0eee8da337ef": "Give it a name without spaces.",
++  "25a4a012dd886310": "This name is already used above.",
++  "00d8e3b4b0df9b81": "Enter a value, or remove it.",
++  "3f2d35c74165d3fb": ["We do not recommend managing multiple ",{"i":1,"v":"v"}," accounts in T3 Code."," ",{"t":"a","i":2,"c":"More info"}],
++  "b6475c221b0fa725": "Change accent color",
++  "87db335d17f1a59a": "Discovering sign-in methods…",
++  "706a381ab54273c1": "No in-app sign-in advertised. Follow the provider's docs to finish setup.",
++  "381447d7c9182f7e": ["Connect on ",["environment"]," to load models."],
++  "3447b7e316cd3161": ["Sign in on ",["environment"],"."],
++  "1327f20ad8a52cb1": "Provider default",
++  "dee7577532a78229": "Change account",
++  "3dc5298b137a9434": ["Signed in as"," ",{"t":"RedactedSensitiveText","i":1}],
++  "f507d41f66760d83": "Provider default",
++  "366e370da9d8b04c": "Open browser",
++  "50c877d9fa8db3ec": "Copy sign-in link",
++  "7933b7e2039e7160": "Variables",
++  "105ecbbcd01f2146": "API keys, base URLs, and other per-instance CLI settings.",
++  "478a8ec798376936": "Sensitive, stored separately",
++  "b41cbbf5a30e12b5": "Sensitive values are stored separately and never returned to the app. Enter a new value to rename a saved one or make it plain text.",
++  "8daf99417e8bf8ee": "Sensitive values are stored separately and never returned to the app.",
++  "9c879fc1e77251e8": "Disabled",
++  "d756b352c0ab8b98": "Incompatible",
++  "cefb1c0307768675": "Unsupported",
++  "99bf362c59c64097": [["status"],", view details"],
++  "2e8d6bb7d3ab294e": ["Select ",["provider"]],
++  "18e3d04a9ccf0009": ["Updating · ",["progress"]],
++  "edf15df3ca3a5494": ["Delete instance ",["instanceId"]],
++  "6b841ed86e53896b": "Driver",
++  "502e1de56ce98af5": "Instance label",
++  "9cd256a649ccf009": "Usage access",
++  "8b47a54db7cec7b7": ["Usage access for ",["provider"]],
++  "35ec87449559ba42": "Setup",
++  "7785b9c923092c58": "Runtime",
++  "04f54f84318fea01": "or, update manually using",
++  "a6f85db69fe94dc7": ["This instance uses"," ",{"t":"code","i":1,"c":{"i":2,"v":"v"}},", which is not available in this build. Its configuration is preserved."],
++  "b534d4cd528ede39": "Model preferences and custom models are saved on the selected environment and shared across connected devices.",
++  "b04661ee57be5a4b": "Enter a model slug.",
++  "ce06f2664d54ec51": ["Model slugs must be ",["max"]," characters or less."],
++  "9a2449c6baaee57c": "Enable all",
++  "6b1b2a61ea19e415": "Disable all",
++  "984d1a8ef47aef2a": "No models match.",
++  "a75d7b59cdac8aa8": "No models reported for this provider yet.",
++  "05766f1d708a32a9": "Move up",
++  "f3208165e06efd92": "Move down",
++  "082c6baa31baf1c7": "Remove custom model",
++  "1133859d617c8eea": "CLAUDE_CONFIG_DIR path",
++  "5c23fb5b38762b09": "GCP project",
++  "fddda8ab066bb6b8": "GCP location",
++  "ec1c7c1a84bb3b28": "ACP source",
++  "ab30616d31f823d5": "Registry agent ID",
++  "4e2a2bf842db5e74": "Executable override",
++  "5a12444804ce2cf4": "Authentication method",
++  "e38cfe6e90541f57": "Path to the Codex binary used by this instance.",
++  "54d4c057eb766ef7": "Custom Codex home and config directory.",
++  "2e4a6392eaf22792": "Account-specific Codex home. Keeps auth.json separate while sharing state from CODEX_HOME.",
++  "3942eafaea191250": "Additional CLI arguments passed to codex app-server on session start.",
++  "ceb988ed045d885d": "Path to the Claude binary used by this instance.",
++  "64c54bc5fecc68d1": "Custom Claude home and config directory. Keeps .claude.json and .claude separate.",
++  "a3b693fb7ca3174e": "Additional CLI arguments passed on session start.",
++  "551d98dc74df638a": "Compact after 100,000 to 1,000,000 tokens. Leave empty to use Claude's default.",
++  "82b13c46005c2eab": "When to compact an idle thread over 200,000 tokens: after you return, just before its prompt cache expires, or never. Overrides the default in Providers > Advanced.",
++  "64565bcf0b25ff9e": "Google account and Gemini Enterprise use your existing plan. Gemini API key and Agent Platform charge per use to your key or Google Cloud project.",
++  "d7577da004121503": "Gemini or Vertex AI express key. Stored separately on the host.",
++  "2dffea5b1668724a": "Required for Gemini Enterprise. Agent Platform uses it when no API key is set.",
++  "ffa97dd5c4bd21b8": "Region for Gemini Enterprise or Agent Platform.",
++  "30bad0c6cb77f288": "Custom ACP executable. Leave empty to select automatically.",
++  "932e463812a5ab62": "Agent identifier from the official ACP Registry, for example 'devin'.",
++  "99fa02dff9a66a37": "Executable on this environment. For registry agents, this overrides the distribution executable while keeping its arguments and environment.",
++  "1bcc50cc8d8214f3": "Optional ACP authentication method ID. By default, the first agent-managed method is selected.",
++  "cea6169a06d7fac8": "Path to the fx binary. All fx instances on this machine share its fx login.",
++  "49c842ce00271970": "Path to the Kiro CLI binary.",
++  "8c50f508a32ef536": "Path to the Muse Code binary on this environment. Sign in with muse login on that host.",
++  "55c5e772a15a272b": "Path to the OpenCode binary.",
++  "a52641d13d0ce376": "Leave blank to let T3 Code spawn the server when needed.",
++  "85ed7d87f9d82e97": "Stored separately on the host.",
++  "05100e67460b0231": "Path to the Pi coding agent binary.",
++  "0cd1d572e8d4d0de": "Additional CLI arguments passed to pi --mode rpc on session start.",
++  "f22bc7b2110bce2c": "Executable",
++  "b3cc9547be2143e3": "Executable name or path on this environment.",
++  "ae7447aa55b1f564": "One literal argument per row, in launch order.",
++  "9d724d24906767b7": "Its saved settings, including any custom binary path, will be removed.",
++  "b43d4173a5e01eb9": "Primary device",
++  "d1e5de2eda5d830b": "Local device",
++  "e7b9b5e4a3ea91e6": "Remote device",
++  "1270f500ab82a525": "No connected devices",
++  "f2d49e0ae3c10f18": "Connect an execution environment before configuring providers.",
++  "bf8dc75bfb03ff52": "Could not update provider instance",
++  "169deb753849aaea": ["Remove the ",["provider"]," provider instance?"],
++  "c7cbf68c5346e288": "Could not delete provider instance",
++  "e2b388715f77b641": "Provider deleted, but managed files remain",
++  "a8c47158ab868bc5": "It will also be turned off.",
++  "83df3974f69b8f9e": "Could not reset provider instance",
++  "0886ab613479add3": "Refreshing providers",
++  "70637b2572ccdabd": "Limited permissions",
++  "9445febcf106dd58": "This provider instance is no longer available on this device.",
++  "414fa5c5df73621c": "No providers configured.",
++  "dafdcff7a36c60ef": "Grok Build account",
++  "5c1087e4c251fd0e": "Using CURSOR_API_KEY. Remove it from this provider's environment to use browser sign-in.",
++  "8692642720160391": ["Reset ",["provider"]," provider settings to default"],
++  "5f4280344b1853ea": "Refresh provider status",
++  "2aa206bd0360e04e": [["name"]," setup"],
++  "adee23dfba3ea5b5": "Device that runs this provider.",
++  "f4bdaf05eef27e2a": "Removing runtime",
++  "5238c68d252eb7bf": ["Install and manage ",["name"],"."],
++  "0f617530b2649b5d": "Cancelling installation",
++  "69c610cad71bf4d5": "Starting installation",
++  "38ba1e4df20cf7d1": "Uses the custom binary path below. Installation keeps that path.",
++  "562e6d8722eaec1e": "Automatic installation unavailable. Set a binary path or use another environment.",
++  "b66d68c080ce9070": "Cancel installation",
++  "5970e844f127f37f": "Remove downloaded runtime",
++  "b539d9ac22f1d10e": "Retry setup status",
++  "e3349eb2353ee27c": "Approval for new devices is off, so a revoked device signed in to your T3 Connect account can connect again on its own.",
++  "defe064067aaf23a": "Stored secret, enter a new value to replace",
++  "88466f5a03be2419": "Environment-wide setting. Select an environment to change it.",
++  "3a8efe91af5691da": "Includes ignored files, except node_modules.",
++  "57b6da999c6ba69d": "Deletes untracked and ignored files, including .env.",
++  "1076a32182269155": "Keeps edits and untracked files. Deletes ignored files, including .env.",
++  "797a847b60405422": "Add a model API to write thread titles, commit messages, and other short text without starting a coding agent.",
++  "6cd8b646b9e46f4f": "Off · ",
++  "c9ce3a4f828ff265": ["Remove"," ",{"i":1,"v":"v"},"?"],
++  "8848060105e09176": ["This deletes the API key stored on ",{"i":1,"v":"v"},". Anything set to use this generator falls back to the text generation model."],
++  "ab87d14b862648c5": "This text generator no longer exists.",
++  "84f36e855a325b37": "Agents in T3 Code will stop loading this server. The original config stays in place. You can turn it back on under Found in your agents.",
++  "df44fd2648fe2216": "Runs on this machine; agents start it themselves.",
++  "27e7ad8e58037a82": "The MCP gateway is off, so you can't sign in here.",
++  "19eb5d33bba23381": "The MCP gateway is off, so agents don't use these sign-ins.",
++  "412211be51fc42c1": "The MCP gateway is off. Turn it on in Labs to use sign-ins here.",
++  "96a93da2b0cbb58c": "Open Labs",
++  "1513719fec2eab1c": "Signed in",
++  "09699211838572a5": "Needs sign-in",
++  "4cfc9c05b5b568d7": "Other servers",
++  "1982fcdabf3508e7": "T3 Code signs out unless another configuration uses this sign-in.",
++  "e1c877654d08f0ac": "Agents stop getting it from T3 Code.",
++  "4002187b09b9de57": "None of Claude, Codex, Grok Build, Kiro, Antigravity or fx names one in its config.",
++  "72c93eccca3a0af2": "No usage sources configured.",
++  "d0c48c036ea14b08": [["name"]," · Disabled"],
++  "c792e744936dbe1b": "Add HTTP source",
++  "4032a03ee5301037": "The saved connection and its credentials are removed from this environment.",
++  "c0e943a50a58a9bf": "This provider is installed but disabled for new sessions in T3 Code.",
++  "0e32cc7d63961210": "Not found",
++  "f07b905ec4f8c3cb": "CLI not detected on PATH.",
++  "08edaeb8f59af541": ["Not authenticated · ",["method"]],
++  "95ed222ecd6d69b3": "Installed · Sign-in not checked",
++  "bcc224427dcbd12b": ["Authenticated · ",["method"]],
++  "c3d8eeb0eb52e4da": "Available",
++  "de77a717df4b04a4": ["Update available: install ",["version"],"."],
++  "84f8299ec3ca6406": "Update available: install the latest provider version.",
++  "2e31de228d8d4aa6": "Environment-wide setting. Select an environment to change it.",
++  "68cb5aca87d53d1d": "beta mcp server gateway sign in oauth token claude codex connector proxy",
++  "6c09c8eca7fa5da8": "Simlock device hosts (alpha)",
++  "f64cfb78d6194173": "beta alpha simlock callstack simulator emulator ios android pool lease gateway",
++  "dc537c6650e2c7b3": "installed cli versions newer available codex claude cursor grok fx kiro opencode",
++  "7d8c4fc69eb08bd8": "agents cli codex claude cursor grok fx kiro opencode antigravity google sign in sign out install subscription instances authentication api key models configuration binary path config directory codex_home shadow home endpoint arguments environment variables display name accent color custom favorite hidden auto compact native sessions import resume",
++  "c7d523a8080278d1": "Usage providers",
++  "5adabd515ad931c3": "usage sources CLIProxyAPI CLI proxy hub quota subscription limits management key add remove",
++  "d0e044944aaf0bfb": "This model is unavailable on a selected environment. Select that environment to choose its model separately.",
++  "bdce0ad68690fdc1": "Reads its session history, and its sign-in to match limits to your account and ask Anthropic for your reset credits.",
++  "693a46777fff9c2c": "Reads its usage database, and its Go key to ask OpenCode for your Go limits.",
++  "642b2fc0473884a4": "Reads its conversation history, and its sign-in to ask Google for your limits.",
++  "c28218a21b0c1bc4": "Asks Grok Build for your account's usage, using the API key you gave T3 Code.",
++  "dd05e52097323d6a": "Reads its session history.",
++  "f8bfe6b9e3a7d662": [["target"]," maps this model. Remove it from \"Apply to\" or clear its mapping first."],
++  "6a1d62b29c4562f0": "Labs features are not stable",
++  "d35a2f7b216acf35": "Everything in Labs is still being built. Features here can change, break, or go away in any update, and some act on your threads and machines.",
++  "66825eec862c9c1c": "Turn on only what you want to try. You can turn any of them off here later.",
++  "454bb336dd9f898e": "Go back",
++  "0cba1f5dd57f69fe": "I understand",
++  "7fb7ec3e37bcad13": "Couldn't save. Try again.",
 +  "7f077a6f7a5a8548": ["Prepare context while the agent works with ",["providers"],". In Codex tests, pauses fell from 7–8 seconds to about 20 ms. Codex requires remote compaction v2 and applies changes on the next turn."],
 +  "b587ba15d20394a8": [["count"]," runs under way"],
 +  "b3b574a4fc90cc14": [["items"],", and ",["last"]],
@@ -283,20 +606,342 @@ index a89059b1..9b26369a 100644
 +  "ea29f2dde7ecf79f": "Abliterated model of the pair",
 +  "124954665ec572a4": "Subagent that takes the pair",
 +  "9635dbf6e8cea915": "Remove pair",
-+  "795f6b613f378165": "Remove",
 +  "c57d6f04ff32ea9d": "Agent to protect",
 +  "d7f51d62ad05ca05": "Allowed tool"
  }
 diff --git a/apps/web/src/i18n/translations/es.json b/apps/web/src/i18n/translations/es.json
-index f922f792..43e77ab9 100644
+index 7ba4088..4fc6c7a 100644
 --- a/apps/web/src/i18n/translations/es.json
 +++ b/apps/web/src/i18n/translations/es.json
-@@ -23771,5 +23771,112 @@
-   "db7510b9fd01d062": "Anulaciones",
-   "4b0d04596075e4c8": "Todos los repositorios usan la cuenta predeterminada. Añade una anulación para usar otro inicio de sesión en un propietario o repositorio.",
-   "1c62629150f90c20": "Todos los repositorios de este propietario",
--  "d474542c17ada902": "Añadir anulación"
-+  "d474542c17ada902": "Añadir anulación",
+@@ -13139,5 +13139,434 @@
+   "bb1270b2126e33f3": ["En ", ["count"], " entornos"],
+   "7411bdeb7cecff5d": ["¿Cerrar la sesión de los demás clientes en ", ["environment"], "?"],
+   "a3ba97233cdeb61c": ["¿Cerrar la sesión de los demás clientes en ", ["count"], " entornos?"],
+-  "5effc6199cade99e": ["Los vínculos de otros equipos dejan de funcionar: ", ["machines"], "."]
++  "5effc6199cade99e": ["Los vínculos de otros equipos dejan de funcionar: ", ["machines"], "."],
++  "50bf2c8a1914d74d": "Ya no está registrado en este servidor",
++  "ff740b9a85183f7a": "Se ejecuta como parte de otros flujos de trabajo",
++  "3a22d6e521b377c5": "Se inicia a mano",
++  "8aa55921887920b0": ["Se inicia con ",["triggers"]],
++  "7c3356f5c9b20257": "<1 min",
++  "be0b1613de92e6ea": [["count"]," min"],
++  "2623428ac6566efa": [["count"]," h"],
++  "0494da6b334ce1dc": [["count"]," d"],
++  "38d3b175ee996092": "Uso de la cuenta desde Cursor",
++  "bbcaa620cee86923": [["attempt","plural",{"one":["El proveedor se recuperó (",["progress"]," reintentos)"],"other":["El proveedor se recuperó (",["progress"]," reintentos)"]}]],
++  "4eabca0c205a03e4": [["attempt","plural",{"one":["Límite de uso alcanzado tras ",["progress"]," reintentos"],"other":["Límite de uso alcanzado tras ",["progress"]," reintentos"]}]],
++  "16c4ec04bb4ced1f": [["attempt","plural",{"one":["Error del proveedor tras ",["progress"]," reintentos"],"other":["Error del proveedor tras ",["progress"]," reintentos"]}]],
++  "e30ed48a0b98a0ca": ["Reintentando en ",["delay"]," ms."],
++  "6a566abbb26c0730": ["Reintentando en ",["delay"]," s."],
++  "ca25a5a511f44f1f": ["Ejecutar ",{"i":1,"v":"v"}],
++  "93fa9502d3486944": "Acciones del proyecto",
++  "4951ced799fd3053": "Añadir acción del proyecto…",
++  "4b560e8031503fc3": "Adjuntar archivos o una carpeta",
++  "8c2d81e40e6a8454": [{"i":1,"v":"v"}," ",{"i":2,"v":"v"},{"t":"ArrowRightIcon","i":3},{"i":4,"v":"v"}," tokens"],
++  "1ef62b9636671aea": ["Contexto compactado ",{"i":1,"v":"v"},{"t":"ArrowRightIcon","i":2},{"i":3,"v":"v"}," tokens"],
++  "264293d91243f251": ["Abrir en ",{"i":1,"v":"v"}],
++  "d951cb8c12ccd52e": "Abrir en…",
++  "ded43a280aed9f20": "Abrir hilo",
++  "d31763024acacb68": ["Delegado desde ",["label"],". Conéctate para abrir el hilo principal."],
++  "31c8f30f37ec949b": "Delegado desde un entorno vinculado. Conéctate a él para abrir el hilo principal.",
++  "d9f5bf8eeef91a04": ["¿Quitar ",["name"]," del mensaje?\nSe menciona en tu texto; al quitarlo también se quitan todas las referencias."],
++  "4d88bf4222a02fd6": "¿Quitar esta imagen del mensaje?\nSe menciona en tu texto; al quitarla también se quitan todas las referencias.",
++  "75fbeae8ec601c58": "Versiones no disponibles",
++  "43fcfd1dcb02d09d": "Versiones",
++  "23ff609ac6345c85": ["Gestionado por ",["owner"],"."],
++  "5bcb1854d06fdb27": [["hidden"]," ocultos"],
++  "fafa2027faa4bc6f": "Se instala con el instalador oficial.",
++  "b089e0792d542bed": ["T3 Code recopila datos de uso del producto seudonimizados para mejorar la app. Para desactivarlo, consulta la"," ",{"t":"a","i":1,"c":"política de privacidad"},"."],
++  "7632e576bfdde552": "Abrir DevTools",
++  "82f90776dbf36695": [["size"]," ",["terms","select",{"cr":"solicitudes de cambios","mr":"merge requests","other":"pull requests"}]," encadenadas por rama base."],
++  "9b43664a04147b5d": "No se pudo preparar el ACP.",
++  "2511766c65226760": "Preparando",
++  "7bad506049b1cd9a": [["name"]," ya está añadido"],
++  "616ec985c9a18180": ["Añadir ",["name"]],
++  "5ada4dd68270c9ff": "Añadido",
++  "74c9bbb10516e2f7": "Añadir",
++  "25a62c0f3cb82bf9": "Elige un agente",
++  "38c1697744ef934b": "Introducir manualmente",
++  "75eb4fd9db07ee00": "Comando ACP local",
++  "0dc3b4628cc4ee7e": "Buscando en el registro...",
++  "2586a4f199e1b2ab": "Cada cuenta tiene su propia instancia de Codex y su propio inicio de sesión. Elige la otra cuenta en la página de inicio de sesión.",
++  "0708395b968a9c69": "Runtime de Codex",
++  "67aa733858141cde": "Preparando la configuración gestionada.",
++  "512373bedfc9726f": "Añadiendo la cuenta…",
++  "f52bb55b43d2db0c": "Identidad",
++  "13b83d289879b6f2": "Configuración",
++  "9a31e29d56f5ffe8": "Iniciar sesión",
++  "0e8544b32529eff2": "El ID de instancia es obligatorio.",
++  "2769938afa6ea521": "El ID de instancia debe tener 64 caracteres o menos.",
++  "26be4b5c77d7d068": "El ID de instancia debe empezar por una letra y usar solo letras, dígitos, '-' o '_'.",
++  "1353c99d1abbf66b": ["Ya existe una instancia llamada '",["id"],"'."],
++  "b32fc56bbecf4451": ["Espacio de trabajo de ",["provider"]],
++  "a9985abc10c7d5b5": "El ejecutable es obligatorio.",
++  "6d514bae93eaa6c6": "Selecciona un ACP o configura uno manualmente.",
++  "41f5ded3b43327ed": "Comando ACP local",
++  "f2c54a3cbb70d886": "ACP local",
++  "4d4bae0235d33bf5": "No se pudo añadir la instancia del proveedor",
++  "6b2748dff14da0f2": "Instancia del proveedor añadida",
++  "2d287723ff1c491a": ["Se añadió la instancia '",["instanceId"],"' de ",["provider"],"."],
++  "f26ff5861e819ae9": "Más proveedores",
++  "c3f9fa259cdecbbd": ["Ejecuta un ejecutable ACP instalado en ",["environment"],"."],
++  "75f79257fbe9b637": "Introduce un ID oficial del registro y cualquier ejecutable local o ajuste de autenticación que lo sustituya.",
++  "a48b34d1adb829b6": "Añadiendo...",
++  "2d83ef9a9653d5cc": "Iniciar sesión en Codex",
++  "90678cefd1e1704a": "Continuar al inicio de sesión",
++  "8e7ed4a9fd24edb6": "Añadir instancia",
++  "ad7e13b5449c0e58": "Conectar una cuenta de ChatGPT",
++  "87885e38700e366f": "O elige del ACP Registry",
++  "2b69552f9e747c4e": "Buscar en el registro",
++  "100e99f08fd3ab4b": "Se muestra en la lista de proveedores.",
++  "dc87902396b8ade4": "Letras, dígitos, '-' o '_'.",
++  "251dfec07b7c3612": "Este driver no tiene configuración obligatoria. Puedes añadir la instancia ahora.",
++  "08fe32f007e788f1": "Configurar manualmente",
++  "3c5d56cf95f2d856": "Por defecto, el nombre de host del hub",
++  "0c026221dcd2820b": "Añadir una fuente de cuotas HTTP",
++  "e3548407052e9e12": "Añadir un hub de CLIProxyAPI",
++  "cedbce06121a1d2f": ["Consulta las cuotas desde un punto de conexión en ",{"i":1,"v":"v"},"."],
++  "f371e2fcc7fad6bc": ["Muestra la cuota de cada cuenta de Codex, Claude y Grok que agrupa el hub, junto a los proveedores en"," ",{"i":1,"v":"v"},". La clave se queda en ese servidor."],
++  "e4e5b75bba51396c": "Token de portador (opcional)",
++  "e62cedcbcdbafc75": "Clave de gestión",
++  "f1b3d0634ec035cb": "Etiqueta (opcional)",
++  "52814dd6f7d0a15c": "Añadir hub",
++  "dd89d1ad1667ec1e": ["Conectado durante ",["duration"]],
++  "4c036a30f07c7caf": ["Última conexión a las ",["time"]],
++  "3590f38baae16865": "Aún no se ha conectado.",
++  "6926af8ef81aa40a": "Escritorio",
++  "e29138233134f2b1": "Móvil",
++  "b496347fa0c25ab7": "Tableta",
++  "cf351d5d12aa11e4": "Bot",
++  "dd875ef79956ae6a": "Revocar los demás",
++  "415be9664d98e332": "Este dispositivo",
++  "3ac47fc45cfe7327": "Este cliente puede crear o revocar el acceso de otros dispositivos.",
++  "d7b3a54919b1e460": "No hay enlaces de emparejamiento ni sesiones de clientes.",
++  "b0f535667fb1e651": "Volver a conectar ChatGPT",
++  "0060cf3253f851c6": "En OpenAI, inicia sesión con la cuenta que elijas aquí.",
++  "ce84e0c74d921247": "Usando tu Codex instalado.",
++  "971ac9e4c3a1fbad": "Gestionado por T3 Code.",
++  "66f98835467ce801": "Terminando el inicio de sesión...",
++  "ba40572040ee5f0f": "Termina de iniciar sesión en tu navegador.",
++  "26aca7d6598f91f2": "Abrir el inicio de sesión de ChatGPT",
++  "667cfc8bcb7590ba": "Abrir la página de inicio de sesión",
++  "1fc22d9ddebdebbc": "Iniciando sesión...",
++  "28b88ea0d7fa181a": "¿Problemas para iniciar sesión?",
++  "9556324c52e143d4": "Configuración de Codex",
++  "e9f0097131f9f67a": "Configurando...",
++  "9a12ec418f919ea5": "Ruta del binario",
++  "1e1898a41b16669f": "Seleccionado por T3 Code.",
++  "5154ad8f04662671": "Ruta del binario de Codex",
++  "9fe8ab688d5a67b8": "Ruta de CODEX_HOME",
++  "4992466c2c61f2c6": "Configuración, sesiones y estado de Codex compartidos.",
++  "cf362bc1264f9954": "Ruta del home de Codex",
++  "1f4893a50a931882": "Ruta del home sombra",
++  "2974e73ecd67808c": "Home específico de la cuenta que comparte el estado de Codex de arriba.",
++  "35bde43752e9bb65": "Esta instancia usa directamente el home compartido de Codex.",
++  "d384ffb94a5cd878": "Ruta del home sombra de Codex",
++  "9f8126f4ba0d14c7": "Sin usar",
++  "cf752b8679a723c4": "Completa el inicio de sesión en tu navegador.",
++  "2c2643bd8741ad26": ["Sesión iniciada como"," ",{"t":"RedactedSensitiveText","i":1},"."],
++  "2c2103f711ffceb5": "Prueba a iniciar sesión en tu navegador",
++  "f2400365e53495c3": "Otras formas de conectarse",
++  "c4e68ca143d1cb28": "Cambiar de cuenta",
++  "d356add77d113720": "Desconectar",
++  "9cadf972da80c2d7": ["¿Revocar ",["name"],"?"],
++  "495adccdce09ec07": "No se pudo revocar el dispositivo",
++  "4fc92c62a4361578": ["De confianza desde"," ",{"i":1,"v":"v"}],
++  "220872060b083701": "Aún no se ha conectado ningún dispositivo a través de T3 Connect.",
++  "cc02b788b6488cf4": "Activa el acceso a la red para detectar Tailscale.",
++  "760cd2da38226a41": [["count","plural",{"one":[["count"]," cliente"],"other":[["count"]," clientes"]}]],
++  "a90dd420b1880cc9": [["count","plural",{"one":[["count"]," enlace de emparejamiento"],"other":[["count"]," enlaces de emparejamiento"]}]],
++  "c0141018210d6de2": "No se pudo revocar el acceso del cliente.",
++  "9c1b99fcc371af0f": "No se pudieron revocar los demás clientes.",
++  "9601411b66e0e2a4": "¿Revocar todos los demás clientes?",
++  "e296d3b314d1ec4c": "Limitado a esta máquina.",
++  "a353886ba6693ab7": "Clientes autorizados",
++  "5efa21c55ba2ac54": "Esta conexión puede crear enlaces de acceso, pero no puede ver los clientes autorizados.",
++  "60edca873aeab5aa": "Estas bases de datos aún ocupan el espacio liberado al limpiar el historial. Ejecuta el comando en cada máquina para recuperarlo. Reinicia el servicio en segundo plano. Si la app de escritorio aloja el entorno, ciérrala primero.",
++  "130b55a1410a8030": "Pool de Simlock (alfa)",
++  "4674823505f89562": "Los agentes acceden a los servidores MCP HTTP a través de T3 Code, que inicia sesión en ellos y mantiene la sesión fuera de la configuración del agente. Los servidores con sesión iniciada en otro lugar vuelven a iniciarla aquí. Los hilos abiertos cambian cuando su agente se reinicia.",
++  "889c35cc22f62748": "Pasarela MCP",
++  "a9a30551ce8c448f": "Hosts de dispositivos Simlock",
++  "852caba091be79ab": "En un Mac, clona los nuevos worktrees desde un checkout en caché en la carpeta de inicio de T3 en lugar de escribir cada archivo. Usa el checkout normal de Git cuando no puede. Al desactivarlo se elimina la caché.",
++  "ce6a3933a976ac7e": ["Permite que el panel Dispositivo alquile simuladores y emuladores de tu propio"," ",{"t":"a","i":1,"c":"Simlock"}," ","pool, añadido en"," ",{"t":"Link","i":2,"c":"Dispositivos"},". Es una versión alfa que puede cambiar o fallar. T3 Code nunca instala Simlock."],
++  "c6441dec648218e1": "Todos los agentes de este entorno lo reciben.",
++  "4b38d6d240fa28ea": "Argumentos, uno por línea",
++  "47ad995f980033f7": "T3 Code ya tiene un servidor con este nombre.",
++  "d5ae1220fef464ca": "Usa letras minúsculas, dígitos, - y _, empezando por una letra.",
++  "b8f689eb90bde889": "Escribe el comando que inicia el servidor.",
++  "5997d8db800cf069": "Escribe la URL del servidor.",
++  "eed34bc76fe74838": "Escribe una URL http:// o https://.",
++  "7c9b0b2119661b39": "Escribe el ID de cliente que registraste.",
++  "c2ac0eee8da337ef": "Ponle un nombre sin espacios.",
++  "25a4a012dd886310": "Este nombre ya se usa arriba.",
++  "00d8e3b4b0df9b81": "Escribe un valor o quítalo.",
++  "3f2d35c74165d3fb": ["No recomendamos gestionar varias cuentas de ",{"i":1,"v":"v"}," en T3 Code."," ",{"t":"a","i":2,"c":"Más información"}],
++  "b6475c221b0fa725": "Cambiar color de acento",
++  "87db335d17f1a59a": "Buscando métodos de inicio de sesión…",
++  "706a381ab54273c1": "No se ofrece inicio de sesión en la app. Sigue la documentación del proveedor para terminar la configuración.",
++  "381447d7c9182f7e": ["Conéctate en ",["environment"]," para cargar los modelos."],
++  "3447b7e316cd3161": ["Inicia sesión en ",["environment"],"."],
++  "1327f20ad8a52cb1": "Predeterminado del proveedor",
++  "dee7577532a78229": "Cambiar de cuenta",
++  "3dc5298b137a9434": ["Sesión iniciada como"," ",{"t":"RedactedSensitiveText","i":1}],
++  "f507d41f66760d83": "Predeterminado del proveedor",
++  "366e370da9d8b04c": "Abrir navegador",
++  "50c877d9fa8db3ec": "Copiar enlace de inicio de sesión",
++  "7933b7e2039e7160": "Variables",
++  "105ecbbcd01f2146": "Claves de API, URL base y otros ajustes de la CLI por instancia.",
++  "478a8ec798376936": "Confidencial, se guarda aparte",
++  "b41cbbf5a30e12b5": "Los valores confidenciales se guardan aparte y nunca se devuelven a la app. Introduce un valor nuevo para renombrar uno guardado o convertirlo en texto sin formato.",
++  "8daf99417e8bf8ee": "Los valores confidenciales se guardan aparte y nunca se devuelven a la app.",
++  "9c879fc1e77251e8": "Desactivado",
++  "d756b352c0ab8b98": "Incompatible",
++  "cefb1c0307768675": "No compatible",
++  "99bf362c59c64097": [["status"],", ver detalles"],
++  "2e8d6bb7d3ab294e": ["Seleccionar ",["provider"]],
++  "18e3d04a9ccf0009": ["Actualizando · ",["progress"]],
++  "edf15df3ca3a5494": ["Eliminar la instancia ",["instanceId"]],
++  "6b841ed86e53896b": "Controlador",
++  "502e1de56ce98af5": "Etiqueta de la instancia",
++  "9cd256a649ccf009": "Acceso al uso",
++  "8b47a54db7cec7b7": ["Acceso al uso de ",["provider"]],
++  "35ec87449559ba42": "Configuración",
++  "7785b9c923092c58": "Entorno de ejecución",
++  "04f54f84318fea01": "o actualiza manualmente con",
++  "a6f85db69fe94dc7": ["Esta instancia usa"," ",{"t":"code","i":1,"c":{"i":2,"v":"v"}},", que no está disponible en esta compilación. Se conserva su configuración."],
++  "b534d4cd528ede39": "Las preferencias de modelos y los modelos personalizados se guardan en el entorno seleccionado y se comparten entre los dispositivos conectados.",
++  "b04661ee57be5a4b": "Introduce el slug de un modelo.",
++  "ce06f2664d54ec51": ["Los slugs de modelo deben tener ",["max"]," caracteres o menos."],
++  "9a2449c6baaee57c": "Activar todos",
++  "6b1b2a61ea19e415": "Desactivar todos",
++  "984d1a8ef47aef2a": "Ningún modelo coincide.",
++  "a75d7b59cdac8aa8": "Este proveedor aún no ha informado de ningún modelo.",
++  "05766f1d708a32a9": "Subir",
++  "f3208165e06efd92": "Bajar",
++  "082c6baa31baf1c7": "Quitar modelo personalizado",
++  "1133859d617c8eea": "Ruta de CLAUDE_CONFIG_DIR",
++  "5c23fb5b38762b09": "Proyecto de GCP",
++  "fddda8ab066bb6b8": "Ubicación de GCP",
++  "ec1c7c1a84bb3b28": "Fuente ACP",
++  "ab30616d31f823d5": "ID del agente en el registro",
++  "4e2a2bf842db5e74": "Ejecutable alternativo",
++  "5a12444804ce2cf4": "Método de autenticación",
++  "e38cfe6e90541f57": "Ruta al binario de Codex que usa esta instancia.",
++  "54d4c057eb766ef7": "Directorio personalizado de inicio y configuración de Codex.",
++  "2e4a6392eaf22792": "Directorio de inicio de Codex específico de la cuenta. Mantiene auth.json separado y comparte el estado de CODEX_HOME.",
++  "3942eafaea191250": "Argumentos de CLI adicionales que se pasan a codex app-server al iniciar la sesión.",
++  "ceb988ed045d885d": "Ruta al binario de Claude que usa esta instancia.",
++  "64c54bc5fecc68d1": "Directorio personalizado de inicio y configuración de Claude. Mantiene .claude.json y .claude separados.",
++  "a3b693fb7ca3174e": "Argumentos de CLI adicionales que se pasan al iniciar la sesión.",
++  "551d98dc74df638a": "Compacta tras 100 000 a 1 000 000 de tokens. Déjalo vacío para usar el valor predeterminado de Claude.",
++  "82b13c46005c2eab": "Cuándo compactar un hilo inactivo de más de 200 000 tokens: cuando vuelvas, justo antes de que caduque su caché de prompts, o nunca. Sustituye el valor predeterminado de Proveedores > Avanzado.",
++  "64565bcf0b25ff9e": "Cuenta de Google y Gemini Enterprise usan tu plan actual. Clave de API de Gemini y Agent Platform cobran por uso en tu clave o proyecto de Google Cloud.",
++  "d7577da004121503": "Clave exprés de Gemini o Vertex AI. Se guarda por separado en el host.",
++  "2dffea5b1668724a": "Obligatorio para Gemini Enterprise. Agent Platform lo usa cuando no hay ninguna clave de API.",
++  "ffa97dd5c4bd21b8": "Región de Gemini Enterprise o Agent Platform.",
++  "30bad0c6cb77f288": "Ejecutable ACP personalizado. Déjalo vacío para seleccionarlo automáticamente.",
++  "932e463812a5ab62": "Identificador del agente en el ACP Registry oficial, por ejemplo, 'devin'.",
++  "99fa02dff9a66a37": "Ejecutable en este entorno. En los agentes del registro, sustituye el ejecutable de la distribución y conserva sus argumentos y su entorno.",
++  "1bcc50cc8d8214f3": "ID opcional del método de autenticación ACP. De forma predeterminada se selecciona el primer método gestionado por el agente.",
++  "cea6169a06d7fac8": "Ruta al binario de fx. Todas las instancias de fx de esta máquina comparten su inicio de sesión de fx.",
++  "49c842ce00271970": "Ruta al binario de la CLI de Kiro.",
++  "8c50f508a32ef536": "Ruta al binario de Muse Code en este entorno. Inicia sesión con muse login en ese host.",
++  "55c5e772a15a272b": "Ruta al binario de OpenCode.",
++  "a52641d13d0ce376": "Déjalo en blanco para que T3 Code inicie el servidor cuando haga falta.",
++  "85ed7d87f9d82e97": "Se guarda por separado en el host.",
++  "05100e67460b0231": "Ruta al binario del agente de programación Pi.",
++  "0cd1d572e8d4d0de": "Argumentos de CLI adicionales que se pasan a pi --mode rpc al iniciar la sesión.",
++  "f22bc7b2110bce2c": "Ejecutable",
++  "b3cc9547be2143e3": "Nombre o ruta del ejecutable en este entorno.",
++  "ae7447aa55b1f564": "Un argumento literal por fila, en orden de ejecución.",
++  "9d724d24906767b7": "Se quitarán sus ajustes guardados, incluida cualquier ruta de binario personalizada.",
++  "b43d4173a5e01eb9": "Dispositivo principal",
++  "d1e5de2eda5d830b": "Dispositivo local",
++  "e7b9b5e4a3ea91e6": "Dispositivo remoto",
++  "1270f500ab82a525": "No hay dispositivos conectados",
++  "f2d49e0ae3c10f18": "Conecta un entorno de ejecución antes de configurar los proveedores.",
++  "bf8dc75bfb03ff52": "No se pudo actualizar la instancia del proveedor",
++  "169deb753849aaea": ["¿Quitar la instancia del proveedor ",["provider"],"?"],
++  "c7cbf68c5346e288": "No se pudo eliminar la instancia del proveedor",
++  "e2b388715f77b641": "Proveedor eliminado, pero quedan archivos gestionados",
++  "a8c47158ab868bc5": "También se desactivará.",
++  "83df3974f69b8f9e": "No se pudo restablecer la instancia del proveedor",
++  "0886ab613479add3": "Actualizando proveedores",
++  "70637b2572ccdabd": "Permisos limitados",
++  "9445febcf106dd58": "Esta instancia del proveedor ya no está disponible en este dispositivo.",
++  "414fa5c5df73621c": "No hay proveedores configurados.",
++  "dafdcff7a36c60ef": "Cuenta de Grok Build",
++  "5c1087e4c251fd0e": "Usando CURSOR_API_KEY. Quítala del entorno de este proveedor para iniciar sesión en el navegador.",
++  "8692642720160391": ["Restablecer los ajustes del proveedor ",["provider"]," al valor predeterminado"],
++  "5f4280344b1853ea": "Actualizar estado del proveedor",
++  "2aa206bd0360e04e": ["Configuración de ",["name"]],
++  "adee23dfba3ea5b5": "Dispositivo que ejecuta este proveedor.",
++  "f4bdaf05eef27e2a": "Quitando runtime",
++  "5238c68d252eb7bf": ["Instala y gestiona ",["name"],"."],
++  "0f617530b2649b5d": "Cancelando la instalación",
++  "69c610cad71bf4d5": "Iniciando la instalación",
++  "38ba1e4df20cf7d1": "Usa la ruta de binario personalizada de abajo. La instalación mantiene esa ruta.",
++  "562e6d8722eaec1e": "La instalación automática no está disponible. Define una ruta de binario o usa otro entorno.",
++  "b66d68c080ce9070": "Cancelar instalación",
++  "5970e844f127f37f": "Quitar runtime descargado",
++  "b539d9ac22f1d10e": "Reintentar estado de la configuración",
++  "e3349eb2353ee27c": "La aprobación de nuevos dispositivos está desactivada, así que un dispositivo revocado con sesión iniciada en tu cuenta de T3 Connect puede volver a conectarse por sí solo.",
++  "defe064067aaf23a": "Secreto guardado; introduce un valor nuevo para reemplazarlo",
++  "88466f5a03be2419": "Ajuste de todo el entorno. Selecciona un entorno para cambiarlo.",
++  "3a8efe91af5691da": "Incluye los archivos ignorados, excepto node_modules.",
++  "57b6da999c6ba69d": "Elimina los archivos sin seguimiento e ignorados, incluido .env.",
++  "1076a32182269155": "Conserva las ediciones y los archivos sin seguimiento. Elimina los archivos ignorados, incluido .env.",
++  "797a847b60405422": "Añade una API de modelos para escribir títulos de hilos, mensajes de commit y otros textos breves sin iniciar un agente de código.",
++  "6cd8b646b9e46f4f": "Desactivado · ",
++  "c9ce3a4f828ff265": ["¿Quitar"," ",{"i":1,"v":"v"},"?"],
++  "8848060105e09176": ["Esto elimina la clave de API guardada en ",{"i":1,"v":"v"},". Todo lo configurado para usar este generador vuelve al modelo de generación de texto."],
++  "ab87d14b862648c5": "Este generador de texto ya no existe.",
++  "84f36e855a325b37": "Los agentes de T3 Code dejarán de cargar este servidor. Se conserva la configuración original. Puedes volver a activarlo en «Encontrados en tus agentes».",
++  "df44fd2648fe2216": "Se ejecuta en esta máquina; los agentes lo inician ellos mismos.",
++  "27e7ad8e58037a82": "La pasarela MCP está desactivada, así que no puedes iniciar sesión aquí.",
++  "19eb5d33bba23381": "La pasarela MCP está desactivada, así que los agentes no usan estos inicios de sesión.",
++  "412211be51fc42c1": "La pasarela MCP está desactivada. Actívala en Experimentos para usar los inicios de sesión aquí.",
++  "96a93da2b0cbb58c": "Abrir Experimentos",
++  "1513719fec2eab1c": "Con sesión iniciada",
++  "09699211838572a5": "Requiere inicio de sesión",
++  "4cfc9c05b5b568d7": "Otros servidores",
++  "1982fcdabf3508e7": "T3 Code cierra la sesión a menos que otra configuración la use.",
++  "e1c877654d08f0ac": "Los agentes dejan de recibirlo de T3 Code.",
++  "4002187b09b9de57": "Ni Claude, Codex, Grok Build, Kiro, Antigravity ni fx nombran ninguno en su configuración.",
++  "72c93eccca3a0af2": "No hay fuentes de uso configuradas.",
++  "d0c48c036ea14b08": [["name"]," · Deshabilitado"],
++  "c792e744936dbe1b": "Añadir fuente HTTP",
++  "4032a03ee5301037": "La conexión guardada y sus credenciales se eliminan de este entorno.",
++  "c0e943a50a58a9bf": "Este proveedor está instalado, pero desactivado para las nuevas sesiones de T3 Code.",
++  "0e32cc7d63961210": "No encontrado",
++  "f07b905ec4f8c3cb": "No se detectó la CLI en el PATH.",
++  "08edaeb8f59af541": ["No autenticado · ",["method"]],
++  "95ed222ecd6d69b3": "Instalado · Inicio de sesión sin comprobar",
++  "bcc224427dcbd12b": ["Autenticado · ",["method"]],
++  "c3d8eeb0eb52e4da": "Disponible",
++  "de77a717df4b04a4": ["Actualización disponible: instala ",["version"],"."],
++  "84f8299ec3ca6406": "Actualización disponible: instala la última versión del proveedor.",
++  "2e31de228d8d4aa6": "Ajuste de todo el entorno. Selecciona un entorno para cambiarlo.",
++  "68cb5aca87d53d1d": "beta mcp servidor pasarela gateway iniciar sesión oauth token claude codex conector proxy",
++  "6c09c8eca7fa5da8": "Hosts de dispositivos Simlock (alfa)",
++  "f64cfb78d6194173": "beta alfa simlock callstack simulador emulador ios android grupo préstamo gateway",
++  "dc537c6650e2c7b3": "instalado cli versiones más recientes disponibles codex claude cursor grok fx kiro opencode",
++  "7d8c4fc69eb08bd8": "agentes cli codex claude cursor grok fx kiro opencode antigravity google iniciar sesión cerrar sesión instalar suscripción instancias autenticación clave de api modelos configuración binario ruta directorio de configuración codex_home shadow home endpoint argumentos variables de entorno nombre visible color de acento personalizado favorito oculto compactación automática sesiones nativas importar reanudar",
++  "c7d523a8080278d1": "Proveedores de uso",
++  "5adabd515ad931c3": "fuentes de uso CLIProxyAPI proxy de CLI hub cuota suscripción límites gestión clave añadir quitar",
++  "d0e044944aaf0bfb": "Este modelo no está disponible en un entorno seleccionado. Selecciona ese entorno para elegir su modelo por separado.",
++  "bdce0ad68690fdc1": "Lee su historial de sesiones y su inicio de sesión para asociar los límites a tu cuenta y consultar a Anthropic tus créditos de reinicio.",
++  "693a46777fff9c2c": "Lee su base de datos de uso y su clave de Go para consultar a OpenCode tus límites de Go.",
++  "642b2fc0473884a4": "Lee su historial de conversaciones y su inicio de sesión para consultar a Google tus límites.",
++  "c28218a21b0c1bc4": "Consulta a Grok Build el uso de tu cuenta con la clave de API que diste a T3 Code.",
++  "dd05e52097323d6a": "Lee su historial de sesiones.",
++  "f8bfe6b9e3a7d662": [["target"]," asigna este modelo. Quítalo de \"Aplicar a\" o borra antes su asignación."],
++  "6a1d62b29c4562f0": "Las funciones de Labs no son estables",
++  "d35a2f7b216acf35": "Todo lo que hay en Labs sigue en desarrollo. Estas funciones pueden cambiar, fallar o desaparecer en cualquier actualización, y algunas actúan sobre tus hilos y máquinas.",
++  "66825eec862c9c1c": "Activa solo lo que quieras probar. Puedes desactivar cualquiera de ellas aquí más adelante.",
++  "454bb336dd9f898e": "Volver",
++  "0cba1f5dd57f69fe": "Entendido",
++  "7fb7ec3e37bcad13": "No se pudo guardar. Inténtalo de nuevo.",
 +  "7f077a6f7a5a8548": ["Prepara el contexto mientras el agente trabaja con ",["providers"],". En pruebas con Codex, las pausas pasaron de 7–8 segundos a unos 20 ms. Codex necesita compactación remota v2 y aplica los cambios en el siguiente turno."],
 +  "b587ba15d20394a8": [["count"]," ejecuciones en curso"],
 +  "b3b574a4fc90cc14": [["items"]," y ",["last"]],
@@ -401,15 +1046,14 @@ index f922f792..43e77ab9 100644
 +  "ea29f2dde7ecf79f": "Modelo abliterated de la pareja",
 +  "124954665ec572a4": "Subagente que hace de pareja",
 +  "9635dbf6e8cea915": "Quitar pareja",
-+  "795f6b613f378165": "Quitar",
 +  "c57d6f04ff32ea9d": "Agente que no se toca",
 +  "d7f51d62ad05ca05": "Herramienta permitida"
  }
 diff --git a/apps/web/src/lib/copyThreadReference.ts b/apps/web/src/lib/copyThreadReference.ts
-index 069e8090..c7158837 100644
+index b3f6267..4ad894f 100644
 --- a/apps/web/src/lib/copyThreadReference.ts
 +++ b/apps/web/src/lib/copyThreadReference.ts
-@@ -316,6 +316,7 @@ export function resolveActiveReferenceCopyTarget(
+@@ -323,6 +323,7 @@ export function resolveActiveReferenceCopyTarget(
        }
        case "pull-requests":
        case "subagents":
@@ -418,10 +1062,10 @@ index 069e8090..c7158837 100644
        case "terminal":
        case "workflow-run":
 diff --git a/apps/web/src/rightPanelStore.ts b/apps/web/src/rightPanelStore.ts
-index a9885f8a..3cc2d1a9 100644
+index 81e5477..2bb55ad 100644
 --- a/apps/web/src/rightPanelStore.ts
 +++ b/apps/web/src/rightPanelStore.ts
-@@ -29,6 +29,7 @@ const RIGHT_PANEL_KINDS = [
+@@ -30,6 +30,7 @@ const RIGHT_PANEL_KINDS = [
    "pull-request",
    "pull-requests",
    "subagents",
@@ -429,7 +1073,7 @@ index a9885f8a..3cc2d1a9 100644
    "issue",
    "thread",
    "linked-thread",
-@@ -93,6 +94,7 @@ export type RightPanelSurface =
+@@ -94,6 +95,7 @@ export type RightPanelSurface =
      }
    | { id: "pull-requests"; kind: "pull-requests" }
    | { id: "subagents"; kind: "subagents" }
@@ -437,7 +1081,7 @@ index a9885f8a..3cc2d1a9 100644
    /**
     * An issue opened in the issues list's shared panel, or beside a thread. Like `pull-request`,
     * the reference lives in the id so several issues can stay open as peer tabs.
-@@ -361,6 +363,8 @@ const singletonSurface = (
+@@ -362,6 +364,8 @@ const singletonSurface = (
        return { id: "pull-requests", kind };
      case "subagents":
        return { id: "subagents", kind };

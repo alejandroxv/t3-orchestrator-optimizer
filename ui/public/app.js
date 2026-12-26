@@ -3346,7 +3346,8 @@
     window.clearTimeout(t3Native.timer);
     if (running) t3Native.timer = window.setTimeout(loadT3Native, 4000);
 
-    if (!e.active || !e.exists || (!running && !failure && !finished && !e.needsRebuild)) {
+    // `retired`: T3 went back to its own interface with an outdated panel; it is offered as well.
+    if ((!e.active && !e.retired && !running && !failure) || (!e.exists && !running && !failure) || (!running && !failure && !finished && !e.needsRebuild)) {
       box.hidden = true;
       return;
     }

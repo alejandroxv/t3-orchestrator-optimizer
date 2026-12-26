@@ -2273,7 +2273,7 @@ function rewriteResult(ev, message) {
  */
 function normalizeRule(r) {
   if (!r || typeof r !== "object" || Array.isArray(r)) return null;
-  const model = String(r.model ?? r["model"] ?? "").trim().toLowerCase();
+  const model = String(r.model ?? r["modelo"] ?? "").trim().toLowerCase();
   const rawType = String(r.type ?? r["tipo"] ?? "").trim().toLowerCase();
   const type = internalType(rawType);
   const entryDestination = String(r.destination ?? r["destino"] ?? "").trim();
@@ -2374,13 +2374,13 @@ function normalizeCatalog(raw) {
     if (!e || typeof e !== "object") continue;
     const agent = String(e.agent ?? e["agente"] ?? "").trim();
     if (!agent) continue;
-    local.push({ agent, model: String(e.model ?? e["model"] ?? "").trim() });
+    local.push({ agent, model: String(e.model ?? e["modelo"] ?? "").trim() });
   }
   for (const e of list(raw?.external)) {
     if (!e || typeof e !== "object") continue;
     const providerInstanceId = String(e.providerInstanceId ?? "").trim();
     if (!providerInstanceId || providerInstanceId.includes("/")) continue;
-    const entryModel = String(e.model ?? e["model"] ?? "").trim();
+    const entryModel = String(e.model ?? e["modelo"] ?? "").trim();
     // An old `destinations.json` may list short aliases. It is canonicalized to the manifest slug.
     const model = slugByAlias(indexes, providerInstanceId, entryModel) ?? entryModel;
     const key = `${providerInstanceId}/${model}`.toLowerCase();
