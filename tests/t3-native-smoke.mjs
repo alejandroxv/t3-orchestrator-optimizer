@@ -9,6 +9,7 @@ import os from "node:os";
 import path from "node:path";
 import http from "node:http";
 import { spawn } from "node:child_process";
+import { PassThrough } from "node:stream";
 import { fileURLToPath } from "node:url";
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "t3-native-"));
@@ -367,7 +368,9 @@ console.log("\n=== Refuseless key from the T3 panel ===");
       child.on("close", (code) => done({ code, out }));
       child.stdin.end(`${key}\n`);
     });
-  check("no key stored yet", core.refuselessKeyStored(d) === false);
+  // This computer's own OpenCode may hold a credential: only then is there one already.
+  const elsewhere = core.refuselessKeyStored(path.join(tmp, "nothing"));
+  check("no key stored yet", core.refuselessKeyStored(d) === elsewhere);
   let out = await real("wrong");
   check("install.mjs --set-key - rejects a wrong key and saves nothing", out.code === 1 && /HTTP 401/.test(out.out) && !fs.existsSync(path.join(d, "auth.json")), out.out);
   out = await real(KEY);
@@ -377,6 +380,65 @@ console.log("\n=== Refuseless key from the T3 panel ===");
   if (before.env !== undefined) process.env.REFUSELESS_API_KEY = before.env;
   if (before.data === undefined) delete process.env.XDG_DATA_HOME;
   else process.env.XDG_DATA_HOME = before.data;
+}
+
+console.log("\n=== initial setup in the terminal ===");
+{
+  const { askLine, initialSetup } = await import("../lib/setup.mjs");
+  const run = async (answers, { verify = async () => ({ ok: true }) } = {}) => {
+    const asked = [];
+    const saved = [];
+    const lines = [];
+    const r = await initialSetup({
+      verify,
+      save: async (key) => (saved.push(key), true),
+      ask: async (question, opts) => (asked.push({ question, secret: opts?.secret === true }), answers.shift() ?? null),
+      log: (l) => lines.push(l),
+    });
+    return { r, asked, saved, text: lines.join("\n") };
+  };
+  let s = await run(["", " rk-1 "]);
+  check("asks for the provider and then for its key, hidden", s.asked.length === 2 && !s.asked[0].secret && s.asked[1].secret && /Refuseless/.test(s.asked[1].question) && /1\) Refuseless/.test(s.text));
+  check("saves the key", s.r.provider === "refuseless" && s.r.saved && s.saved.join() === "rk-1" && !s.text.includes("rk-1"));
+  s = await run(["7", "refuseless", ""]);
+  check("repeats an unknown provider; without a key it is left for later", s.asked.length === 3 && !s.r.saved && s.saved.length === 0 && /--set-key/.test(s.text));
+  s = await run(["1", "bad", "good"], { verify: async (key) => (key === "bad" ? { ok: false, rejected: true, error: "rejected" } : { ok: true }) });
+  check("a rejected key is asked again and not saved", s.saved.join() === "good" && /rejected/.test(s.text));
+  s = await run(["1", "a", "b", "c", "d"], { verify: async () => ({ ok: false, rejected: true, error: "rejected" }) });
+  check("gives up after three rejected keys", s.asked.length === 4 && s.saved.length === 0);
+  s = await run(["1", "k"], { verify: async () => ({ ok: false, rejected: false, red: true, error: "no network" }) });
+  check("without network it is saved", s.saved.join() === "k");
+  s = await run([]);
+  check("closed input: nothing is saved", s.r.provider === null && s.saved.length === 0);
+
+  const input = new PassThrough();
+  const output = new PassThrough();
+  let shown = "";
+  output.on("data", (c) => (shown += c));
+  const answer = askLine("Key: ", { secret: true, input, output });
+  input.write("rk-hidden\r");
+  check("a secret line is read and not shown", (await answer) === "rk-hidden" && shown.startsWith("Key: ") && !shown.includes("rk-hidden"), shown);
+  const closed = askLine("? ", { input: new PassThrough().end(), output });
+  check("the end of the input is not an answer", (await closed) === null);
+}
+
+console.log("\n=== opencode.db credential ===");
+{
+  const core = await import("../lib/delegations-core.mjs");
+  const sqlite = process.getBuiltinModule?.("node:sqlite");
+  const keep = { env: process.env.REFUSELESS_API_KEY, data: process.env.OPENCODE_DATA_DIR };
+  delete process.env.REFUSELESS_API_KEY;
+  process.env.OPENCODE_DATA_DIR = path.join(tmp, "ocdata");
+  fs.mkdirSync(process.env.OPENCODE_DATA_DIR, { recursive: true });
+  if (sqlite) {
+    const db = new sqlite.DatabaseSync(path.join(process.env.OPENCODE_DATA_DIR, "opencode.db"));
+    db.exec("create table credential (integration_id text, value text, active int, time_updated int); insert into credential values ('refuseless', '{}', 1, 1)");
+    db.close();
+    check("a credential in opencode.db counts as a key", core.refuselessKeyStored(path.join(tmp, "nothing")) === true);
+  }
+  if (keep.env !== undefined) process.env.REFUSELESS_API_KEY = keep.env;
+  if (keep.data === undefined) delete process.env.OPENCODE_DATA_DIR;
+  else process.env.OPENCODE_DATA_DIR = keep.data;
 }
 
 console.log("\n=== web interface: watches the T3 panel's files ===");

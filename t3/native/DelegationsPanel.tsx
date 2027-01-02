@@ -256,6 +256,15 @@ const TEXTS_ES: Record<string, string> = {
   t3Rebuild: "Reconstruir el panel…",
   t3ConfirmText: "Se descargará el código de T3 Code v{version} (solo la primera vez), se compilará con el panel dentro y se instalará. Tarda uno o dos minutos y, al terminar, T3 recarga la ventana. ¿Seguir?",
   t3YesRebuild: "Sí, reconstruir",
+  setupTitle: "Configuración inicial",
+  setupDesc: "Elige el proveedor de OpenCode y pon su clave para empezar a delegar.",
+  setupProvider: "1. Proveedor de OpenCode",
+  setupProviderHelp: "De momento es el único para el que está preparado Delegaciones.",
+  setupKey: "2. Clave de la API de {provider}",
+  setupWrite: "Antes hay que dar permiso a T3 para escribir en la carpeta de configuración.",
+  setupNext: "Continuar",
+  setupBack: "Atrás",
+  setupLater: "Ahora no",
   keyTitle: "Clave de Refuseless",
   keyHelp: "Se comprueba con Refuseless antes de guardarla en este ordenador, y no se vuelve a mostrar. Tus claves están en tu cuenta de Refuseless.",
   keyStored: "Hay una clave guardada. Escribe otra para cambiarla.",
@@ -692,6 +701,15 @@ const TEXTS_EN: Record<string, string> = {
   t3Rebuild: "Rebuild the panel…",
   t3ConfirmText: "This downloads the T3 Code v{version} source (first time only), builds it with the panel inside and installs it. It takes a minute or two and T3 reloads the window when done. Continue?",
   t3YesRebuild: "Yes, rebuild",
+  setupTitle: "Initial setup",
+  setupDesc: "Choose the OpenCode provider and enter its key to start delegating.",
+  setupProvider: "1. OpenCode provider",
+  setupProviderHelp: "For now it is the only one Delegations is prepared for.",
+  setupKey: "2. {provider} API key",
+  setupWrite: "First, T3 needs permission to write in the configuration folder.",
+  setupNext: "Continue",
+  setupBack: "Back",
+  setupLater: "Not now",
   keyTitle: "Refuseless key",
   keyHelp: "It is checked against Refuseless before it is saved on this computer, and it is never shown again. Your keys are in your Refuseless account.",
   keyStored: "There is a key saved. Type another one to replace it.",
@@ -1745,7 +1763,9 @@ const REQUEST_WAIT_MS = 8 * 1000;
 const KEY_REQUEST_FILE = "refuseless-key-request.json";
 const KEY_PICKUP_MS = 20 * 1000;
 const KEY_RUN_MS = 5 * 60 * 1000;
-type KeyOutcome = { phase: "checking" | "ok" | "error"; message: string };
+/** OpenCode providers of the initial setup (same list as SETUP_PROVIDERS in lib/setup.mjs). */
+const SETUP_PROVIDERS = [{ value: "refuseless", label: "Refuseless" }];
+type KeyOutcome = { phase: "checking" | "error"; message: string };
 
 function parseJson(rawValue: string): { ok: true; value: unknown } | { ok: false; error: string } {
   try {
@@ -2480,6 +2500,9 @@ export function DelegationsPanel() {
   const [keyStored, setKeyStored] = useState<boolean | null>(null);
   const [keyAsked, setKeyAsked] = useState<string | null>(null);
   const [keyOutcome, setKeyOutcome] = useState<KeyOutcome | null>(null);
+  // Initial setup: shown in every tab while there is no key; «Not now» hides it until the panel is opened again.
+  const [setupStep, setSetupStep] = useState<"provider" | "key" | "later">("provider");
+  const [setupProvider, setSetupProvider] = useState(SETUP_PROVIDERS[0]?.value ?? "");
   const [confirmingRegistration, setConfirmingRegistration] = useState(false);
   // «New rule» pressed without write access: the permission is asked right there.
   const [askingWritingForRule, setAskingWritingForRule] = useState(false);
@@ -3679,15 +3702,18 @@ export function DelegationsPanel() {
     };
     const [snapshot, request] = await Promise.all([readObject("t3-native-state.json"), readObject(KEY_REQUEST_FILE)]);
     if (!mounted.current) return;
-    setKeyStored(typeof snapshot?.refuselessKey === "boolean" ? snapshot.refuselessKey : null);
+    // The snapshot takes a moment to notice a key that was just saved: a known one is not forgotten.
+    setKeyStored((prior) => prior === true || (typeof snapshot?.refuselessKey === "boolean" ? snapshot.refuselessKey : null));
     if (keyAsked === null || request === null || text(request.requested) !== keyAsked) return;
     const result = text(request.status);
     const age = Date.now() - Date.parse(keyAsked);
     if (result === "ok") {
       setKeyStored(true);
-      setKeyOutcome({
-        phase: "ok",
-        message: request.verified === true ? fill(t("keySaved"), { models: text(request.models) || "?" }) : t("keySavedUnverified"),
+      setKeyAsked(null);
+      setKeyOutcome(null);
+      setNotice({
+        type: "ok",
+        text: request.verified === true ? fill(t("keySaved"), { models: text(request.models) || "?" }) : t("keySavedUnverified"),
       });
     } else if (result === "error") {
       setKeyOutcome({ phase: "error", message: fill(t("keyFailed"), { error: text(request.error) }) });
@@ -3725,9 +3751,8 @@ export function DelegationsPanel() {
   }, [keyDraft, uiPort, writeFile, t]);
 
   const keyChecking = keyOutcome?.phase === "checking";
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- reads whether there is a Refuseless key when the Settings tab opens, and polls the result while one is being checked
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- reads whether there is a Refuseless key when the panel or a tab opens, and polls the result while one is being checked
   useEffect(() => {
-    if (tab !== "settings" && !keyChecking) return;
     void loadKey();
     if (!keyChecking) return;
     const id = window.setInterval(() => void loadKey(), 2000);
@@ -6500,6 +6525,78 @@ export function DelegationsPanel() {
     ),
   };
 
+  const setupSection = (
+    <Section title={t("setupTitle")} description={t("setupDesc")}>
+      <form
+        className="flex flex-col gap-2"
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (setupStep === "key") void sendKey();
+          else setSetupStep("key");
+        }}
+      >
+        {setupStep === "key" ? (
+          <>
+            <span className="text-xs font-medium text-foreground">
+              {fill(t("setupKey"), { provider: SETUP_PROVIDERS.find((p) => p.value === setupProvider)?.label ?? setupProvider })}
+            </span>
+            <p className="text-[11px] text-muted-foreground">{t("keyHelp")}</p>
+            <input
+              type="password"
+              autoFocus
+              autoComplete="off"
+              spellCheck={false}
+              className="h-6 min-w-0 rounded-md border border-input bg-background px-1.5 text-xs text-foreground"
+              value={keyDraft}
+              disabled={!canWrite || busy || keyChecking}
+              onChange={(event) => setKeyDraft(event.target.value)}
+              aria-label={t("keyTitle")}
+            />
+            {canWrite ? null : <Note>{t("setupWrite")}</Note>}
+            <p role="status" className={`text-[11px] ${keyOutcome?.phase === "error" ? "text-destructive" : "text-muted-foreground"}`}>
+              {keyOutcome?.message ?? ""}
+            </p>
+          </>
+        ) : (
+          <>
+            <span className="text-xs font-medium text-foreground">{t("setupProvider")}</span>
+            <Dropdown
+              value={setupProvider}
+              options={SETUP_PROVIDERS}
+              ariaLabel={t("setupProvider")}
+              className="w-64"
+              onSettingChange={setSetupProvider}
+            />
+            <p className="text-[11px] text-muted-foreground">{t("setupProviderHelp")}</p>
+          </>
+        )}
+        <div className="flex items-center gap-1">
+          {setupStep === "provider" ? (
+            <Button key="next" type="submit" size="sm">
+              {t("setupNext")}
+            </Button>
+          ) : canWrite ? (
+            <Button key="save" type="submit" size="sm" disabled={busy || keyChecking || keyDraft.trim() === ""}>
+              {t("keySave")}
+            </Button>
+          ) : (
+            <Button key="write" type="button" size="sm" onClick={() => setTab("writing")}>
+              {t("tabWriting")}
+            </Button>
+          )}
+          {setupStep === "key" ? (
+            <Button type="button" size="sm" variant="outline" disabled={keyChecking} onClick={() => setSetupStep("provider")}>
+              {t("setupBack")}
+            </Button>
+          ) : null}
+          <Button type="button" size="sm" variant="ghost" disabled={keyChecking} onClick={() => setSetupStep("later")}>
+            {t("setupLater")}
+          </Button>
+        </div>
+      </form>
+    </Section>
+  );
+
   return (
     <div className="flex min-h-0 flex-1 flex-col" data-slot="delegations-panel">
       {notice ? (
@@ -6593,7 +6690,7 @@ export function DelegationsPanel() {
         tabIndex={0}
         className="flex min-h-0 flex-1 flex-col overflow-y-auto"
       >
-        {sections[tab]}
+        {keyStored === false && setupStep !== "later" && tab !== "writing" ? setupSection : sections[tab]}
       </section>
 
       {/* Fields' suggestions (same datalists as the web interface). */}

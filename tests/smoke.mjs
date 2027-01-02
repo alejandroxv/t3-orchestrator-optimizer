@@ -1761,6 +1761,7 @@ function checkLSource(src, name) {
     "lib/archive.mjs",
     "lib/updates.mjs",
     "lib/refuseless-key.mjs",
+    "lib/setup.mjs",
   ];
   for (const rel of FILES) {
     const r = checkLSource(fs.readFileSync(path.join(ROOT, ...rel.split("/")), "utf8"), rel);

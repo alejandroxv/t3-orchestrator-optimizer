@@ -505,6 +505,11 @@ key (HTTP 401/403) aborts the installation instead of being stored. `--no-env` a
 environment and `--offline` stores it without verifying (to install without a network).
 `--set-key -` reads the key from stdin, so it does not show in the list of processes.
 
+**Initial setup** (`lib/setup.mjs`). Two steps, provider and key, while none of the sources above has a key:
+the installer asks if it runs in a terminal (not with `--api-key`, `--offline` or `--dry-run`), and the T3
+panel and the web interface show it when they open. "Not now" hides it until the next time. Another
+provider has to be added to `SETUP_PROVIDERS` there, to the panel and to `ui/public/index.html`.
+
 **From the panel or the web interface** (Settings → Refuseless key). The web interface runs
 `--set-key -` and `--refresh` (`lib/refuseless-key.mjs`; API: `GET /api/refuseless-key`, which only says
 whether there is a key, and `POST /api/refuseless-key` with `{"key": "…"}`). The T3 panel cannot call it,
@@ -2240,6 +2245,7 @@ hooks/claude-plan-hook.mjs      Claude Code PreToolUse hook (alwaysPlan in Claud
 lib/refuseless-models.mjs       core: key, API, mapping to OpenCode/Pi, merging and pruning
 lib/capabilities.mjs            model capability map (capabilities.json)
 lib/t3-native.mjs               compares the built native panel with the installed T3
+lib/setup.mjs                   initial setup in the terminal: provider and key
 lib/refuseless-key.mjs          Refuseless key typed in the panel or the web interface
 lib/updates.mjs                 new releases of this package: check, question and installation
 lib/archive.mjs                 download and extraction of GitHub's .tar.gz archives

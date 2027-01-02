@@ -766,6 +766,31 @@
          the same text already arrives via aria-describedby. -->
     <div class="bubble" id="bubble" aria-hidden="true" hidden></div>
 
+    <!-- ------------------------------------------------------- initial setup (no key yet) -->
+    <dialog id="modal-setup" class="modal" aria-labelledby="setup-title">
+      <form id="form-setup" novalidate autocomplete="off">
+        <h2 id="setup-title" data-i18n="setup.title">Initial setup</h2>
+        <div class="field" id="setup-step-provider">
+          <label for="setup-provider" data-i18n="setup.provider">1. OpenCode provider</label>
+          <select id="setup-provider" aria-describedby="setup-provider-help">
+            <option value="refuseless">Refuseless</option>
+          </select>
+          <p class="help" id="setup-provider-help" data-i18n="setup.providerHelp">For now it is the only one Delegations is prepared for.</p>
+        </div>
+        <div class="field" id="setup-step-key" hidden>
+          <label for="setup-key" data-i18n="setup.key">2. Refuseless API key</label>
+          <input type="password" id="setup-key" autocomplete="off" spellcheck="false" aria-describedby="setup-key-help setup-status" />
+          <p class="help" id="setup-key-help" data-i18n="key.help">It is checked against Refuseless before it is saved on this computer, and it is never shown again. Your keys are in your Refuseless account.</p>
+        </div>
+        <p class="error" id="setup-status" role="alert"></p>
+        <div class="actions-form">
+          <button type="submit" class="btn primary" id="btn-setup-next" data-i18n="setup.next">Continue</button>
+          <button type="button" class="btn" id="btn-setup-back" data-i18n="setup.back" hidden>Back</button>
+          <button type="button" class="btn" id="btn-setup-later" data-i18n="setup.later">Not now</button>
+        </div>
+      </form>
+    </dialog>
+
     <!-- ------------------------------------------------------- rule modal -->
     <dialog id="modal-rule" class="modal" aria-labelledby="modal-title">
       <form id="form-rule" novalidate>

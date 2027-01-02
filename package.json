@@ -1,6 +1,6 @@
 {
   "name": "t3-orchestrator-optimizer",
-  "version": "3.2.0",
+  "version": "3.3.0",
   "description": "Cuts the cost of Refuseless abliterated models: the abliterated model only plans and the work is delegated to its cheaper normal twin or another provider. For T3 Code, OpenCode and Pi.",
   "type": "module",
   "license": "MIT",
