@@ -3,7 +3,7 @@
 Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow
 [SemVer](https://semver.org/).
 
-## 3.1.0 — unreleased
+## [3.1.0] — 2027-01-02
 
 ### Changed
 
