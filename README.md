@@ -200,7 +200,7 @@ There are three ways to delegate (the rule "types"):
 | Requirement | Details |
 |---|---|
 | **Node.js 18+** | **22.5+** recommended: `node:sqlite` is needed to read the credential T3 Code stores and for the Conversations tab. |
-| **OpenCode 2.x** | **Required** (unless you only use Pi). Tested on 2.5.1. T3 Code runs Refuseless models through its OpenCode provider, so in T3 you need OpenCode installed and the OpenCode provider enabled. |
+| **OpenCode 2.x** | **Required** (unless you only use Pi). Tested on 2.5.1. T3 Code runs Refuseless models through its OpenCode provider, so the installer installs it if it is missing (`npm install -g @opencode/cli`) and enables the OpenCode provider in T3 (`--no-opencode-cli` skips it). |
 | **T3 Code** (recommended) | Desktop app. If it is installed, the installer sets up the integration. |
 | **Pi 1.9+** (optional) | Tested on `pi-coding-agent` 1.10. Only with `--pi` or `--all`. An alternative to OpenCode with fewer features (no destination selector, plans or fallback on refusals). |
 | **Refuseless account** | **Required**: for now it is the only supported model provider. See [The Refuseless key](#api-key). |
@@ -245,6 +245,18 @@ node install.mjs --help                # every option
 On Windows you can also double-click `install.cmd`; on macOS/Linux,
 `chmod +x install.sh && ./install.sh`. Both check that Node is present and pass the arguments to
 `install.mjs`.
+
+### Updates
+
+When you open a T3 Code thread, the plugin checks (at most every 12 hours) whether there is a new
+[release](https://github.com/alejandroxv/t3-orchestrator-optimizer/releases) and asks whether to install
+it; your rules and settings are kept. To do it by hand (the only way on Linux):
+
+```bash
+node ~/.config/opencode/delegations.mjs update            # --dry-run only checks
+```
+
+`"checkUpdates": false` in `abliterated-optimizer.json` turns the automatic check off.
 
 ### Portable package (another PC, no git)
 
@@ -364,8 +376,10 @@ Install with `--no-t3-panel` to prepare the folder without switching T3 to it.
 ### 3. Native panel (advanced)
 
 Instead of being an overlay, "Delegations" can be a real tab of the right panel (it closes,
-reorders and is remembered like the others). It requires **git** and **corepack** (included with
-Node) and downloads T3's source code for the same version you have installed:
+reorders and is remembered like the others). It downloads T3's source code for the same
+version you have installed (about 150 MB) and its dependencies. Only Node and npm are needed; **git**
+is used if it is there, and then the patch adapts better to new T3 versions. The installer offers to
+build it (`--native-panel` does it without asking), or by hand:
 
 ```bash
 node t3/native/build.mjs              # builds into ~/.config/opencode/t3-frontend-native
@@ -374,8 +388,9 @@ node t3/native/build.mjs --launch     # in the background, with a progress windo
 ```
 
 When it finishes, T3 switches to `~/.config/opencode/t3-frontend-native` by itself (right away if
-T3 is closed, otherwise when you close it). When T3 updates, the panel warns you and asks for confirmation before rebuilding (it never does it by
-itself). On Windows a window shows the rebuild: steps, live log, errors and a Retry button. The native panel is built from a clone of this repository; the portable ZIP does not
+T3 is closed, otherwise when you close it). When T3 updates, the panel is rebuilt by itself when you open a thread, and the
+window reloads when it finishes (`"autoRebuildPanel": false` in `abliterated-optimizer.json` makes it
+ask first). On Windows a window shows the rebuild: steps, live log, errors and a Retry button. The native panel is built from a clone of this repository; the portable ZIP does not
 include `t3/native/`.
 
 ### 4. Claude Code hook (automatic)

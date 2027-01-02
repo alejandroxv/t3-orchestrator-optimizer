@@ -25,7 +25,7 @@ git switch -c my-change
 
 # ... changes ...
 
-npm run test:all        # all 12 suites must pass
+npm run test:all        # all 14 suites must pass
 ```
 
 The suites work in temporary folders and never touch your real configuration. To try the
@@ -40,6 +40,15 @@ To try the interface against an isolated folder:
 ```bash
 node delegations-ui.mjs --dir "$TMPDIR/oc-test"
 ```
+
+## Publishing a version
+
+Installed copies look at the latest GitHub release and offer to install it, so a release is an update
+for everyone:
+
+1. Set the version in `package.json` and in the top heading of `CHANGELOG.md`, and merge it into `main`.
+2. Publish a GitHub release on `main` with the tag `vX.Y.Z`, the **same** version as `package.json`
+   (if they differ, it is refused). Drafts and prereleases are not offered.
 
 ## Guidelines
 

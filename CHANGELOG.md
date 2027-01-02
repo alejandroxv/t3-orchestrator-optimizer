@@ -3,7 +3,7 @@
 Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow
 [SemVer](https://semver.org/).
 
-## 3.1.0 — unreleased
+## [3.1.0] — 2027-01-02
 
 ### Changed
 
@@ -60,12 +60,34 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versio
   conversations, nor anything that failed, was interrupted or is still running.
 - **Progress window for the native panel rebuild (Windows)**: steps, live log, errors and Retry.
   `t3/native/build.mjs --launch` opens it from the command line.
+- **The native panel builds without git or corepack.** Without git, `t3/native/build.mjs` downloads
+  the tag's archive from GitHub and applies the patch itself; without corepack (Node 25+ no longer
+  ships it), pnpm runs through `npx`. `--no-git` forces the first. The installer offers the build
+  in an interactive terminal, or starts it with `--native-panel`.
+- **The installer installs OpenCode 2.x if it is missing** (`npm install -g @opencode/cli`) and enables
+  its provider in T3 Code, which ships it disabled. An installed OpenCode is never replaced and a
+  provider you disabled stays disabled. `--no-opencode-cli` skips both.
+- **The native panel rebuilds by itself when T3 is updated**, without a question, while T3 is using it.
+  With `"autoRebuildPanel": false` in `abliterated-optimizer.json` it asks, as before.
+- **New versions are offered.** When a T3 thread opens, at most every 12 hours, the latest GitHub release
+  is checked; if it is newer, a dialog asks (Windows and macOS) and, with Yes, installs it with the
+  options of your last installation. `node delegations.mjs update` does it by hand, on any system.
+  `"checkUpdates": false` turns it off.
+- Native panel: "New rule" without write access was just greyed out. It now offers to enable writing
+  right there and, once accepted, opens the editor.
+- The installer leaves the destination catalog (`destinations.json`) ready.
 - **Settings backup on every native panel rebuild**, in `<config>/backups/t3-rebuild-<date>/` (last
   10). When it finishes, missing or broken files are restored, and rules saved by a pre-3.1 panel in
   `delegaciones.json` after the migration are recovered.
 
 ### Fixed
 
+- The destination catalog had no Claude models on a fresh T3 Code: providers T3 turns on by default
+  are not in `settings.json`. They are now read from T3's provider state (enabled and installed).
+- Windows without Git Bash: the Claude Code hook failed to start and blocked every tool call. It is
+  registered with `command` + `args`, without a shell; run the installer again to update it.
+- Web interface: after `POST /api/shutdown`, a kept-alive connection could still be answered by the
+  closed server.
 - After a T3 update, the rebuild was not offered if the panel had been built before 3.1 (its
   fingerprint has the old Spanish name) or if T3 had gone back to its own interface.
 - Importing rules exported by a version before 3.1 (Spanish keys) rejected all of them.

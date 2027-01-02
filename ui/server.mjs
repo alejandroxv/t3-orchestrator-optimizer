@@ -1025,6 +1025,9 @@ export async function start({
     // with ?t=… (or a local process with the token) can shut the interface down.
     if (method === "POST" && routePath === "/api/shutdown") {
       log("shutdown requested by POST /api/shutdown");
+      // Without this the client keeps the connection, and its next request to this port (already of
+      // another server) would still reach this one.
+      res.setHeader("connection", "close");
       json(res, 200, { ok: true });
       shutdown();
       return;

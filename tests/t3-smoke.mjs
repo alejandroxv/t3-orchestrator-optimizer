@@ -950,6 +950,12 @@ console.log("\n=== native surface (t3/native) ===");
     return vm.runInNewContext(`(${panel.slice(open, close + 2)})`);
   };
   const textsEs = objectLiteralAfter("const TEXTS_ES: Record<string, string> = ");
+  check(
+    "panel: «New rule» without write access offers to enable it, never without confirmation",
+    panel.includes("onClick={canWrite ? openNewRule : () => setAskingWritingForRule(true)}") &&
+      panel.includes("onClick={() => void enableWritingAndCreateRule()}") &&
+      panel.includes("if (!(await enableWriting()) || !mounted.current) return;"),
+  );
   const textsEn = objectLiteralAfter("const TEXTS_EN: Record<string, string> = ");
   const esKeysAll = Object.keys(textsEs);
   const enKeysAll = Object.keys(textsEn);
@@ -1162,6 +1168,10 @@ console.log("\n=== native surface (t3/native) ===");
     panel.includes("const statusLine = `status: ${status}`;") && panel.includes("/^(status|estado):/") && !panel.includes("`estado: ${status}`"),
   );
   check("build: cache outside the repo", !path.resolve(native.defaultCacheDir()).startsWith(ROOT));
+  check(
+    "build: T3's version is given explicitly (its package.json may lag behind the tag)",
+    /APP_VERSION: version/.test(fs.readFileSync(path.join(ROOT, "t3", "native", "build.mjs"), "utf8")),
+  );
   check("build: compiles the minimum (sparse)", native.SPARSE_PATTERNS.includes("/apps/web/") && native.SPARSE_PATTERNS[1] === "!/*/");
   const t3Version = native.installedVersion(path.join(os.tmpdir(), "no-existe.asar"));
   check("build: without T3 installed, version null (does not launch)", t3Version === null);

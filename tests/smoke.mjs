@@ -758,6 +758,38 @@ const fileA = path.join(dirA, "delegations.json");
     JSON.stringify(docWithout.external.filter((e) => e.providerInstanceId === "claudeAgent")),
   );
 
+  // Fresh T3: settings.json has no providerInstances. The providers it turns on by default come from
+  // ~/.t3/caches, and only the enabled and installed ones; settings.json wins when it names one.
+  {
+    const home = tmpDir("t3-default");
+    const userdata = path.join(home, "userdata");
+    fs.mkdirSync(userdata, { recursive: true });
+    fs.mkdirSync(path.join(home, "caches"), { recursive: true });
+    const current = (slug) => ({ models: [{ slug, name: slug, status: "current" }] });
+    fs.writeFileSync(
+      path.join(userdata, "model-manifest.json"),
+      JSON.stringify({ manifest: { providers: { claudeAgent: current("claude-opus-5-5"), codex: current("gpt-6"), cursor: current("grok"), pi: current("pi-1") } } }),
+    );
+    const cache = (id, enabled, installed) =>
+      fs.writeFileSync(path.join(home, "caches", `${id}.json`), JSON.stringify({ instanceId: id, driver: id, enabled, installed }));
+    cache("claudeAgent", true, true);
+    cache("codex", true, false);
+    cache("cursor", false, true);
+    const dirF = tmpDir("destinations-default");
+    const providersWith = (settings) => {
+      fs.writeFileSync(path.join(userdata, "settings.json"), JSON.stringify(settings));
+      const r = cliEnv(dirF, { ABLITERATED_OPTIMIZER_T3_DIR: userdata }, "destinations", "--refresh");
+      check("refresh without providerInstances exits 0", r.code === 0, r.out + r.err);
+      return readJson(path.join(dirF, "destinations.json")).external.map((e) => `${e.providerInstanceId}/${e.model}`).join(",");
+    };
+    const fresh = providersWith({ mcpServers: {} });
+    check("without providerInstances: Claude is listed; not installed, disabled and unknown ones are not", fresh === "claudeAgent/claude-opus-5-5", fresh);
+    const other = providersWith({ providerInstances: { codex: { driver: "codex" } } });
+    check("with providerInstances of another provider, Claude is still listed", other === "claudeAgent/claude-opus-5-5,codex/gpt-6", other);
+    const off = providersWith({ providerInstances: { claudeAgent: { driver: "claudeAgent", enabled: false } } });
+    check("Claude disabled in settings.json is not listed, whatever the cache says", off === "", off);
+  }
+
   // Manual entries: they are kept on refresh and marked as such.
   doc.local.push({ agent: "mi-agente", model: "refuseless/mi-modelo", manual: true });
   doc.external.push({ providerInstanceId: "claudeAgent", model: "custom", label: "Mío", manual: true });
@@ -1184,6 +1216,30 @@ const fileA = path.join(dirA, "delegations.json");
     );
   }
 
+  // P2b: the Claude hook does not depend on any shell (Windows without Git Bash) and replaces the old one.
+  {
+    const home = tmpDir("home-hook");
+    const env = { USERPROFILE: home, HOME: home, LOCALAPPDATA: path.join(home, "LocalAppData"), T3CODE_HOME: path.join(home, ".t3"), DELEGATIONS_T3_RUNNING: "0" };
+    const settingsFile = path.join(home, ".claude", "settings.json");
+    fs.mkdirSync(path.dirname(settingsFile), { recursive: true });
+    const foreign = { matcher: "Bash", hooks: [{ type: "command", command: "echo other" }] };
+    const old = { matcher: "Edit", hooks: [{ type: "command", command: '"node" "C:\\x\\hooks\\claude-plan-hook.mjs"', timeout: 15 }] };
+    fs.writeFileSync(settingsFile, JSON.stringify({ model: "x", hooks: { PreToolUse: [foreign, old] } }));
+    const r = install(["--offline", "--no-env", "--no-auto", "--opencode"], env);
+    const doc = readJson(settingsFile);
+    const ours = (doc.hooks?.PreToolUse ?? []).filter((e) => JSON.stringify(e).includes("claude-plan-hook.mjs"));
+    const hook = ours[0]?.hooks?.[0];
+    const script = path.join(home, ".config", "opencode", "hooks", "claude-plan-hook.mjs");
+    check("P2b: installs", r.status === 0, `${r.status} ${r.stdout.slice(-500)}${r.stderr}`);
+    check("P2b: command is only node and the script goes in args", hook?.command === process.execPath && JSON.stringify(hook?.args) === JSON.stringify([script]), JSON.stringify(hook));
+    check("P2b: the old hook is replaced and the foreign one is kept", ours.length === 1 && doc.hooks.PreToolUse.length === 2 && doc.model === "x", JSON.stringify(doc));
+    const launched = run(hook?.command, hook?.args ?? [], { encoding: "utf8", input: "{}", env: { ...process.env, T3CODE_THREAD_ID: "" } });
+    check("P2b: launched as registered, it exits 0", launched.status === 0, `${launched.status} ${launched.stderr}`);
+    install(["--offline", "--no-env", "--no-auto", "--opencode"], env);
+    check("P2b: reinstalling does not duplicate it", readJson(settingsFile).hooks.PreToolUse.length === 2);
+    // --uninstall is not tried here: with the default folder it removes the machine's scheduled task.
+  }
+
   // P4: opencode.jsonc (comments and trailing commas) without aborting the install.
   {
     const { parseJsonc } = await import(pathToFileURL(path.join(ROOT, "lib", "refuseless-models.mjs")).href);
@@ -1300,6 +1356,14 @@ const fileA = path.join(dirA, "delegations.json");
       fs.readdirSync(path.dirname(settings)).join(", "),
     );
 
+    check(
+      "P7: enables the OpenCode provider and keeps the others",
+      doc.providerInstances?.opencode?.driver === "opencode" && doc.providerInstances.opencode.enabled === true &&
+        JSON.stringify(doc.providerInstances.claudeAgent) === JSON.stringify({ driver: "claudeAgent" }),
+      JSON.stringify(doc.providerInstances),
+    );
+    check("P7: leaves the destination catalog ready", fs.existsSync(path.join(dirOC, "destinations.json")), fs.readdirSync(dirOC).join(", "));
+
     const other = install(["--offline", "--no-env", "--opencode-dir", dirOC, "--t3-home", t3]);
     check(
       "P7: is idempotent",
@@ -1313,6 +1377,41 @@ const fileA = path.join(dirA, "delegations.json");
       uninstalled.status === 0 && !doc2.mcpServers?.delegations && !doc2.mcpServers?.delegaciones && !!doc2.mcpServers?.other,
       JSON.stringify(Object.keys(doc2.mcpServers ?? {})),
     );
+  }
+
+  // P8: OpenCode is installed if missing (never replaced) and its T3 provider enabled (never against the user).
+  {
+    const cli = await import(pathToFileURL(path.join(ROOT, "lib", "opencode-cli.mjs")).href);
+    /** Fake shell: `before`/`after` are the `opencode --version` outputs around the npm install (null = missing). */
+    const shell = ({ before = null, after = null, npm = true, install: installs = true }) => {
+      const lines = [];
+      let version = before;
+      const exec = (line) => {
+        lines.push(line);
+        if (line.startsWith("opencode")) return { ok: version !== null, out: version ?? "" };
+        if (line === "npm --version") return { ok: npm, out: "11.0.0" };
+        if (installs) version = after;
+        return { ok: installs, out: "" };
+      };
+      const r = cli.ensureOpenCode({ run: exec });
+      return { ...r, installed: lines.includes("npm install -g @opencode/cli") };
+    };
+    for (const [name, input, status, installed] of [
+      ["2.x present", { before: "opencode v2.7.0" }, "present", false],
+      ["1.x present: not replaced", { before: "1.19.6" }, "old", false],
+      ["missing", { after: "opencode v2.7.0" }, "installed", true],
+      ["missing, not in PATH after installing", {}, "not-in-path", true],
+      ["missing, npm fails", { install: false }, "failed", true],
+      ["missing, no npm", { npm: false }, "no-npm", false],
+    ]) {
+      const r = shell(input);
+      check(`P8: OpenCode ${name}`, r.status === status && r.installed === installed, JSON.stringify(r));
+    }
+    const status = (doc) => cli.withOpenCodeProvider(doc).status;
+    check("P8: T3 without providers: enabled", status({}) === "enabled");
+    check("P8: disabled by the user: respected", status({ providerInstances: { opencode: { driver: "opencode", enabled: false } } }) === "user-off");
+    check("P8: already enabled, also under another name", status({ providerInstances: { mine: { driver: "opencode" } } }) === "already");
+    check("P8: settings of an older T3: not touched", status({ providers: { opencode: { binaryPath: "x" } } }) === "legacy");
   }
 
   // Portable packager: folder + ZIP with what's needed and without user data.
@@ -1332,6 +1431,7 @@ const fileA = path.join(dirA, "delegations.json");
       "install.cmd",
       "install.sh",
       "lib/refuseless-models.mjs",
+      "lib/opencode-cli.mjs",
       "ui/public/app.js",
       "opencode/plugins/abliterated-optimizer.js",
       "pi/extensions/abliterated-optimizer.ts",
@@ -1349,7 +1449,7 @@ const fileA = path.join(dirA, "delegations.json");
     const entries = modFile.readZip(fs.readFileSync(res.zip));
     check(
       "package: the ZIP carries the folder inside and the installer",
-      entries.some((e) => e.name === "t3-orchestrator-optimizer-3.0.0/install.mjs"),
+      entries.some((e) => e.name === `t3-orchestrator-optimizer-${JSON.parse(fs.readFileSync(path.join(ROOT, "package.json"), "utf8")).version}/install.mjs`),
       entries.slice(0, 3).map((e) => e.name).join(", "),
     );
     check(
@@ -1616,6 +1716,8 @@ function checkLSource(src, name) {
     "t3/native/build.mjs",
     "t3/frontend-t3.mjs",
     "lib/t3-native.mjs",
+    "lib/archive.mjs",
+    "lib/updates.mjs",
   ];
   for (const rel of FILES) {
     const r = checkLSource(fs.readFileSync(path.join(ROOT, ...rel.split("/")), "utf8"), rel);

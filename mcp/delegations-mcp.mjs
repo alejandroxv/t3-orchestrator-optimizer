@@ -309,15 +309,18 @@ async function ensureUi() {
 /**
  * If T3 Code was updated and the compiled Delegations panel stayed on the previous version,
  * asks (once per version, with a system dialog box) whether to rebuild it. All
- * detached: this MCP neither waits for nor depends on the answer. Dynamic import: if the lib is from
- * an earlier installation without the module, nothing happens.
+ * detached: this MCP neither waits for nor depends on the answer. The same for a new release of this
+ * package. Dynamic import: if the lib is from an earlier installation without the module, nothing happens.
  */
 let t3NoticeChecked = false;
-function noticeT3Update() {
+function noticeUpdates() {
   if (t3NoticeChecked) return;
   t3NoticeChecked = true;
   import("../lib/t3-native.mjs")
     .then((m) => m.notifyInBackground(DIR))
+    .catch(() => {});
+  import("../lib/updates.mjs")
+    .then((m) => m.checkUpdatesInBackground(DIR))
     .catch(() => {});
 }
 
@@ -335,7 +338,7 @@ async function handle(msg) {
     if (method === "initialize") {
       const requested = String(params?.protocolVersion ?? "");
       if (THREAD_ENV && settings().planT3Threads !== false) void ensureUi();
-      if (THREAD_ENV) noticeT3Update();
+      if (THREAD_ENV) noticeUpdates();
       return reply({
         protocolVersion: PROTOCOLS.includes(requested) ? requested : PROTOCOLS[0],
         capabilities: { tools: {} },

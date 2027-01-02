@@ -33,6 +33,7 @@
 //                                        (old name --limpiar-paquetes, still accepted)
 //   node install.mjs --opencode-dir DIR  OpenCode config folder (implies OpenCode only)
 //   node install.mjs --pi-dir DIR        Pi agent folder (implies Pi only)
+//   node install.mjs --native-panel      also build the native T3 panel (background, several minutes)
 //   node install.mjs --t3-home DIR       T3 Code data folder (default: $T3CODE_HOME or ~/.t3)
 //   node install.mjs --no-hook-claude    does not add the PreToolUse hook to ~/.claude/settings.json
 //   node install.mjs --no-mcp-t3         does not register the "delegations" MCP server in T3 Code
@@ -49,6 +50,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
+import { createInterface } from "node:readline/promises";
 import { fileURLToPath } from "node:url";
 import {
   REFUSELESS_BASE_URL,
@@ -73,7 +75,10 @@ import {
   translateKeys,
   LEGACY_SETTINGS_KEYS,
   LEGACY_DATA_KEYS,
+  refreshDestinations,
 } from "./lib/delegations-core.mjs";
+import { launchRebuild, nativeState } from "./lib/t3-native.mjs";
+import { OPENCODE_PACKAGE, ensureOpenCode, openCodeVersion, withOpenCodeProvider } from "./lib/opencode-cli.mjs";
 import {
   sync as syncT3Frontend,
   activeFrontend,
@@ -114,6 +119,8 @@ const KNOWN_FLAGS = new Set([
   "--no-t3",
   "--no-mcp-t3",
   "--no-t3-panel",
+  "--native-panel",
+  "--no-opencode-cli",
   "--no-hook-claude",
   "--no-env",
   "--api-key",
@@ -154,6 +161,8 @@ Options:
   --no-t3             Do not prepare “Delegations” inside T3 Code (frontend, Claude hook and MCP)
   --no-mcp-t3         Do not register the “delegations” MCP server in T3 Code
   --no-t3-panel       Prepare the panel but do not switch T3 to it (activate it by hand)
+  --no-opencode-cli   Do not install OpenCode if it is missing, nor enable its provider in T3 Code
+  --native-panel      Also build the native T3 panel without asking (background, several minutes)
   --no-hook-claude    Do not add the Claude Code hook (alwaysPlan in T3's Claude threads)
   --no-env            Do not persist REFUSELESS_API_KEY in the user environment
   --api-key KEY       Refuseless key: it is verified and saved (auth.json / models.json + env)
@@ -182,6 +191,8 @@ Opciones:
   --no-t3             No preparar «Delegaciones» dentro de T3 Code (frontend, hook de Claude y MCP)
   --no-mcp-t3         No registrar el servidor MCP «delegations» en T3 Code
   --no-t3-panel       Preparar el panel pero no cambiar T3 a él (actívalo a mano)
+  --no-opencode-cli   No instalar OpenCode si falta ni activar su proveedor en T3 Code
+  --native-panel      Compilar también el panel nativo de T3 sin preguntar (segundo plano, varios minutos)
   --no-hook-claude    No añadir el hook de Claude Code (alwaysPlan en hilos de Claude de T3)
   --no-env            No persistir REFUSELESS_API_KEY en el entorno del usuario
   --api-key CLAVE     Clave de Refuseless: se verifica y se guarda (auth.json / models.json + env)
@@ -307,6 +318,14 @@ const normLF = (text) => text.replace(/\r\n/g, "\n");
 // to tell a v3 install apart from an earlier one (v1/v2), which left no trace.
 const VERSION = 3;
 const FINGERPRINT_NAME = "abliterated-optimizer.version.json";
+// Release of this package and options to repeat when it updates itself (lib/updates.mjs).
+const PACKAGE_VERSION = readJson(path.join(SRC_ROOT, "package.json"), {}).version;
+const LASTING_OPTIONS = [
+  ...["--opencode", "--pi", "--all", "--no-auto", "--no-t3", "--no-mcp-t3", "--no-t3-panel", "--no-opencode-cli", "--no-hook-claude", "--no-env"].filter(flag),
+  ...["--base-url", "--opencode-dir", "--pi-dir", "--t3-home"].flatMap((name) =>
+    flag(name) ? [name, name === "--base-url" ? opt(name) : path.resolve(opt(name))] : [],
+  ),
+];
 
 function readJson(file, fallback) {
   if (!fs.existsSync(file)) return fallback;
@@ -411,6 +430,8 @@ function writeFingerprint(dir) {
         : new Date().toISOString(),
     packageDir: SRC_ROOT,
     origin: "install",
+    packageVersion: PACKAGE_VERSION,
+    options: LASTING_OPTIONS,
   };
   writeFile(fingerprintPath(dir), JSON.stringify(data, null, 2) + "\n", { withBackup: false });
 }
@@ -437,6 +458,8 @@ const CODE_PATHS = [
   path.join("lib", "capabilities.mjs"),
   path.join("lib", "plan-t3.mjs"),
   path.join("lib", "t3-native.mjs"),
+  path.join("lib", "archive.mjs"),
+  path.join("lib", "updates.mjs"),
   path.join("mcp", "delegations-mcp.mjs"),
   path.join("hooks", "claude-plan-hook.mjs"),
   path.join("t3", "frontend-t3.mjs"),
@@ -909,6 +932,9 @@ function installOpenCode(dir) {
   copyAsset(path.join("lib", "plan-t3.mjs"), path.join(dir, "lib", "plan-t3.mjs"), { withBackup: false });
   // T3 update detection for the native panel (notice and rebuild with confirmation).
   copyAsset(path.join("lib", "t3-native.mjs"), path.join(dir, "lib", "t3-native.mjs"), { withBackup: false });
+  // New releases of this package (asks and installs).
+  copyAsset(path.join("lib", "archive.mjs"), path.join(dir, "lib", "archive.mjs"), { withBackup: false });
+  copyAsset(path.join("lib", "updates.mjs"), path.join(dir, "lib", "updates.mjs"), { withBackup: false });
   copyAsset(path.join("mcp", "delegations-mcp.mjs"), path.join(dir, "mcp", "delegations-mcp.mjs"), { withBackup: false });
   copyAsset(path.join("hooks", "claude-plan-hook.mjs"), path.join(dir, "hooks", "claude-plan-hook.mjs"), { withBackup: false });
   // Visual interface (server + static files). Generated files and dist/ are not copied.
@@ -1063,6 +1089,100 @@ async function prepareT3Frontend(dir) {
   console.log(L("  Undo it with View -> Restore Bundled Frontend.", "  Se deshace con View -> Restore Bundled Frontend."));
 }
 
+/** OpenCode itself: T3 runs the Refuseless models through it. Global (npm -g), so only in the real installation. */
+function installOpenCodeCli() {
+  console.log(L("\n=== OpenCode (program) ===", "\n=== OpenCode (programa) ==="));
+  if (OFFLINE && !openCodeVersion()) {
+    console.log(L(`  not installed, and --offline does not download it: npm install -g ${OPENCODE_PACKAGE}`, `  no está instalado, y --offline no lo descarga: npm install -g ${OPENCODE_PACKAGE}`));
+    return;
+  }
+  const { status, version } = ensureOpenCode();
+  const byHand = `npm install -g ${OPENCODE_PACKAGE}`;
+  const messages = {
+    present: L(`already installed: ${version}`, `ya estaba instalado: ${version}`),
+    installed: L(`installed: ${version}`, `instalado: ${version}`),
+    old: L(`warning: version ${version} found and 2.x is needed; it is not replaced. To do it: ${byHand}`, `aviso: hay una versión ${version} y hace falta la 2.x; no se sustituye. Para hacerlo: ${byHand}`),
+    "no-npm": L(`warning: npm not found. Install Node with npm and run: ${byHand}`, `aviso: no encuentro npm. Instala Node con npm y ejecuta: ${byHand}`),
+    failed: L(`warning: it could not be installed. By hand: ${byHand}`, `aviso: no se pudo instalar. A mano: ${byHand}`),
+    "not-in-path": L("installed, but not in the PATH yet: restart T3 Code and the terminal", "instalado, pero aún no está en el PATH: reinicia T3 Code y la terminal"),
+  };
+  console.log(`  ${messages[status]}`);
+}
+
+/** Turns on the OpenCode provider in T3's settings (T3 picks the change up by itself). */
+function enableT3OpenCode() {
+  if (!fs.existsSync(T3_HOME)) return;
+  console.log(L("\n=== OpenCode provider in T3 Code ===", "\n=== Proveedor OpenCode en T3 Code ==="));
+  let doc = {};
+  try {
+    if (fs.existsSync(T3_SETTINGS)) doc = JSON.parse(fs.readFileSync(T3_SETTINGS, "utf8").replace(/^\uFEFF/, ""));
+    if (!doc || typeof doc !== "object" || Array.isArray(doc)) throw new Error("not an object");
+  } catch (e) {
+    console.log(L(`  skipped: ${T3_SETTINGS} cannot be read (${e.message}); not touched`, `  omitido: no se puede leer ${T3_SETTINGS} (${e.message}); no se toca`));
+    return;
+  }
+  const r = withOpenCodeProvider(doc);
+  if (r.status === "enabled") writeFile(T3_SETTINGS, JSON.stringify(r.doc, null, 2) + "\n");
+  const messages = {
+    enabled: L("enabled", "activado"),
+    already: L("it was already enabled", "ya estaba activado"),
+    "user-off": L("you have it disabled: respected. Enable it in Settings -> Providers", "lo tienes desactivado: se respeta. Actívalo en Settings -> Providers"),
+    legacy: L("it has settings from an older T3: check it in Settings -> Providers", "tiene ajustes de un T3 anterior: revísalo en Settings -> Providers"),
+  };
+  console.log(`  ${messages[r.status]}`);
+}
+
+/** Destination catalog (destinations.json), so the selectors have models from the first moment. */
+function prepareDestinations(dir) {
+  console.log(L("\n=== Destination catalog ===", "\n=== Catálogo de destinos ==="));
+  const r = refreshDestinations(dir, { t3Dir: path.join(T3_HOME, "userdata") });
+  if (!r.ok) {
+    console.log(L(`  skipped: ${r.error}`, `  omitido: ${r.error}`));
+    return;
+  }
+  console.log(
+    L(
+      `  ${r.doc.local.length} local, ${r.doc.external.length} external: ${r.file}`,
+      `  ${r.doc.local.length} locales, ${r.doc.external.length} externos: ${r.file}`,
+    ),
+  );
+  for (const w of r.warnings) console.log(`  ${L("warning", "aviso")}: ${w}`);
+}
+
+/**
+ * The native panel has to be built (it downloads T3's source), so it is never done unasked: with
+ * --native-panel, or with a "yes" in an interactive terminal. Otherwise it says how to do it.
+ */
+async function offerNativePanel(dir) {
+  const state = nativeState({ dir });
+  if (!state.canRebuild || !state.t3Version || (state.exists && state.active && !state.needsRebuild)) return;
+  console.log(L("\n=== Native T3 panel (optional) ===", "\n=== Panel nativo de T3 (opcional) ==="));
+  if (state.active) console.log(`  ${state.reason}`);
+  else console.log(
+    L(
+      "  T3 uses the web panel, laid over its interface. The native one is a real tab. Building it downloads\n" +
+        "  T3's source code (about 150 MB) and its dependencies, and takes several minutes. It does not need git.",
+      "  T3 usa el panel web, superpuesto a su interfaz. El nativo es una pestaña real. Compilarlo descarga\n" +
+        "  el código de T3 (unos 150 MB) y sus dependencias, y tarda varios minutos. No necesita git.",
+    ),
+  );
+  let yes = flag("--native-panel");
+  if (!yes && process.stdin.isTTY && process.stdout.isTTY) {
+    const rl = createInterface({ input: process.stdin, output: process.stdout });
+    try {
+      yes = /^(y|yes|s|si|sí)$/i.test((await rl.question(L("  Build it now? [y/N] ", "  ¿Compilarlo ahora? [s/N] "))).trim());
+    } finally {
+      rl.close();
+    }
+  }
+  if (!yes) {
+    console.log(L(`  To build it: node "${path.join(SRC_ROOT, "t3", "native", "build.mjs")}"`, `  Para compilarlo: node "${path.join(SRC_ROOT, "t3", "native", "build.mjs")}"`));
+    return;
+  }
+  const r = launchRebuild({ dir });
+  console.log(r.ok ? L("  Building in the background.", "  Compilando en segundo plano.") : `  error: ${r.error}`);
+}
+
 // ------------------------------------------------------------------ Claude Code hook
 
 const CLAUDE_SETTINGS = path.join(os.homedir(), ".claude", "settings.json");
@@ -1070,16 +1190,26 @@ const CLAUDE_SETTINGS = path.join(os.homedir(), ".claude", "settings.json");
 const HOOK_CLAUDE_MATCHER =
   "Edit|Write|MultiEdit|NotebookEdit|Bash|PowerShell|Agent|Task|mcp__t3-code__delegate_task|mcp__t3-code__t3_thread_launch|mcp__t3-code__create_threads";
 
-function claudeHookCommand(dir) {
+function claudeHook(dir) {
   // ABSOLUTE Node (process.execPath), not a bare "node": with nvm/fnm/portable Node the PATH
   // that Claude Code sees may not have the node that installed this. It is the same criterion
-  // used by refresh.cmd. The quotes cover paths with spaces.
-  return `"${process.execPath}" "${path.join(dir, "hooks", "claude-plan-hook.mjs")}"`;
+  // used by refresh.cmd. With `args` Claude Code starts Node directly: as a single command line it
+  // goes through a shell, and on Windows without Git Bash that is PowerShell, where a quoted path
+  // followed by another is a syntax error and every tool call ended up blocked.
+  return {
+    type: "command",
+    command: process.execPath,
+    args: [path.join(dir, "hooks", "claude-plan-hook.mjs")],
+    onFailure: "block",
+    timeout: 15,
+  };
 }
 
-/** Is it the hooks entry that this installer puts? (recognized by the script). */
+/** Is it the hooks entry that this installer puts? (recognized by the script, in `args` or, before, in `command`). */
 function isOurHook(entry) {
-  return (entry?.hooks ?? []).some((h) => String(h?.command ?? "").includes("claude-plan-hook.mjs"));
+  return (entry?.hooks ?? []).some((h) =>
+    [h?.command, ...(Array.isArray(h?.args) ? h.args : [])].some((v) => String(v ?? "").includes("claude-plan-hook.mjs")),
+  );
 }
 
 /**
@@ -1116,7 +1246,7 @@ function installClaudeHook(dir) {
   const previousEntries = Array.isArray(hooks.PreToolUse) ? hooks.PreToolUse.filter((e) => !isOurHook(e)) : [];
   hooks.PreToolUse = [
     ...previousEntries,
-    { matcher: HOOK_CLAUDE_MATCHER, hooks: [{ type: "command", command: claudeHookCommand(dir), timeout: 15 }] },
+    { matcher: HOOK_CLAUDE_MATCHER, hooks: [claudeHook(dir)] },
   ];
   writeFile(CLAUDE_SETTINGS, JSON.stringify({ ...doc, hooks }, null, 2) + "\n");
 }
@@ -1479,6 +1609,10 @@ function uninstallOpenCode(dir) {
   removeFile(path.join(dir, "lib", "capabilities.mjs"));
   removeFile(path.join(dir, "lib", "plan-t3.mjs"));
   removeFile(path.join(dir, "lib", "t3-native.mjs"));
+  removeFile(path.join(dir, "lib", "archive.mjs"));
+  removeFile(path.join(dir, "lib", "updates.mjs"));
+  removeFile(path.join(dir, "update-check.json"), { withBackup: false });
+  removeFile(path.join(dir, "update.log"), { withBackup: false });
   removeFile(path.join(dir, "mcp", "delegations-mcp.mjs"));
   removeFile(path.join(dir, "hooks", "claude-plan-hook.mjs"));
   removeClaudeHook(dir);
@@ -1942,6 +2076,8 @@ const REQUIRED_OPENCODE = [
   path.join("lib", "capabilities.mjs"),
   path.join("lib", "plan-t3.mjs"),
   path.join("lib", "t3-native.mjs"),
+  path.join("lib", "archive.mjs"),
+  path.join("lib", "updates.mjs"),
   path.join("mcp", "delegations-mcp.mjs"),
   path.join("hooks", "claude-plan-hook.mjs"),
   path.join("t3", "frontend-t3.mjs"),
@@ -1978,6 +2114,8 @@ const MODULES_TO_CHECK = [
   path.join("lib", "capabilities.mjs"),
   path.join("lib", "plan-t3.mjs"),
   path.join("lib", "t3-native.mjs"),
+  path.join("lib", "archive.mjs"),
+  path.join("lib", "updates.mjs"),
   path.join("mcp", "delegations-mcp.mjs"),
   path.join("hooks", "claude-plan-hook.mjs"),
   path.join("t3", "frontend-t3.mjs"),
@@ -2177,6 +2315,9 @@ if (flag("--uninstall")) {
 //    the refresh and Pi already find it without depending on environment variables.
 if (API_KEY_ARG !== undefined) await saveKey(API_KEY_ARG);
 
+// 0b) OpenCode, if it is missing.
+if (targets.opencode && TOUCHES_GLOBAL && !flag("--no-opencode-cli")) installOpenCodeCli();
+
 // 1) Models up to date (API -> opencode.json / models.json; or fallback list with --offline)
 const refreshed = await refreshModelList();
 
@@ -2187,6 +2328,11 @@ if (targets.pi) installPi(DEFAULT_PI_DIR);
 // 2b) "Delegations" inside T3 Code (T3's own frontend). Only in the default
 // folder: with a custom target nothing outside it is touched.
 if (targets.opencode && TOUCHES_GLOBAL && !flag("--no-t3")) await prepareT3Frontend(DEFAULT_OPENCODE_DIR);
+
+if (targets.opencode && !DRY && !flag("--no-t3") && (TOUCHES_GLOBAL || T3_HOME_REDIRECTED)) {
+  if (!flag("--no-opencode-cli")) enableT3OpenCode();
+  prepareDestinations(DEFAULT_OPENCODE_DIR);
+}
 
 // 2c) Plans in threads of any provider: Claude Code hook (alwaysPlan) and the
 // "delegations" MCP server (registered in T3's settings, with backup).
@@ -2236,6 +2382,11 @@ warnOldFolders();
 // 5) Final verification: that what was copied is there, that it parses and that capabilities.json has models.
 let verificationOk = true;
 if (!DRY) verificationOk = verifyInstallation();
+
+// 6) Native panel: last, because it goes on in the background.
+if (verificationOk && targets.opencode && TOUCHES_GLOBAL && !flag("--no-t3") && !flag("--no-t3-panel")) {
+  await offerNativePanel(DEFAULT_OPENCODE_DIR);
+}
 
 console.log(
   L(
