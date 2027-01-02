@@ -266,6 +266,11 @@ console.log("\n=== D) fetchModels keeps metadata and refreshModels dumps refusel
     check("fetchModels returns abliterated", m?.abliterated === true, JSON.stringify(m));
 
     const dirOC = tmpDir("cap-oc");
+    const agent = (name, model) => fs.writeFileSync(path.join(dirOC, "agents", `${name}.md`), `---\ndescription: uses the normal Qwen4 35B (x)\nmodel: ${model}\n---\nbody\n`);
+    fs.mkdirSync(path.join(dirOC, "agents"));
+    agent("executor-qwen4", "refuseless/qwen4-35b");
+    agent("executor-claude", "anthropic/claude-x");
+    agent("mine", "refuseless/qwen4-35b");
     const res = await rm.refreshModels({
       opencodeDir: dirOC,
       piDir: path.join(dirOC, "pi"),
@@ -275,6 +280,17 @@ console.log("\n=== D) fetchModels keeps metadata and refreshModels dumps refusel
       t3Dir: dirT3,
     });
     check("refreshModels ok", res.ok === true, JSON.stringify(res));
+    const agentText = (name) => fs.readFileSync(path.join(dirOC, "agents", `${name}.md`), "utf8");
+    const modelOf = (name) => agentText(name).match(/^model: (.+)$/m)[1];
+    check("without a normal model in the API the executor is left alone", modelOf("executor-qwen4") === "refuseless/qwen4-35b");
+    const src = agentText("executor-qwen4");
+    check("an executor whose model exists does not change", rm.executorForModels(src, ["qwen4-35b", "deepseek-v4.1-flash-fast"]) === src);
+    check("with no list nothing changes", rm.executorForModels(src, []) === src);
+    check("without the usual model, the first normal one", /^model: refuseless\/kimi-k3$/m.test(rm.executorForModels(src, ["kimi-k3-abliterated", "kimi-k3"])));
+    const changed = rm.repairExecutors(dirOC, ["glm-5.3-abliterated", "deepseek-v4.1-flash-fast"]);
+    check("the executor of a removed model moves to one that exists", changed.length === 1 && modelOf("executor-qwen4") === "refuseless/deepseek-v4.1-flash-fast", changed.join());
+    check("its description no longer names the old model", !/Qwen4/.test(agentText("executor-qwen4")));
+    check("other providers and the user's own agents are left alone", modelOf("executor-claude") === "anthropic/claude-x" && modelOf("mine") === "refuseless/qwen4-35b");
     const doc = readJson(path.join(dirOC, "capabilities.json"));
     const e = doc.models["refuseless/glm-5.3-abliterated"];
     check("capabilities.json has the refuseless/* block from the API", e?.source === "api" && e?.pricing?.output_per_m === 2 && e?.reasoningDefault === "low", JSON.stringify(e));

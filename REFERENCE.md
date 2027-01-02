@@ -503,6 +503,18 @@ persist it as the user's `REFUSELESS_API_KEY` (`setx` on Windows; `export` in yo
 macOS/Linux). That way source 2 works after a restart without doing anything by hand. A rejected
 key (HTTP 401/403) aborts the installation instead of being stored. `--no-env` avoids touching the
 environment and `--offline` stores it without verifying (to install without a network).
+`--set-key -` reads the key from stdin, so it does not show in the list of processes.
+
+**From the panel or the web interface** (Settings → Refuseless key). The web interface runs
+`--set-key -` and `--refresh` (`lib/refuseless-key.mjs`; API: `GET /api/refuseless-key`, which only says
+whether there is a key, and `POST /api/refuseless-key` with `{"key": "…"}`). The T3 panel cannot call it,
+so it leaves the key in `refuseless-key-request.json`; the web interface takes it out of the file as soon
+as it sees it (2 s) and writes the result there, without the key. If nobody takes it in 20 s the panel
+removes it from the file. Open programs keep the old environment: T3 Code has to be closed and reopened.
+
+**Executors without a model.** When Refuseless stops offering the model of an `executor*.md`, the refresh
+and the installer change it to `deepseek-v4.1-flash-fast` or, if that one is missing too, to the first
+normal model of the API.
 
 <a id="aliases-fallback"></a>
 ### Custom aliases, `.refuseless-models.json` and the fallback list
@@ -1329,7 +1341,7 @@ On Windows there is also `delegations.cmd` (same usage: `delegations.cmd list`).
 | `--auto` | (Re)schedules the automatic refresh and exits. |
 | `--no-auto` | Installs without scheduling the refresh. |
 | `--api-key KEY` | Verifies and stores the key (`auth.json` / `models.json` / environment) and carries on installing. |
-| `--set-key KEY` | Only verifies and stores the key, without installing anything else. |
+| `--set-key KEY` | Only verifies and stores the key, without installing anything else. `-` reads it from stdin. |
 | `--no-env` | Doesn't persist `REFUSELESS_API_KEY` in the user environment. |
 | `--base-url URL` | Alternative endpoint (default `https://api.refuseless.com/v1`). |
 | `--dry-run` | Simulates without writing or scheduling anything (also lists the old folders). |
@@ -1913,6 +1925,7 @@ The canonical routes are English; the old Spanish route is still accepted as an 
 | `GET /api/destinations` | `/api/destinos` |
 | `POST /api/destinations/refresh` | `/api/destinos/refrescar` |
 | `GET /api/t3-native` ; `POST /api/t3-native/rebuild` | — |
+| `GET /api/refuseless-key` ; `POST /api/refuseless-key` | — |
 | `GET /api/capabilities` | `/api/capacidades` |
 | `POST /api/capabilities/refresh` | `/api/capacidades/refrescar` |
 | `GET /api/export` | `/api/exportar` |
@@ -2227,6 +2240,7 @@ hooks/claude-plan-hook.mjs      Claude Code PreToolUse hook (alwaysPlan in Claud
 lib/refuseless-models.mjs       core: key, API, mapping to OpenCode/Pi, merging and pruning
 lib/capabilities.mjs            model capability map (capabilities.json)
 lib/t3-native.mjs               compares the built native panel with the installed T3
+lib/refuseless-key.mjs          Refuseless key typed in the panel or the web interface
 lib/updates.mjs                 new releases of this package: check, question and installation
 lib/archive.mjs                 download and extraction of GitHub's .tar.gz archives
 

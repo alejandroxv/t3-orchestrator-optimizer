@@ -184,6 +184,7 @@ const EXCLUDED_NAMES = new Set([
   "delegations-ui-parent.json",
   "service.json",
   "auth.json",
+  "refuseless-key-request.json",
   "tools-catalog.json",
   ".refuseless-models.json",
   "autonomy.md",

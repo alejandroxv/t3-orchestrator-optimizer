@@ -777,6 +777,16 @@ console.log("\n=== UI: T3 native panel (updates) ===");
   check("rebuild without confirmation is rejected (400)", without.status === 400 && /confirmaci/.test(without.data.error ?? ""), String(without.status));
 }
 
+console.log("\n=== UI: Refuseless key ===");
+{
+  const e = await api("/api/refuseless-key");
+  check("GET /api/refuseless-key only says whether there is one", e.status === 200 && typeof e.data.stored === "boolean" && Object.keys(e.data).sort().join() === "ok,stored", JSON.stringify(e.data));
+  const empty = await api("/api/refuseless-key", { method: "POST", body: { key: " " } });
+  check("an empty key is rejected", empty.status === 422 && /vacía/.test(empty.data.error ?? ""), JSON.stringify(empty.data));
+  const bad = await api("/api/refuseless-key", { method: "POST", body: { key: "two words" } });
+  check("something that is not a key is rejected without repeating it", bad.status === 422 && !/two words/.test(JSON.stringify(bad.data)), JSON.stringify(bad.data));
+}
+
 console.log("\n=== UI: validate (notice vs problem) ===");
 {
   // We add a rule that points to a model that is not in opencode.json -> notice only.

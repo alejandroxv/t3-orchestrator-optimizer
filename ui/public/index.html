@@ -331,6 +331,18 @@
 
       <!-- ------------------------------------------------------- Settings -->
       <section class="panel" id="panel-settings" role="tabpanel" aria-labelledby="tab-settings" tabindex="0">
+        <form id="form-key" novalidate autocomplete="off">
+          <fieldset class="block">
+            <legend data-i18n="key.heading">Refuseless key</legend>
+            <p class="help" id="key-help" data-i18n="key.help">It is checked against Refuseless before it is saved on this computer, and it is never shown again. Your keys are in your Refuseless account.</p>
+            <p class="help" id="key-status" role="status"></p>
+            <div class="row-input">
+              <label class="hidden" for="new-key" data-i18n="key.label">Refuseless key</label>
+              <input type="password" id="new-key" autocomplete="off" spellcheck="false" aria-describedby="key-help" />
+              <button type="submit" class="btn" id="btn-save-key" data-i18n="key.save">Check and save</button>
+            </div>
+          </fieldset>
+        </form>
         <form id="form-settings" novalidate>
           <h2 data-i18n="settings.heading">Plugin settings
             <span class="pill" id="settings-without-save" data-state="notice" hidden

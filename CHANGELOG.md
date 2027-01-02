@@ -3,7 +3,7 @@
 Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow
 [SemVer](https://semver.org/).
 
-## 3.2.0 — unreleased
+## [3.2.0] — 2027-01-02
 
 ### Added
 
@@ -13,6 +13,8 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versio
   - Claude threads in T3: the Claude Code hook blocks the work tools and only lets `delegate_task` go to
     the rule's destination or its Plan B.
   - Other providers have no hooks: the `delegations` MCP gives them the rule as an instruction.
+- **Refuseless key from the interface.** Settings → “Refuseless key”, in the T3 panel and in the web
+  interface, checks the key, saves it and refreshes the models. `install.mjs --set-key -` reads it from stdin.
 
 ### Changed
 
@@ -20,6 +22,12 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versio
   T3's live list; `destinations.json` is brought up to date when a T3 thread or the web interface opens.
   Models come from what each provider reports, not only from T3's manifest.
 - Providers that are not installed are no longer offered, even if `settings.json` mentions them.
+
+### Fixed
+
+- An executor whose model Refuseless no longer offers (`executor-qwen4` and `qwen4-35b`) is moved to one that
+  exists, on each refresh and installation.
+- macOS/Linux: saving a new key replaces the one this package had written in the shell profile.
 
 ## [3.1.0] — 2027-01-02
 

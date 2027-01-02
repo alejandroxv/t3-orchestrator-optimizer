@@ -146,6 +146,10 @@
     "settings.subagentHelp": "El genérico, para modelos con la marca pero sin pareja. Normalmente <code>executor</code>.",
     "settings.provider": "Proveedor",
     "settings.providerHelp": "Las parejas y la marca solo miran modelos de este proveedor. Tus reglas valen para cualquiera.",
+    "key.heading": "Clave de Refuseless",
+    "key.help": "Se comprueba con Refuseless antes de guardarla en este ordenador, y no se vuelve a mostrar. Tus claves están en tu cuenta de Refuseless.",
+    "key.label": "Clave de Refuseless",
+    "key.save": "Comprobar y guardar",
     "settings.pairs": "Parejas: modelo abliterated → su subagente",
     "settings.pairsHelp": "Cada modelo abliterated delega en su pareja «normal» (p. ej. <code>qwen4-35b-abliterated</code> → <code>executor-qwen4</code>). Escribe el modelo sin proveedor. Una regla para el mismo modelo tiene prioridad.",
     "settings.addPair": "Añadir pareja",
@@ -3440,6 +3444,38 @@
       });
   }
 
+  // ---------------------------------------------------------------- Refuseless key
+
+  function loadKey() {
+    return api("/api/refuseless-key").then(function (r) {
+      $("key-status").textContent = r.stored
+        ? L("There is a key saved. Type another one to replace it.", "Hay una clave guardada. Escribe otra para cambiarla.")
+        : L("There is no key saved yet.", "Todavía no hay ninguna clave guardada.");
+    }).catch(function () { $("key-status").textContent = ""; });
+  }
+
+  function saveKey(event) {
+    event.preventDefault();
+    var input = $("new-key");
+    var btn = $("btn-save-key");
+    var key = input.value.trim();
+    if (!key) { input.focus(); return; }
+    btn.disabled = true;
+    $("key-status").textContent = L("Checking the key…", "Comprobando la clave…");
+    api("/api/refuseless-key", { method: "POST", body: { key: key } })
+      .then(function (r) {
+        input.value = "";
+        notify("ok", r.verified
+          ? L("Key checked and saved (" + r.models + " models).", "Clave comprobada y guardada (" + r.models + " modelos).")
+          : L("Key saved, but Refuseless could not be reached to check it.", "Clave guardada, pero no se pudo contactar con Refuseless para comprobarla."),
+          [L("Close T3 Code completely and open it again so that it uses it.", "Cierra T3 Code del todo y vuelve a abrirlo para que la use.")]);
+      })
+      .catch(function (e) {
+        notify("error", L("The key was not saved.", "No se ha guardado la clave."), [explainError(e)]);
+      })
+      .then(function () { btn.disabled = false; return loadKey(); });
+  }
+
   function reload(quiet) {
     // The tools catalog is read in parallel: renderState() -> renderSettings() -> renderTools()
     // already has it available. loadTools() never rejects (without a catalog: manual mode).
@@ -3449,6 +3485,7 @@
         status = results[0];
         renderState();
         loadT3Native();
+        loadKey();
         if (!quiet) notify("ok", L("Files reloaded.", "Ficheros releídos."));
       })
       .catch(function (e) {
@@ -3548,6 +3585,7 @@
 
   $("btn-new").addEventListener("click", function () { openModal(null); });
   $("btn-t3-rebuild").addEventListener("click", rebuildT3Native);
+  $("form-key").addEventListener("submit", saveKey);
   $("btn-go-settings").addEventListener("click", function () { activatePanel("settings", true); });
   $("btn-refresh-destinations").addEventListener("click", function () {
     clearMessages();

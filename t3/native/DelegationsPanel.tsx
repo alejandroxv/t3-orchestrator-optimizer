@@ -256,6 +256,16 @@ const TEXTS_ES: Record<string, string> = {
   t3Rebuild: "Reconstruir el panel…",
   t3ConfirmText: "Se descargará el código de T3 Code v{version} (solo la primera vez), se compilará con el panel dentro y se instalará. Tarda uno o dos minutos y, al terminar, T3 recarga la ventana. ¿Seguir?",
   t3YesRebuild: "Sí, reconstruir",
+  keyTitle: "Clave de Refuseless",
+  keyHelp: "Se comprueba con Refuseless antes de guardarla en este ordenador, y no se vuelve a mostrar. Tus claves están en tu cuenta de Refuseless.",
+  keyStored: "Hay una clave guardada. Escribe otra para cambiarla.",
+  keyMissing: "Todavía no hay ninguna clave guardada.",
+  keySave: "Comprobar y guardar",
+  keyChecking: "Comprobando la clave…",
+  keySaved: "Clave comprobada y guardada ({models} modelos). Cierra T3 Code del todo y vuelve a abrirlo para que la use.",
+  keySavedUnverified: "Clave guardada, pero no se pudo contactar con Refuseless para comprobarla. Cierra T3 Code del todo y vuelve a abrirlo para que la use.",
+  keyFailed: "No se ha guardado la clave: {error}",
+  keyNoInterface: "No se ha guardado la clave: la interfaz web de Delegaciones, que es quien la guarda, no responde. Cierra T3 Code, vuelve a abrirlo, entra en un hilo y prueba otra vez.",
   t3Sending: "Petición enviada; esperando a que la interfaz web de Delegaciones la recoja…",
   t3NoInterface: "La interfaz web de Delegaciones aún no ha recogido la petición (sigue esperando 10 minutos). Arranca sola al abrir un hilo de T3 con el MCP «delegations», o ábrela con «node delegations-ui.mjs».",
   t3RequestFailed: "La petición no se pudo atender: {error}",
@@ -682,6 +692,16 @@ const TEXTS_EN: Record<string, string> = {
   t3Rebuild: "Rebuild the panel…",
   t3ConfirmText: "This downloads the T3 Code v{version} source (first time only), builds it with the panel inside and installs it. It takes a minute or two and T3 reloads the window when done. Continue?",
   t3YesRebuild: "Yes, rebuild",
+  keyTitle: "Refuseless key",
+  keyHelp: "It is checked against Refuseless before it is saved on this computer, and it is never shown again. Your keys are in your Refuseless account.",
+  keyStored: "There is a key saved. Type another one to replace it.",
+  keyMissing: "There is no key saved yet.",
+  keySave: "Check and save",
+  keyChecking: "Checking the key…",
+  keySaved: "Key checked and saved ({models} models). Close T3 Code completely and open it again so that it uses it.",
+  keySavedUnverified: "Key saved, but Refuseless could not be reached to check it. Close T3 Code completely and open it again so that it uses it.",
+  keyFailed: "The key was not saved: {error}",
+  keyNoInterface: "The key was not saved: the Delegations web interface, which is what saves it, does not answer. Close T3 Code, open it again, enter a thread and try once more.",
   t3Sending: "Request sent; waiting for the Delegations web interface to pick it up…",
   t3NoInterface: "The Delegations web interface has not picked up the request yet (it keeps waiting for 10 minutes). It starts on its own when a T3 thread opens with the “delegations” MCP, or run “node delegations-ui.mjs”.",
   t3RequestFailed: "The request could not be handled: {error}",
@@ -1721,6 +1741,11 @@ const REQUEST_EXPIRY_MS = 10 * 60 * 1000;
 const JOB_EXPIRY_MS = 30 * 60 * 1000;
 /** After this long without the web interface picking up the request, how to start it is explained. */
 const REQUEST_WAIT_MS = 8 * 1000;
+/** Same file as lib/refuseless-key.mjs. If nobody takes the key in this time, it is removed from the file. */
+const KEY_REQUEST_FILE = "refuseless-key-request.json";
+const KEY_PICKUP_MS = 20 * 1000;
+const KEY_RUN_MS = 5 * 60 * 1000;
+type KeyOutcome = { phase: "checking" | "ok" | "error"; message: string };
 
 function parseJson(rawValue: string): { ok: true; value: unknown } | { ok: false; error: string } {
   try {
@@ -2450,6 +2475,11 @@ export function DelegationsPanel() {
   const [portDraft, setPortDraft] = useState<string | null>(null);
   const [uiAlive, setUiAlive] = useState<"checking" | "yes" | "no" | null>(null);
   const [uiProbe, setUiProbe] = useState(0);
+  // Refuseless key («Settings» tab): what is being typed, whether there is one saved and how saving it goes.
+  const [keyDraft, setKeyDraft] = useState("");
+  const [keyStored, setKeyStored] = useState<boolean | null>(null);
+  const [keyAsked, setKeyAsked] = useState<string | null>(null);
+  const [keyOutcome, setKeyOutcome] = useState<KeyOutcome | null>(null);
   const [confirmingRegistration, setConfirmingRegistration] = useState(false);
   // «New rule» pressed without write access: the permission is asked right there.
   const [askingWritingForRule, setAskingWritingForRule] = useState(false);
@@ -3637,6 +3667,72 @@ export function DelegationsPanel() {
   const uiToken = text(status.uiState?.token);
   const uiUrl = uiPort === null ? "" : `http://127.0.0.1:${uiPort}/${uiToken ? `?t=${uiToken}` : ""}`;
   const visibleUiUrl = showToken || !uiToken ? uiUrl : uiUrl.replace(/\?t=.*$/, "?t=••••••••");
+
+  /** Reads whether there is a key saved and, if one was just sent, how it went. The key itself is never read. */
+  const loadKey = useCallback(async () => {
+    if (environmentId === null || status.configDir === null) return;
+    const dir = status.configDir;
+    const readObject = async (name: string): Promise<Record<string, unknown> | null> => {
+      const reading = await readFromConfig(environmentId, dir, name);
+      const parsed = reading.ok && reading.exists ? parseOwnJson(reading.content) : null;
+      return parsed?.ok && isObject(parsed.value) ? (parsed.value as Record<string, unknown>) : null;
+    };
+    const [snapshot, request] = await Promise.all([readObject("t3-native-state.json"), readObject(KEY_REQUEST_FILE)]);
+    if (!mounted.current) return;
+    setKeyStored(typeof snapshot?.refuselessKey === "boolean" ? snapshot.refuselessKey : null);
+    if (keyAsked === null || request === null || text(request.requested) !== keyAsked) return;
+    const result = text(request.status);
+    const age = Date.now() - Date.parse(keyAsked);
+    if (result === "ok") {
+      setKeyStored(true);
+      setKeyOutcome({
+        phase: "ok",
+        message: request.verified === true ? fill(t("keySaved"), { models: text(request.models) || "?" }) : t("keySavedUnverified"),
+      });
+    } else if (result === "error") {
+      setKeyOutcome({ phase: "error", message: fill(t("keyFailed"), { error: text(request.error) }) });
+    } else if (result === "expired" || (result === "running" && age > KEY_RUN_MS)) {
+      setKeyOutcome({ phase: "error", message: t("keyNoInterface") });
+    } else if (result === "pending" && age > KEY_PICKUP_MS) {
+      // Nobody took it: the key does not stay in the file.
+      if (await writeFile(KEY_REQUEST_FILE, `${JSON.stringify({ status: "expired", requested: keyAsked }, null, 2)}\n`)) {
+        setNotice(null);
+        setKeyOutcome({ phase: "error", message: t("keyNoInterface") });
+      }
+    }
+  }, [environmentId, status.configDir, keyAsked, writeFile, t]);
+
+  /** Hands the key to the web interface, which checks and saves it. Without a backup of the file. */
+  const sendKey = useCallback(async () => {
+    const key = keyDraft.trim();
+    if (!key) return;
+    setKeyAsked(null);
+    setKeyOutcome({ phase: "checking", message: t("keyChecking") });
+    if (uiPort === null || !(await checkUiAlive(uiPort))) {
+      if (mounted.current) setKeyOutcome({ phase: "error", message: t("keyNoInterface") });
+      return;
+    }
+    const requested = new Date().toISOString();
+    const succeeded = await writeFile(KEY_REQUEST_FILE, `${JSON.stringify({ status: "pending", requested, key }, null, 2)}\n`);
+    if (!mounted.current) return;
+    if (!succeeded) {
+      setKeyOutcome(null);
+      return;
+    }
+    setNotice(null);
+    setKeyDraft("");
+    setKeyAsked(requested);
+  }, [keyDraft, uiPort, writeFile, t]);
+
+  const keyChecking = keyOutcome?.phase === "checking";
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- reads whether there is a Refuseless key when the Settings tab opens, and polls the result while one is being checked
+  useEffect(() => {
+    if (tab !== "settings" && !keyChecking) return;
+    void loadKey();
+    if (!keyChecking) return;
+    const id = window.setInterval(() => void loadKey(), 2000);
+    return () => window.clearInterval(id);
+  }, [tab, keyChecking, loadKey]);
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- checks whether the web interface answers on the saved port when the Web tab opens, the port changes or a re-check is requested
   useEffect(() => {
@@ -4958,6 +5054,34 @@ export function DelegationsPanel() {
 
     settings: (
       <Section title={t("tabSettings")} description={t("settingsDesc")}>
+        <form
+          className="mb-2 flex flex-col gap-1.5 rounded-md border border-border p-2"
+          onSubmit={(event) => {
+            event.preventDefault();
+            void sendKey();
+          }}
+        >
+          <span className="text-xs font-medium text-foreground">{t("keyTitle")}</span>
+          <p className="text-[11px] text-muted-foreground">{t("keyHelp")}</p>
+          <div className="flex items-center gap-1">
+            <input
+              type="password"
+              autoComplete="off"
+              spellCheck={false}
+              className="h-6 min-w-0 flex-1 rounded-md border border-input bg-background px-1.5 text-xs text-foreground"
+              value={keyDraft}
+              disabled={!canWrite || busy || keyChecking}
+              onChange={(event) => setKeyDraft(event.target.value)}
+              aria-label={t("keyTitle")}
+            />
+            <Button type="submit" size="sm" disabled={!canWrite || busy || keyChecking || keyDraft.trim() === ""}>
+              {t("keySave")}
+            </Button>
+          </div>
+          <p role="status" className={`text-[11px] ${keyOutcome?.phase === "error" ? "text-destructive" : "text-muted-foreground"}`}>
+            {keyOutcome?.message ?? (keyStored === null ? "" : t(keyStored ? "keyStored" : "keyMissing"))}
+          </p>
+        </form>
         {status.settingsError !== null ? (
           <Note>{`abliterated-optimizer.json: ${status.settingsError}`}</Note>
         ) : (

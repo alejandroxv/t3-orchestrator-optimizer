@@ -7,6 +7,9 @@ process.env.ABLITERATED_OPTIMIZER_LANG ??= "es";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import http from "node:http";
+import { spawn } from "node:child_process";
+import { fileURLToPath } from "node:url";
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "t3-native-"));
 // Fake T3 desktop settings (customFrontend) and no real notices.
@@ -300,6 +303,82 @@ console.log("\n=== t3-native: request from the T3 panel ===");
     JSON.parse(fs.readFileSync(path.join(dir, m.STATE_NAME), "utf8")).outdated === true);
 }
 
+console.log("\n=== Refuseless key from the T3 panel ===");
+{
+  const k = await import("../lib/refuseless-key.mjs");
+  const core = await import("../lib/delegations-core.mjs");
+  const KEY = "rk-secret-123";
+  const before = { env: process.env.REFUSELESS_API_KEY, data: process.env.XDG_DATA_HOME };
+  delete process.env.REFUSELESS_API_KEY;
+  process.env.XDG_DATA_HOME = path.join(tmp, "data");
+  const d = path.join(tmp, "key");
+  fs.mkdirSync(d, { recursive: true });
+  const file = path.join(d, k.KEY_REQUEST_NAME);
+  const raw = () => fs.readFileSync(file, "utf8");
+  const ask = (extra = {}) => fs.writeFileSync(file, JSON.stringify({ status: "pending", requested: new Date().toISOString(), key: KEY, ...extra }));
+
+  check("without a request it does nothing", k.handleKeyRequest(d) === null);
+  ask();
+  let seen = null;
+  let r = k.handleKeyRequest(d, { save: async (_dir, key) => ((seen = key), { ok: true, verified: true, models: 12 }) });
+  check("the key leaves the file before it is checked", r.status === "running" && seen === null && !raw().includes(KEY) && JSON.parse(raw()).status === "running");
+  await r.done;
+  check("result with the models and without the key", seen === KEY && JSON.parse(raw()).status === "ok" && JSON.parse(raw()).models === 12 && !raw().includes(KEY), raw());
+  check("a handled request is not repeated", k.handleKeyRequest(d) === null);
+  ask();
+  await k.handleKeyRequest(d, {
+    save: async () => {
+      throw new Error("boom");
+    },
+  }).done;
+  check("a failure is reported", JSON.parse(raw()).status === "error" && JSON.parse(raw()).error === "boom");
+  ask({ requested: new Date(Date.now() - 6 * 60_000).toISOString() });
+  let ran = false;
+  r = k.handleKeyRequest(d, { save: () => (ran = true) });
+  check("an old request expires and loses its key", r.status === "expired" && !ran && !raw().includes(KEY));
+  check("no backups nor temporary files with the key", fs.readdirSync(d).join() === k.KEY_REQUEST_NAME);
+
+  const calls = [];
+  const run = async (_pkg, args, opts) => (calls.push({ args, opts }), { code: 0, output: "  12 modelos desde la API (clave: x)" });
+  let s = await k.saveRefuselessKey(d, ` ${KEY} `, { run, packageDir: "pkg" });
+  check("saves and refreshes with the new key", s.ok && s.verified && s.models === 12 && calls.length === 2 && calls[0].opts.input.trim() === KEY && calls[1].opts.env.REFUSELESS_API_KEY === KEY);
+  check("the key is never an argument", calls.every((c) => !c.args.some((a) => a.includes(KEY))) && calls[0].args.slice(-2).join(" ") === "--set-key -");
+  check("a folder that is not the default one is passed to the installer", calls[0].args.includes("--opencode-dir") && calls[0].args.includes(d));
+  s = await k.saveRefuselessKey(d, KEY, { run: async () => ({ code: 1, output: `x\nerror: rejected ${KEY}\n` }), packageDir: "pkg" });
+  check("a rejected key gives the reason, without the key", !s.ok && s.error === "rejected ***", JSON.stringify(s));
+  s = await k.saveRefuselessKey(d, KEY, { run: async (_p, a) => ({ code: a.includes("--refresh") ? 1 : 0, output: "" }), packageDir: "pkg" });
+  check("without network it is saved but not verified", s.ok && s.verified === false && s.models === null);
+  delete process.env.REFUSELESS_API_KEY;
+
+  // For real: the installer reads the key from stdin, with a server that plays Refuseless.
+  const api = http.createServer((req, res) => {
+    res.writeHead(req.headers.authorization === `Bearer ${KEY}` ? 200 : 401, { "content-type": "application/json" });
+    res.end(JSON.stringify({ data: [{ id: "deepseek-v4.1-flash-fast" }] }));
+  });
+  await new Promise((done) => api.listen(0, "127.0.0.1", done));
+  const install = fileURLToPath(new URL("../install.mjs", import.meta.url));
+  const real = (key) =>
+    new Promise((done) => {
+      const args = [install, "--opencode", "--opencode-dir", d, "--base-url", `http://127.0.0.1:${api.address().port}/v1`, "--set-key", "-"];
+      const child = spawn(process.execPath, args, { stdio: ["pipe", "pipe", "pipe"] });
+      let out = "";
+      child.stdout.on("data", (c) => (out += c));
+      child.stderr.on("data", (c) => (out += c));
+      child.on("close", (code) => done({ code, out }));
+      child.stdin.end(`${key}\n`);
+    });
+  check("no key stored yet", core.refuselessKeyStored(d) === false);
+  let out = await real("wrong");
+  check("install.mjs --set-key - rejects a wrong key and saves nothing", out.code === 1 && /HTTP 401/.test(out.out) && !fs.existsSync(path.join(d, "auth.json")), out.out);
+  out = await real(KEY);
+  check("install.mjs --set-key - saves a good one", out.code === 0 && JSON.parse(fs.readFileSync(path.join(d, "auth.json"), "utf8")).refuseless.key === KEY && !out.out.includes(KEY), out.out);
+  check("now there is a key stored", core.refuselessKeyStored(d) === true);
+  api.close();
+  if (before.env !== undefined) process.env.REFUSELESS_API_KEY = before.env;
+  if (before.data === undefined) delete process.env.XDG_DATA_HOME;
+  else process.env.XDG_DATA_HOME = before.data;
+}
+
 console.log("\n=== web interface: watches the T3 panel's files ===");
 {
   globalThis.__ABLITERATED_OPTIMIZER_NO_AUTOSTART__ = true;
@@ -319,13 +398,17 @@ console.log("\n=== web interface: watches the T3 panel's files ===");
     idleMin: 0,
     exitOnClose: false,
     t3Watchdog: false,
-    watchFiles: { intervalMs: 40, restart: (e) => restarts.push(e), launch: () => (launches++, { ok: true }), publish: false },
+    watchFiles: { intervalMs: 40, restart: (e) => restarts.push(e), launch: () => (launches++, { ok: true }), saveKey: async () => ({ ok: true, verified: true, models: 3 }), publish: false },
   });
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const uiPath = path.join(d, "delegations-ui.json");
   fs.writeFileSync(path.join(d, m.REQUEST_NAME), JSON.stringify({ status: "pending", confirmed: true, requested: new Date().toISOString() }));
   await sleep(200);
   check("handles the panel's rebuild request", launches === 1 && JSON.parse(fs.readFileSync(path.join(d, m.REQUEST_NAME), "utf8")).status === "launched");
+  const keyFile = path.join(d, "refuseless-key-request.json");
+  fs.writeFileSync(keyFile, JSON.stringify({ status: "pending", requested: new Date().toISOString(), key: "rk-secret" }));
+  await sleep(200);
+  check("handles the key typed in the panel", JSON.parse(fs.readFileSync(keyFile, "utf8")).status === "ok" && !fs.readFileSync(keyFile, "utf8").includes("rk-secret"));
   check("without port/token changes it does not restart", restarts.length === 0);
   const current = JSON.parse(fs.readFileSync(uiPath, "utf8"));
   fs.writeFileSync(uiPath, JSON.stringify({ port: s.port + 1, token: current.token }));

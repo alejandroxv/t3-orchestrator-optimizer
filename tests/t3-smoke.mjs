@@ -800,6 +800,11 @@ console.log("\n=== native surface (t3/native) ===");
       panel.includes("tabT3:") &&
       (panel.match(/t3ConfirmText:/g) ?? []).length === 2,
   );
+  check(
+    "panel: the Refuseless key goes in a password field and is written without a backup",
+    panel.includes('type="password"') && panel.includes("writeFile(KEY_REQUEST_FILE") && !panel.includes("writeWithBackup(KEY_REQUEST_FILE") &&
+      panel.includes('"refuseless-key-request.json"') && !panel.includes('"auth.json"'),
+  );
   check("panel: does not truncate the plan list to 12", /const MAX_PLANS = (\d+);/.test(panel) && Number(panel.match(/const MAX_PLANS = (\d+);/)[1]) >= 100);
   check("panel: reads tools-catalog.json through T3's RPC (no fetch)", panel.includes("readCfg(\"tools-catalog.json\")") && !/\bfetch\(/.test(panel));
   check(

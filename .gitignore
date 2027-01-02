@@ -32,6 +32,7 @@ t3-frontend-nativo/
 
 # Credentials and secrets: never in the repo
 auth.json
+refuseless-key-request.json
 .env
 .env.*
 !.env.example
