@@ -81,6 +81,7 @@ import { newProjectId } from "../../lib/utils";
 import { localEnvironmentIdAtom } from "../../state/primaryEnvironment";
 import { readEnvironment, useEnvironment } from "../../state/environments";
 import { projectEnvironment } from "../../state/projects";
+import { primaryServerProvidersAtom } from "../../state/server";
 import { readProjects } from "../../state/entities";
 import { filesystemEnvironment } from "../../state/filesystem";
 import { useEnvironmentShellHasSnapshot } from "../../state/shell";
@@ -255,6 +256,16 @@ const TEXTS_ES: Record<string, string> = {
   t3Rebuild: "Reconstruir el panel…",
   t3ConfirmText: "Se descargará el código de T3 Code v{version} (solo la primera vez), se compilará con el panel dentro y se instalará. Tarda uno o dos minutos y, al terminar, T3 recarga la ventana. ¿Seguir?",
   t3YesRebuild: "Sí, reconstruir",
+  keyTitle: "Clave de Refuseless",
+  keyHelp: "Se comprueba con Refuseless antes de guardarla en este ordenador, y no se vuelve a mostrar. Tus claves están en tu cuenta de Refuseless.",
+  keyStored: "Hay una clave guardada. Escribe otra para cambiarla.",
+  keyMissing: "Todavía no hay ninguna clave guardada.",
+  keySave: "Comprobar y guardar",
+  keyChecking: "Comprobando la clave…",
+  keySaved: "Clave comprobada y guardada ({models} modelos). Cierra T3 Code del todo y vuelve a abrirlo para que la use.",
+  keySavedUnverified: "Clave guardada, pero no se pudo contactar con Refuseless para comprobarla. Cierra T3 Code del todo y vuelve a abrirlo para que la use.",
+  keyFailed: "No se ha guardado la clave: {error}",
+  keyNoInterface: "No se ha guardado la clave: la interfaz web de Delegaciones, que es quien la guarda, no responde. Cierra T3 Code, vuelve a abrirlo, entra en un hilo y prueba otra vez.",
   t3Sending: "Petición enviada; esperando a que la interfaz web de Delegaciones la recoja…",
   t3NoInterface: "La interfaz web de Delegaciones aún no ha recogido la petición (sigue esperando 10 minutos). Arranca sola al abrir un hilo de T3 con el MCP «delegations», o ábrela con «node delegations-ui.mjs».",
   t3RequestFailed: "La petición no se pudo atender: {error}",
@@ -289,6 +300,7 @@ const TEXTS_ES: Record<string, string> = {
   confirmDeleteRule: "¿Seguro? Pulsa otra vez para borrar",
   conversationModel: "Modelo de la conversación",
   conversationModelPlaceholder: "refuseless/qwen4-35b-abliterated",
+  originAdvisory: "En este proveedor la regla se le da al modelo como instrucción: no se puede imponer.",
   type: "Tipo",
   useProfile: "Usar un perfil",
   changeModelOnly: "Cambiar solo el modelo",
@@ -414,7 +426,7 @@ const TEXTS_ES: Record<string, string> = {
 
   // --- Destinations
   refreshFromT3: "Refrescar desde T3",
-  destinationsHelp: "La lista que el plugin ofrece cuando el ajuste «Preguntar destino al empezar» está encendido. Los locales son subagentes de OpenCode (salen de agents/); los externos, proveedores de T3 Code (salen de settings.json y model-manifest.json).",
+  destinationsHelp: "La lista que el plugin ofrece cuando el ajuste «Preguntar destino al empezar» está encendido. Los locales son subagentes de OpenCode (salen de agents/); los externos, los proveedores que T3 Code tiene instalados y activados.",
   destinationsMissing: "Todavía no hay catálogo (destinations.json). Pulsa «Refrescar desde T3» para generarlo; hasta entonces el selector no se ofrece y mandan las reglas.",
   destinationsErrorPrefix: "No se puede leer el catálogo:",
   destinationsUpdatedText: "se lee de T3 Code y de agents/; tus entradas «manual» no se borran.",
@@ -680,6 +692,16 @@ const TEXTS_EN: Record<string, string> = {
   t3Rebuild: "Rebuild the panel…",
   t3ConfirmText: "This downloads the T3 Code v{version} source (first time only), builds it with the panel inside and installs it. It takes a minute or two and T3 reloads the window when done. Continue?",
   t3YesRebuild: "Yes, rebuild",
+  keyTitle: "Refuseless key",
+  keyHelp: "It is checked against Refuseless before it is saved on this computer, and it is never shown again. Your keys are in your Refuseless account.",
+  keyStored: "There is a key saved. Type another one to replace it.",
+  keyMissing: "There is no key saved yet.",
+  keySave: "Check and save",
+  keyChecking: "Checking the key…",
+  keySaved: "Key checked and saved ({models} models). Close T3 Code completely and open it again so that it uses it.",
+  keySavedUnverified: "Key saved, but Refuseless could not be reached to check it. Close T3 Code completely and open it again so that it uses it.",
+  keyFailed: "The key was not saved: {error}",
+  keyNoInterface: "The key was not saved: the Delegations web interface, which is what saves it, does not answer. Close T3 Code, open it again, enter a thread and try once more.",
   t3Sending: "Request sent; waiting for the Delegations web interface to pick it up…",
   t3NoInterface: "The Delegations web interface has not picked up the request yet (it keeps waiting for 10 minutes). It starts on its own when a T3 thread opens with the “delegations” MCP, or run “node delegations-ui.mjs”.",
   t3RequestFailed: "The request could not be handled: {error}",
@@ -713,6 +735,7 @@ const TEXTS_EN: Record<string, string> = {
   confirmDeleteRule: "Are you sure? Click again to delete",
   conversationModel: "Conversation model",
   conversationModelPlaceholder: "refuseless/qwen4-35b-abliterated",
+  originAdvisory: "With this provider the rule is given to the model as an instruction: it cannot be enforced.",
   type: "Type",
   useProfile: "Use a profile",
   changeModelOnly: "Change only the model",
@@ -835,7 +858,7 @@ const TEXTS_EN: Record<string, string> = {
   noAgents: "No agents in agents/.",
 
   refreshFromT3: "Refresh from T3",
-  destinationsHelp: "The list the plugin offers when the “Ask destination at start” setting is on. Local ones are OpenCode subagents (from agents/); external ones are T3 Code providers (from settings.json and model-manifest.json).",
+  destinationsHelp: "The list the plugin offers when the “Ask destination at start” setting is on. Local ones are OpenCode subagents (from agents/); external ones are the providers T3 Code has installed and enabled.",
   destinationsMissing: "No destination catalog yet (destinations.json). Press “Refresh from T3” to generate it; until then the selector is not offered and rules win.",
   destinationsErrorPrefix: "Cannot read the catalog:",
   destinationsUpdatedText: "read from T3 Code and agents/; your “manual” entries are not deleted.",
@@ -1718,6 +1741,11 @@ const REQUEST_EXPIRY_MS = 10 * 60 * 1000;
 const JOB_EXPIRY_MS = 30 * 60 * 1000;
 /** After this long without the web interface picking up the request, how to start it is explained. */
 const REQUEST_WAIT_MS = 8 * 1000;
+/** Same file as lib/refuseless-key.mjs. If nobody takes the key in this time, it is removed from the file. */
+const KEY_REQUEST_FILE = "refuseless-key-request.json";
+const KEY_PICKUP_MS = 20 * 1000;
+const KEY_RUN_MS = 5 * 60 * 1000;
+type KeyOutcome = { phase: "checking" | "ok" | "error"; message: string };
 
 function parseJson(rawValue: string): { ok: true; value: unknown } | { ok: false; error: string } {
   try {
@@ -2099,6 +2127,24 @@ function providerName(id: string): string {
   return PROVIDER_NAMES[id.trim().toLowerCase()] ?? id.trim();
 }
 
+/** Model of a T3 provider, as T3 itself reports it (same criterion as t3Models() in lib/delegations-core.mjs). */
+type T3Model = { provider: string; driver: string; model: string; label: string; legacy: boolean };
+
+function t3ModelsPanel(providers: ReadonlyArray<unknown>): T3Model[] {
+  const list: T3Model[] = [];
+  for (const p of providers) {
+    if (!isObject(p) || p.enabled !== true || p.installed !== true) continue;
+    const provider = text(p.instanceId);
+    const driver = text(p.driver) || provider;
+    if (!provider) continue;
+    for (const m of Array.isArray(p.models) ? p.models : []) {
+      const model = isObject(m) ? text(m.slug) : "";
+      if (model) list.push({ provider, driver, model, label: text(m.name) || model, legacy: m.isLegacy === true });
+    }
+  }
+  return list;
+}
+
 /** Same validation as reviewNewRule in the core, with messages in the panel's language. */
 function validateRulePanel(rule: RuleEditor, t: (key: string) => string): string[] {
   const problems: string[] = [];
@@ -2393,6 +2439,8 @@ export function DelegationsPanel() {
       )
     : "";
   const t3Updated = serverAppVersion !== "" && APP_VERSION !== "0.0.0" && serverAppVersion !== APP_VERSION;
+  // Live: a provider installed or enabled in T3 shows up without refreshing anything.
+  const t3Models = t3ModelsPanel(useAtomValue(primaryServerProvidersAtom));
   const environment = useEnvironment(environmentId);
   const hasSnapshot = useEnvironmentShellHasSnapshot(environmentId);
   const connected = environment?.connection.phase === "connected";
@@ -2427,6 +2475,11 @@ export function DelegationsPanel() {
   const [portDraft, setPortDraft] = useState<string | null>(null);
   const [uiAlive, setUiAlive] = useState<"checking" | "yes" | "no" | null>(null);
   const [uiProbe, setUiProbe] = useState(0);
+  // Refuseless key («Settings» tab): what is being typed, whether there is one saved and how saving it goes.
+  const [keyDraft, setKeyDraft] = useState("");
+  const [keyStored, setKeyStored] = useState<boolean | null>(null);
+  const [keyAsked, setKeyAsked] = useState<string | null>(null);
+  const [keyOutcome, setKeyOutcome] = useState<KeyOutcome | null>(null);
   const [confirmingRegistration, setConfirmingRegistration] = useState(false);
   // «New rule» pressed without write access: the permission is asked right there.
   const [askingWritingForRule, setAskingWritingForRule] = useState(false);
@@ -3174,65 +3227,9 @@ export function DelegationsPanel() {
       local.push({ agent: ag.name, model: ag.model });
     }
 
-    const readT3 = async (name: string, folder = "userdata") => {
-      const r = await readRelative(environmentId, `~/.t3/${folder}/${name}`);
-      if (!r.ok || !r.exists) return null;
-      const parsed = parseJson(r.content);
-      return parsed.ok ? parsed.value : null;
-    };
-    const [settings, manifest] = await Promise.all([
-      readT3("settings.json"),
-      readT3("model-manifest.json"),
-    ]);
-    const configured = isObject(settings) && isObject(settings.providerInstances)
-      ? settings.providerInstances
-      : {};
-    const manifestProviders =
-      isObject(manifest) && isObject(manifest.manifest) && isObject(manifest.manifest.providers)
-        ? manifest.manifest.providers
-        : isObject(manifest) && isObject(manifest.providers)
-          ? manifest.providers
-          : {};
-    // Providers T3 turns on by default are not in settings.json: their state is in ~/.t3/caches
-    // (same criterion as defaultInstances() in lib/delegations-core.mjs).
-    const defaults = await Promise.all(
-      Object.keys(manifestProviders)
-        .filter((id) => !Object.prototype.hasOwnProperty.call(configured, id))
-        .map(async (id) => {
-          const cache = await readT3(`${id}.json`, "caches");
-          const usable = isObject(cache) && cache.enabled === true && cache.installed === true;
-          return usable ? [id, { driver: id }] as const : null;
-        }),
-    );
-    const instances: Record<string, unknown> = {
-      ...configured,
-      ...Object.fromEntries(defaults.filter((e) => e !== null)),
-    };
-    const generatedExternals: Array<Record<string, unknown>> = [];
-    for (const [id, inst] of Object.entries(instances)) {
-      if (!isObject(inst)) continue;
-      if (inst.enabled === false) continue;
-      const driver = text(inst.driver) || id;
-      const provider =
-        isObject(manifestProviders[driver])
-          ? manifestProviders[driver]
-          : isObject(manifestProviders[id])
-            ? manifestProviders[id]
-            : null;
-      const models = provider && Array.isArray(provider.models) ? provider.models : [];
-      for (const m of models) {
-        if (!isObject(m)) continue;
-        if (text(m.status).toLowerCase() !== "current") continue;
-        const model = text(m.slug);
-        const visible = model.replace(/[\u200b-\u200f\u2060\ufeff\s]/g, "");
-        if (!visible || /redacted/i.test(model)) continue;
-        generatedExternals.push({
-          providerInstanceId: id,
-          model,
-          label: text(m.name) || model,
-        });
-      }
-    }
+    const generatedExternals: Array<Record<string, unknown>> = t3Models
+      .filter((m) => !m.legacy && m.driver !== "opencode")
+      .map((m) => ({ providerInstanceId: m.provider, model: m.model, label: m.label }));
     const externalKeys = new Set(
       manualExternals.map((e) => `${text(e.providerInstanceId)}/${text(e.model)}`.toLowerCase()),
     );
@@ -3269,7 +3266,7 @@ export function DelegationsPanel() {
     if (!succeeded) return;
     await load();
     if (mounted.current) setNotice({ type: "ok", text: t("destinationsRefreshed") });
-  }, [environmentId, status.configDir, status.destinationsError, status.destinations, writeWithBackup, load, t]);
+  }, [environmentId, status.configDir, status.destinationsError, status.destinations, t3Models, writeWithBackup, load, t]);
 
   // ------------------------------------------------- capabilities: local refresh (manifest)
 
@@ -3670,6 +3667,72 @@ export function DelegationsPanel() {
   const uiToken = text(status.uiState?.token);
   const uiUrl = uiPort === null ? "" : `http://127.0.0.1:${uiPort}/${uiToken ? `?t=${uiToken}` : ""}`;
   const visibleUiUrl = showToken || !uiToken ? uiUrl : uiUrl.replace(/\?t=.*$/, "?t=••••••••");
+
+  /** Reads whether there is a key saved and, if one was just sent, how it went. The key itself is never read. */
+  const loadKey = useCallback(async () => {
+    if (environmentId === null || status.configDir === null) return;
+    const dir = status.configDir;
+    const readObject = async (name: string): Promise<Record<string, unknown> | null> => {
+      const reading = await readFromConfig(environmentId, dir, name);
+      const parsed = reading.ok && reading.exists ? parseOwnJson(reading.content) : null;
+      return parsed?.ok && isObject(parsed.value) ? (parsed.value as Record<string, unknown>) : null;
+    };
+    const [snapshot, request] = await Promise.all([readObject("t3-native-state.json"), readObject(KEY_REQUEST_FILE)]);
+    if (!mounted.current) return;
+    setKeyStored(typeof snapshot?.refuselessKey === "boolean" ? snapshot.refuselessKey : null);
+    if (keyAsked === null || request === null || text(request.requested) !== keyAsked) return;
+    const result = text(request.status);
+    const age = Date.now() - Date.parse(keyAsked);
+    if (result === "ok") {
+      setKeyStored(true);
+      setKeyOutcome({
+        phase: "ok",
+        message: request.verified === true ? fill(t("keySaved"), { models: text(request.models) || "?" }) : t("keySavedUnverified"),
+      });
+    } else if (result === "error") {
+      setKeyOutcome({ phase: "error", message: fill(t("keyFailed"), { error: text(request.error) }) });
+    } else if (result === "expired" || (result === "running" && age > KEY_RUN_MS)) {
+      setKeyOutcome({ phase: "error", message: t("keyNoInterface") });
+    } else if (result === "pending" && age > KEY_PICKUP_MS) {
+      // Nobody took it: the key does not stay in the file.
+      if (await writeFile(KEY_REQUEST_FILE, `${JSON.stringify({ status: "expired", requested: keyAsked }, null, 2)}\n`)) {
+        setNotice(null);
+        setKeyOutcome({ phase: "error", message: t("keyNoInterface") });
+      }
+    }
+  }, [environmentId, status.configDir, keyAsked, writeFile, t]);
+
+  /** Hands the key to the web interface, which checks and saves it. Without a backup of the file. */
+  const sendKey = useCallback(async () => {
+    const key = keyDraft.trim();
+    if (!key) return;
+    setKeyAsked(null);
+    setKeyOutcome({ phase: "checking", message: t("keyChecking") });
+    if (uiPort === null || !(await checkUiAlive(uiPort))) {
+      if (mounted.current) setKeyOutcome({ phase: "error", message: t("keyNoInterface") });
+      return;
+    }
+    const requested = new Date().toISOString();
+    const succeeded = await writeFile(KEY_REQUEST_FILE, `${JSON.stringify({ status: "pending", requested, key }, null, 2)}\n`);
+    if (!mounted.current) return;
+    if (!succeeded) {
+      setKeyOutcome(null);
+      return;
+    }
+    setNotice(null);
+    setKeyDraft("");
+    setKeyAsked(requested);
+  }, [keyDraft, uiPort, writeFile, t]);
+
+  const keyChecking = keyOutcome?.phase === "checking";
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- reads whether there is a Refuseless key when the Settings tab opens, and polls the result while one is being checked
+  useEffect(() => {
+    if (tab !== "settings" && !keyChecking) return;
+    void loadKey();
+    if (!keyChecking) return;
+    const id = window.setInterval(() => void loadKey(), 2000);
+    return () => window.clearInterval(id);
+  }, [tab, keyChecking, loadKey]);
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- checks whether the web interface answers on the saved port when the Web tab opens, the port changes or a re-check is requested
   useEffect(() => {
@@ -4326,18 +4389,25 @@ export function DelegationsPanel() {
     if (current && !list.some((o) => o.value === current)) list.unshift({ value: current, label: current });
     return list;
   };
+  /** External destinations: destinations.json plus whatever T3 has now and is not there yet. */
+  const externalDestinations = (): Array<{ provider: string; model: string; label: string }> => {
+    const list = (status.destinations?.external ?? [])
+      .map((e) => ({ provider: text(e.providerInstanceId), model: text(e.model), label: text(e.label) || text(e.model) }))
+      .filter((e) => e.provider);
+    const known = new Set(list.map((e) => `${e.provider}/${e.model}`.toLowerCase()));
+    for (const m of t3Models) {
+      if (m.legacy || m.driver === "opencode" || known.has(`${m.provider}/${m.model}`.toLowerCase())) continue;
+      list.push({ provider: m.provider, model: m.model, label: m.label });
+    }
+    return list;
+  };
   /** «Delegate to»: a single dropdown with T3 providers, profiles and models ("type|destination"). */
   const delegateToOptions = (): Array<{ value: string; label: string }> => {
     const list: Array<{ value: string; label: string }> = [{ value: "", label: t("chooseDelegateTo") }];
     const providers: string[] = [];
-    for (const e of status.destinations?.external ?? []) {
-      const prov = text(e.providerInstanceId);
-      if (!prov) continue;
-      if (!providers.includes(prov)) providers.push(prov);
-      list.push({
-        value: `external|${prov}/${text(e.model)}`,
-        label: `${providerName(prov)} · ${text(e.label) || text(e.model)}`,
-      });
+    for (const e of externalDestinations()) {
+      if (!providers.includes(e.provider)) providers.push(e.provider);
+      list.push({ value: `external|${e.provider}/${e.model}`, label: `${providerName(e.provider)} · ${e.label}` });
     }
     for (const prov of providers) {
       list.push({ value: `external|${prov}/`, label: `${providerName(prov)} · ${t("defaultModel")}` });
@@ -4347,13 +4417,17 @@ export function DelegationsPanel() {
     list.push({ value: OTHER_PANEL, label: t("otherTypeIt") });
     return list;
   };
-  /** Conversation model: the abliterated ones (those that delegate) first, and «Other…». */
+  /** Conversation model: OpenCode's (abliterated first), those of every other T3 provider, and «Other…». */
   const conversationModelOptions = (): Array<{ value: string; label: string }> => {
-    const models = status.catalog.models;
+    // OpenCode's slugs already carry their provider ("refuseless/…"), like those in opencode.json.
+    const models = [...new Set([...status.catalog.models, ...t3Models.filter((m) => m.driver === "opencode").map((m) => m.model)])];
     const order = [...models.filter((m) => /abliterated/i.test(m)), ...models.filter((m) => !/abliterated/i.test(m))];
     return [
       { value: "", label: t("chooseConversationModel") },
       ...order.map((m) => ({ value: m, label: m })),
+      ...t3Models
+        .filter((m) => m.driver !== "opencode")
+        .map((m) => ({ value: `${m.provider}/${m.model}`, label: `${providerName(m.provider)} · ${m.label}` })),
       { value: OTHER_PANEL, label: t("otherTypeIt") },
     ];
   };
@@ -4384,11 +4458,8 @@ export function DelegationsPanel() {
     const list: Array<{ value: string; label: string }> = [{ value: "", label: t("planBAutomatic") }];
     for (const a of agentOptions("")) list.push({ value: `agent:${a.value}`, label: `agent:${a.value}` });
     for (const m of status.catalog.models) list.push({ value: `model:${m}`, label: `model:${m}` });
-    for (const e of status.destinations?.external ?? []) {
-      const prov = text(e.providerInstanceId);
-      if (prov) {
-        list.push({ value: `external:${prov}/${text(e.model)}`, label: `external:${prov}/${text(e.model)}` });
-      }
+    for (const e of externalDestinations()) {
+      list.push({ value: `external:${e.provider}/${e.model}`, label: `external:${e.provider}/${e.model}` });
     }
     if (current && !list.some((o) => o.value === current)) list.unshift({ value: current, label: current });
     return list;
@@ -4509,6 +4580,10 @@ export function DelegationsPanel() {
               const options = conversationModelOptions();
               const inList = options.some((o) => o.value === model && o.value !== "" && o.value !== OTHER_PANEL);
               const isFree = editingRule.manualModel === true || (model !== "" && !inList) || options.length <= 2;
+              // Only OpenCode (plugin) and Claude Code (hook) can block the work tools.
+              const advisory = t3Models.some(
+                (m) => `${m.provider}/${m.model}` === model && m.driver !== "opencode" && m.driver !== "claudeAgent",
+              );
               return (
                 <label className="flex flex-col gap-0.5">
                   <span className="text-[11px] text-muted-foreground">{t("conversationModel")}</span>
@@ -4543,6 +4618,7 @@ export function DelegationsPanel() {
                       aria-label={t("conversationModel")}
                     />
                   ) : null}
+                  {advisory ? <span className="text-[11px] text-muted-foreground">{t("originAdvisory")}</span> : null}
                 </label>
               );
             })()}
@@ -4978,6 +5054,34 @@ export function DelegationsPanel() {
 
     settings: (
       <Section title={t("tabSettings")} description={t("settingsDesc")}>
+        <form
+          className="mb-2 flex flex-col gap-1.5 rounded-md border border-border p-2"
+          onSubmit={(event) => {
+            event.preventDefault();
+            void sendKey();
+          }}
+        >
+          <span className="text-xs font-medium text-foreground">{t("keyTitle")}</span>
+          <p className="text-[11px] text-muted-foreground">{t("keyHelp")}</p>
+          <div className="flex items-center gap-1">
+            <input
+              type="password"
+              autoComplete="off"
+              spellCheck={false}
+              className="h-6 min-w-0 flex-1 rounded-md border border-input bg-background px-1.5 text-xs text-foreground"
+              value={keyDraft}
+              disabled={!canWrite || busy || keyChecking}
+              onChange={(event) => setKeyDraft(event.target.value)}
+              aria-label={t("keyTitle")}
+            />
+            <Button type="submit" size="sm" disabled={!canWrite || busy || keyChecking || keyDraft.trim() === ""}>
+              {t("keySave")}
+            </Button>
+          </div>
+          <p role="status" className={`text-[11px] ${keyOutcome?.phase === "error" ? "text-destructive" : "text-muted-foreground"}`}>
+            {keyOutcome?.message ?? (keyStored === null ? "" : t(keyStored ? "keyStored" : "keyMissing"))}
+          </p>
+        </form>
         {status.settingsError !== null ? (
           <Note>{`abliterated-optimizer.json: ${status.settingsError}`}</Note>
         ) : (

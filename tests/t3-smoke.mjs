@@ -800,6 +800,11 @@ console.log("\n=== native surface (t3/native) ===");
       panel.includes("tabT3:") &&
       (panel.match(/t3ConfirmText:/g) ?? []).length === 2,
   );
+  check(
+    "panel: the Refuseless key goes in a password field and is written without a backup",
+    panel.includes('type="password"') && panel.includes("writeFile(KEY_REQUEST_FILE") && !panel.includes("writeWithBackup(KEY_REQUEST_FILE") &&
+      panel.includes('"refuseless-key-request.json"') && !panel.includes('"auth.json"'),
+  );
   check("panel: does not truncate the plan list to 12", /const MAX_PLANS = (\d+);/.test(panel) && Number(panel.match(/const MAX_PLANS = (\d+);/)[1]) >= 100);
   check("panel: reads tools-catalog.json through T3's RPC (no fetch)", panel.includes("readCfg(\"tools-catalog.json\")") && !/\bfetch\(/.test(panel));
   check(
@@ -851,7 +856,7 @@ console.log("\n=== native surface (t3/native) ===");
   check(
     "panel: the rule editor picks model, «Delegate to» (type|destination) and Plan B with Dropdown, with «Other» to type by hand",
     panel.includes("conversationModelOptions()") && panel.includes("delegateToOptions()") &&
-      panel.includes("`external|${prov}/${text(e.model)}`") && panel.includes('claudeagent: "Claude Code"') &&
+      panel.includes("`external|${e.provider}/${e.model}`") && panel.includes("`${m.provider}/${m.model}`") && panel.includes('claudeagent: "Claude Code"') &&
       panel.includes("withAutomatic(") && panel.includes("OTHER_PANEL") &&
       panel.includes("planBOptions(editingRule.fallback)") &&
       panel.includes('list="deleg-list-destinations"') && panel.includes("planBOptions(") &&
@@ -900,9 +905,9 @@ console.log("\n=== native surface (t3/native) ===");
       panel.includes("invalidFile") && panel.includes("nothingImported"),
   );
   check(
-    "panel: Destinations with refresh from T3 (settings.json + model-manifest.json) and agents/",
-    panel.includes("refreshDestinationsPanel") && panel.includes("settings.json") && panel.includes("model-manifest.json") &&
-      panel.includes("providerInstances") && panel.includes("refreshFromT3") && panel.includes("destinationsCorruptKept"),
+    "panel: Destinations with refresh from T3 (its live provider list) and agents/",
+    panel.includes("refreshDestinationsPanel") && panel.includes("t3ModelsPanel(useAtomValue(primaryServerProvidersAtom))") &&
+      panel.includes("refreshFromT3") && panel.includes("destinationsCorruptKept"),
   );
   check(
     "panel: Destinations shows count, manual/T3 origin, label and notice if it does not exist",

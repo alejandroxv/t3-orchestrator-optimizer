@@ -1368,6 +1368,7 @@ td.planb--auto { color: var(--text-soft); }
 }
 
 input[type="text"],
+input[type="password"],
 select {
   font: inherit;
   font-size: var(--t-md);
@@ -1392,16 +1393,19 @@ select { padding-right: var(--space-2); cursor: pointer; }
   border-radius: var(--radius);
 }
 .manual .field { margin-bottom: 0; }
-input[type="text"]::placeholder { color: var(--text-soft); opacity: 1; }
+input:is([type="text"], [type="password"])::placeholder { color: var(--text-soft); opacity: 1; }
 input[type="text"]:hover,
+input[type="password"]:hover,
 select:hover { border-color: var(--text-soft); }
 input[type="text"]:focus-visible,
+input[type="password"]:focus-visible,
 select:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 0;
   border-color: var(--accent);
 }
 input[type="text"]:disabled,
+input[type="password"]:disabled,
 select:disabled { opacity: 0.6; border-style: dashed; cursor: not-allowed; }
 
 /* Error: thicker red border + message with icon below (not just color). */

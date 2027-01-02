@@ -54,6 +54,7 @@ import { createInterface } from "node:readline/promises";
 import { fileURLToPath } from "node:url";
 import {
   REFUSELESS_BASE_URL,
+  executorForModels,
   applyOpencodeModels,
   applyPiModels,
   defaultOpencodeDir,
@@ -136,7 +137,7 @@ const KNOWN_FLAGS = new Set([
 ]);
 
 for (const a of args) {
-  if (a.startsWith("-") && !KNOWN_FLAGS.has(a)) {
+  if (a.startsWith("-") && a !== "-" && !KNOWN_FLAGS.has(a)) {
     fail(L(`unknown option: ${a} (use --help to see the options)`, `opción desconocida: ${a} (usa --help para ver opciones)`));
   }
 }
@@ -166,7 +167,7 @@ Options:
   --no-hook-claude    Do not add the Claude Code hook (alwaysPlan in T3's Claude threads)
   --no-env            Do not persist REFUSELESS_API_KEY in the user environment
   --api-key KEY       Refuseless key: it is verified and saved (auth.json / models.json + env)
-  --set-key KEY       Only save and verify the key (install nothing else)
+  --set-key KEY       Only save and verify the key (install nothing else); - reads it from stdin
   --base-url URL      Refuseless endpoint (default ${REFUSELESS_BASE_URL})
   --dry-run           Simulate without modifying files
   --clean-packages    Delete the delegar-abliterated-v1/-v2 folders next to this package and exit
@@ -196,7 +197,7 @@ Opciones:
   --no-hook-claude    No añadir el hook de Claude Code (alwaysPlan en hilos de Claude de T3)
   --no-env            No persistir REFUSELESS_API_KEY en el entorno del usuario
   --api-key CLAVE     Clave de Refuseless: se verifica y se guarda (auth.json / models.json + env)
-  --set-key CLAVE     Solo guardar y verificar la clave (sin instalar nada más)
+  --set-key CLAVE     Solo guardar y verificar la clave (sin instalar nada más); - la lee de stdin
   --base-url URL      Endpoint de Refuseless (defecto ${REFUSELESS_BASE_URL})
   --dry-run           Simular sin modificar archivos
   --clean-packages    Borrar las carpetas delegar-abliterated-v1/-v2 junto a este paquete y salir
@@ -310,6 +311,8 @@ const CRON_MARK = "# refuseless-models-refresh";
 // map and the plugin mirror).
 // Models that get applied: the API's if the refresh went well, otherwise the fallback.
 let MODELS = FALLBACK_MODELS;
+/** An executor whose model Refuseless no longer offers gets another one (only with the API's list). */
+const adaptExecutor = (text) => (MODELS === FALLBACK_MODELS ? text : executorForModels(text, MODELS.map((m) => m.id)));
 
 const stamp = new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19);
 const normLF = (text) => text.replace(/\r\n/g, "\n");
@@ -372,10 +375,10 @@ function writeFile(file, content, { withBackup = true } = {}) {
   console.log(L(`  written   ${file}`, `  escrito   ${file}`));
 }
 
-function copyAsset(relSrc, dest, opts) {
+function copyAsset(relSrc, dest, { adapt = (text) => text, ...opts } = {}) {
   const srcPath = path.join(SRC_ROOT, relSrc);
   if (!fs.existsSync(srcPath)) fail(L(`Package file missing: ${srcPath}`, `Falta archivo del paquete: ${srcPath}`));
-  writeFile(dest, fs.readFileSync(srcPath, "utf8"), opts);
+  writeFile(dest, adapt(fs.readFileSync(srcPath, "utf8")), opts);
 }
 
 function removeFile(file, { withBackup = true } = {}) {
@@ -459,6 +462,7 @@ const CODE_PATHS = [
   path.join("lib", "plan-t3.mjs"),
   path.join("lib", "t3-native.mjs"),
   path.join("lib", "archive.mjs"),
+  path.join("lib", "refuseless-key.mjs"),
   path.join("lib", "updates.mjs"),
   path.join("mcp", "delegations-mcp.mjs"),
   path.join("hooks", "claude-plan-hook.mjs"),
@@ -895,7 +899,7 @@ function installOpenCode(dir) {
   if (!agentSubdirs.length) agentSubdirs.push("agents");
   for (const file of AGENT_FILES) {
     for (const sub of agentSubdirs) {
-      copyAsset(path.join("opencode", "agents", file), path.join(dir, sub, file));
+      copyAsset(path.join("opencode", "agents", file), path.join(dir, sub, file), { adapt: adaptExecutor });
     }
   }
   copyAsset(
@@ -934,6 +938,8 @@ function installOpenCode(dir) {
   copyAsset(path.join("lib", "t3-native.mjs"), path.join(dir, "lib", "t3-native.mjs"), { withBackup: false });
   // New releases of this package (asks and installs).
   copyAsset(path.join("lib", "archive.mjs"), path.join(dir, "lib", "archive.mjs"), { withBackup: false });
+  // Refuseless key typed in the panel or the web interface.
+  copyAsset(path.join("lib", "refuseless-key.mjs"), path.join(dir, "lib", "refuseless-key.mjs"), { withBackup: false });
   copyAsset(path.join("lib", "updates.mjs"), path.join(dir, "lib", "updates.mjs"), { withBackup: false });
   copyAsset(path.join("mcp", "delegations-mcp.mjs"), path.join(dir, "mcp", "delegations-mcp.mjs"), { withBackup: false });
   copyAsset(path.join("hooks", "claude-plan-hook.mjs"), path.join(dir, "hooks", "claude-plan-hook.mjs"), { withBackup: false });
@@ -1009,7 +1015,7 @@ function installPi(dir) {
   }
 
   for (const file of AGENT_FILES) {
-    copyAsset(path.join("pi", "agents", file), path.join(dir, "agents", file));
+    copyAsset(path.join("pi", "agents", file), path.join(dir, "agents", file), { adapt: adaptExecutor });
   }
   copyAsset(
     path.join("pi", "extensions", "abliterated-optimizer.ts"),
@@ -1500,11 +1506,16 @@ function persistEnv(apiKey) {
     return false;
   }
   const current = fs.readFileSync(destination, "utf8");
+  const line = `export REFUSELESS_API_KEY='${apiKey.replace(/'/g, `'\\''`)}'  # t3-orchestrator-optimizer`;
+  const ours = /^export REFUSELESS_API_KEY=.*# t3-orchestrator-optimizer$/m;
+  if (ours.test(current)) {
+    writeFile(destination, current.replace(ours, () => line), { withBackup: false });
+    return true;
+  }
   if (/^\s*export\s+REFUSELESS_API_KEY=/m.test(current)) {
     console.log(L(`  REFUSELESS_API_KEY is already in ${destination} (not touched)`, `  ya hay REFUSELESS_API_KEY en ${destination} (no se toca)`));
     return false;
   }
-  const line = `export REFUSELESS_API_KEY='${apiKey.replace(/'/g, `'\\''`)}'  # t3-orchestrator-optimizer`;
   writeFile(destination, `${current}${current.endsWith("\n") || !current ? "" : "\n"}\n${line}\n`, {
     withBackup: false,
   });
@@ -1610,6 +1621,8 @@ function uninstallOpenCode(dir) {
   removeFile(path.join(dir, "lib", "plan-t3.mjs"));
   removeFile(path.join(dir, "lib", "t3-native.mjs"));
   removeFile(path.join(dir, "lib", "archive.mjs"));
+  removeFile(path.join(dir, "lib", "refuseless-key.mjs"));
+  removeFile(path.join(dir, "refuseless-key-request.json"), { withBackup: false });
   removeFile(path.join(dir, "lib", "updates.mjs"));
   removeFile(path.join(dir, "update-check.json"), { withBackup: false });
   removeFile(path.join(dir, "update.log"), { withBackup: false });
@@ -2077,6 +2090,7 @@ const REQUIRED_OPENCODE = [
   path.join("lib", "plan-t3.mjs"),
   path.join("lib", "t3-native.mjs"),
   path.join("lib", "archive.mjs"),
+  path.join("lib", "refuseless-key.mjs"),
   path.join("lib", "updates.mjs"),
   path.join("mcp", "delegations-mcp.mjs"),
   path.join("hooks", "claude-plan-hook.mjs"),
@@ -2115,6 +2129,7 @@ const MODULES_TO_CHECK = [
   path.join("lib", "plan-t3.mjs"),
   path.join("lib", "t3-native.mjs"),
   path.join("lib", "archive.mjs"),
+  path.join("lib", "refuseless-key.mjs"),
   path.join("lib", "updates.mjs"),
   path.join("mcp", "delegations-mcp.mjs"),
   path.join("hooks", "claude-plan-hook.mjs"),
@@ -2254,7 +2269,8 @@ if (flag("--enable") || flag("--disable")) {
 // --set-key: only verify and save the key (installs nothing else). Useful on a clean PC
 // or to rotate the key without going through the whole installer again.
 if (flag("--set-key")) {
-  const ok = await saveKey(SET_KEY_ARG);
+  // `--set-key -` reads it from stdin: that way it is not visible in the list of processes.
+  const ok = await saveKey(SET_KEY_ARG === "-" ? fs.readFileSync(0, "utf8") : SET_KEY_ARG);
   console.log(ok ? L("\nDone. Key saved.", "\nListo. Clave guardada.") : L("\nThe key could not be saved.", "\nNo se pudo guardar la clave."));
   process.exit(ok ? 0 : 1);
 }

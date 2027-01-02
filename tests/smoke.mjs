@@ -785,9 +785,51 @@ const fileA = path.join(dirA, "delegations.json");
     const fresh = providersWith({ mcpServers: {} });
     check("without providerInstances: Claude is listed; not installed, disabled and unknown ones are not", fresh === "claudeAgent/claude-opus-5-5", fresh);
     const other = providersWith({ providerInstances: { codex: { driver: "codex" } } });
-    check("with providerInstances of another provider, Claude is still listed", other === "claudeAgent/claude-opus-5-5,codex/gpt-6", other);
+    check("with providerInstances of another provider, Claude is still listed; Codex is not, if it is not installed", other === "claudeAgent/claude-opus-5-5", other);
     const off = providersWith({ providerInstances: { claudeAgent: { driver: "claudeAgent", enabled: false } } });
     check("Claude disabled in settings.json is not listed, whatever the cache says", off === "", off);
+  }
+
+  // Models come from each provider's own list; a provider T3 has just installed shows up by itself.
+  {
+    const core = await import(pathToFileURL(path.join(ROOT, "lib", "delegations-core.mjs")).href);
+    const home = tmpDir("t3-live");
+    const userdata = path.join(home, "userdata");
+    fs.mkdirSync(path.join(home, "caches"), { recursive: true });
+    fs.mkdirSync(userdata);
+    fs.writeFileSync(path.join(userdata, "settings.json"), JSON.stringify({ providerInstances: { codex: { driver: "codex" } } }));
+    fs.writeFileSync(path.join(userdata, "model-manifest.json"), JSON.stringify({ manifest: { providers: { codex: { models: [{ slug: "gpt-6", status: "current" }] } } } }));
+    const provider = (id, models, extra = {}) =>
+      fs.writeFileSync(path.join(home, "caches", `${id}.json`), JSON.stringify({ instanceId: id, driver: id, enabled: true, installed: true, models, ...extra }));
+    provider("claudeAgent", [{ slug: "claude-x", name: "Claude X" }, { slug: "claude-old", name: "Old", isLegacy: true }]);
+    provider("opencode", [{ slug: "refuseless/a", name: "A" }]);
+    provider("codex", [], { installed: false });
+    const models = () => core.t3Models(userdata).map((m) => `${m.provider}/${m.model}${m.legacy ? "*" : ""}`).sort().join(",");
+    check("t3Models: what each provider reports; not installed ones are out", models() === "claudeAgent/claude-old*,claudeAgent/claude-x,opencode/refuseless/a", models());
+
+    const dirL = tmpDir("destinations-live");
+    check("syncDestinations does not create the catalog", core.syncDestinations(dirL, { t3Dir: userdata }) === false && !fs.existsSync(path.join(dirL, "destinations.json")));
+    const manual = { providerInstanceId: "mine", model: "m", label: "M", manual: true };
+    fs.writeFileSync(path.join(dirL, "destinations.json"), JSON.stringify({ version: 1, source: "t3", local: [{ agent: "a1", model: "p/m" }], external: [manual] }));
+    provider("newcomer", [{ slug: "n1", name: "N1" }]);
+    check("syncDestinations adds a new provider", core.syncDestinations(dirL, { t3Dir: userdata }) === true);
+    const live = core.loadDestinations(dirL).catalog;
+    const ids = live.external.map((e) => `${e.providerInstanceId}/${e.model}`).join(",");
+    check("without legacy nor OpenCode models, keeping manual entries and agents", ids === "mine/m,claudeAgent/claude-x,newcomer/n1" && live.local[0]?.agent === "a1", ids);
+    check("syncDestinations writes nothing if nothing changed", core.syncDestinations(dirL, { t3Dir: userdata }) === false);
+    fs.rmSync(path.join(userdata, "settings.json"));
+    check("with T3's files missing nothing is lost", core.syncDestinations(dirL, { t3Dir: userdata }) === false && core.loadDestinations(dirL).catalog.external.length === 3);
+
+    fs.writeFileSync(path.join(userdata, "settings.json"), "{}");
+    fs.writeFileSync(path.join(dirL, "opencode.json"), JSON.stringify({ provider: { refuseless: { models: { a: {} } } } }));
+    const before = process.env.ABLITERATED_OPTIMIZER_T3_DIR;
+    process.env.ABLITERATED_OPTIMIZER_T3_DIR = userdata;
+    const origins = core.catalog(dirL).origins.map((o) => o.value).sort().join(",");
+    check("catalog: origins of every provider, as written in a rule", origins === "claudeAgent/claude-old,claudeAgent/claude-x,newcomer/n1,refuseless/a", origins);
+    const warningsOf = (model) => core.documentWarnings({ rules: [{ id: "r-1", model, type: "model", destination: "refuseless/a" }] }, dirL).filter((w) => w.includes(model)).length;
+    check("a rule with a T3 model as origin gives no warning; an unknown one does", warningsOf("claudeAgent/claude-x") === 0 && warningsOf("claudeAgent/nope") === 1);
+    if (before === undefined) delete process.env.ABLITERATED_OPTIMIZER_T3_DIR;
+    else process.env.ABLITERATED_OPTIMIZER_T3_DIR = before;
   }
 
   // Manual entries: they are kept on refresh and marked as such.
@@ -1718,6 +1760,7 @@ function checkLSource(src, name) {
     "lib/t3-native.mjs",
     "lib/archive.mjs",
     "lib/updates.mjs",
+    "lib/refuseless-key.mjs",
   ];
   for (const rel of FILES) {
     const r = checkLSource(fs.readFileSync(path.join(ROOT, ...rel.split("/")), "utf8"), rel);

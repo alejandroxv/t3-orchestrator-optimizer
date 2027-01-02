@@ -146,6 +146,10 @@
     "settings.subagentHelp": "El genérico, para modelos con la marca pero sin pareja. Normalmente <code>executor</code>.",
     "settings.provider": "Proveedor",
     "settings.providerHelp": "Las parejas y la marca solo miran modelos de este proveedor. Tus reglas valen para cualquiera.",
+    "key.heading": "Clave de Refuseless",
+    "key.help": "Se comprueba con Refuseless antes de guardarla en este ordenador, y no se vuelve a mostrar. Tus claves están en tu cuenta de Refuseless.",
+    "key.label": "Clave de Refuseless",
+    "key.save": "Comprobar y guardar",
     "settings.pairs": "Parejas: modelo abliterated → su subagente",
     "settings.pairsHelp": "Cada modelo abliterated delega en su pareja «normal» (p. ej. <code>qwen4-35b-abliterated</code> → <code>executor-qwen4</code>). Escribe el modelo sin proveedor. Una regla para el mismo modelo tiene prioridad.",
     "settings.addPair": "Añadir pareja",
@@ -166,7 +170,7 @@
     "dest.heading": "Destinos de la conversación <span class=\"count\" id=\"count-destinations\">0</span>",
     "dest.refresh@title": "Vuelve a leer ~/.t3/userdata y agents/ y regenera destinations.json (conserva tus entradas manuales)",
     "dest.refresh": "Refrescar desde T3",
-    "dest.intro": "La lista que el plugin ofrece cuando el ajuste <strong>«Preguntar destino al empezar»</strong> está encendido: el primer bloqueo de cada conversación pregunta a qué destino delegar. Los <strong>locales</strong> son subagentes de OpenCode (salen de <code>agents/</code>); los <strong>externos</strong>, proveedores de T3 Code (salen de <code>settings.json</code> y <code>model-manifest.json</code>). Se guarda en <code id=\"path-destinations\">destinations.json</code>.",
+    "dest.intro": "La lista que el plugin ofrece cuando el ajuste <strong>«Preguntar destino al empezar»</strong> está encendido: el primer bloqueo de cada conversación pregunta a qué destino delegar. Los <strong>locales</strong> son subagentes de OpenCode (salen de <code>agents/</code>); los <strong>externos</strong>, los proveedores que T3 Code tiene instalados y activados. Se guarda en <code id=\"path-destinations\">destinations.json</code>.",
     "dest.region@aria-label": "Tabla de destinos disponibles",
     "dest.caption": "Destinos locales y externos del selector por conversación",
     "dest.colDestination": "Destino",
@@ -1270,16 +1274,35 @@
     return groups;
   }
 
-  /** Groups of the conversation's model: the abliterated ones (those that delegate) first. */
+  /** Only OpenCode (plugin) and Claude Code (hook) can block the work tools. */
+  var ADVISORY = L(" (the rule is given to the model as an instruction; it cannot be enforced)",
+    " (la regla se le da al modelo como instrucción; no se puede imponer)");
+
+  /** Groups of the conversation's model: the abliterated ones first, then those of each T3 provider. */
   function modelGroups() {
-    var models = catalog().models || [];
+    var origins = catalog().origins || [];
+    var models = (catalog().models || []).slice();
+    // OpenCode's own models are not in opencode.json.
+    origins.forEach(function (o) {
+      if (o.driver === "opencode" && models.indexOf(o.value) < 0) models.push(o.value);
+    });
+    var byProvider = [];
+    origins.forEach(function (o) {
+      if (o.driver === "opencode") return;
+      var g = byProvider.filter(function (x) { return x.id === o.provider; })[0];
+      if (!g) {
+        g = { id: o.provider, title: providerName(o.provider) + (o.driver === "claudeAgent" ? "" : ADVISORY), options: [] };
+        byProvider.push(g);
+      }
+      g.options.push({ value: o.value, label: providerName(o.provider) + " · " + o.label });
+    });
     var abl = models.filter(function (m) { return /abliterated/i.test(m); });
     var rest = models.filter(function (m) { return !/abliterated/i.test(m); });
     function op(m) { return { value: m, label: m }; }
     return [
       { title: L("Abliterated (the ones that delegate)", "Abliterated (los que delegan)"), options: abl.map(op) },
-      { title: L("Other models", "Otros modelos"), options: rest.map(op) },
-    ];
+      { title: L("Other OpenCode models", "Otros modelos de OpenCode"), options: rest.map(op) },
+    ].concat(byProvider);
   }
 
   /** Plan B option groups: profiles, models and externals, already with their prefix. */
@@ -1330,8 +1353,8 @@
   /** Rebuilds the modal's dropdowns with the current catalog. */
   function fillRuleDropdowns() {
     if (!fillDropdown($("r-model-sel"), L("— Choose the model —", "— Elige el modelo —"), modelGroups())) {
-      $("r-model-sel").options[0].textContent = L("— There are no models in opencode.json: use “Other” —",
-        "— No hay modelos en opencode.json: usa «Otro» —");
+      $("r-model-sel").options[0].textContent = L("— There are no models: use “Other” —",
+        "— No hay modelos: usa «Otro» —");
     }
     if (!fillDropdown($("r-destination-sel"), L("— Choose where to delegate —", "— Elige adónde delegar —"), targetGroups())) {
       $("r-destination-sel").options[0].textContent = L("— The catalog is empty: use “Other” —", "— El catálogo está vacío: usa «Otro» —");
@@ -3421,6 +3444,38 @@
       });
   }
 
+  // ---------------------------------------------------------------- Refuseless key
+
+  function loadKey() {
+    return api("/api/refuseless-key").then(function (r) {
+      $("key-status").textContent = r.stored
+        ? L("There is a key saved. Type another one to replace it.", "Hay una clave guardada. Escribe otra para cambiarla.")
+        : L("There is no key saved yet.", "Todavía no hay ninguna clave guardada.");
+    }).catch(function () { $("key-status").textContent = ""; });
+  }
+
+  function saveKey(event) {
+    event.preventDefault();
+    var input = $("new-key");
+    var btn = $("btn-save-key");
+    var key = input.value.trim();
+    if (!key) { input.focus(); return; }
+    btn.disabled = true;
+    $("key-status").textContent = L("Checking the key…", "Comprobando la clave…");
+    api("/api/refuseless-key", { method: "POST", body: { key: key } })
+      .then(function (r) {
+        input.value = "";
+        notify("ok", r.verified
+          ? L("Key checked and saved (" + r.models + " models).", "Clave comprobada y guardada (" + r.models + " modelos).")
+          : L("Key saved, but Refuseless could not be reached to check it.", "Clave guardada, pero no se pudo contactar con Refuseless para comprobarla."),
+          [L("Close T3 Code completely and open it again so that it uses it.", "Cierra T3 Code del todo y vuelve a abrirlo para que la use.")]);
+      })
+      .catch(function (e) {
+        notify("error", L("The key was not saved.", "No se ha guardado la clave."), [explainError(e)]);
+      })
+      .then(function () { btn.disabled = false; return loadKey(); });
+  }
+
   function reload(quiet) {
     // The tools catalog is read in parallel: renderState() -> renderSettings() -> renderTools()
     // already has it available. loadTools() never rejects (without a catalog: manual mode).
@@ -3430,6 +3485,7 @@
         status = results[0];
         renderState();
         loadT3Native();
+        loadKey();
         if (!quiet) notify("ok", L("Files reloaded.", "Ficheros releídos."));
       })
       .catch(function (e) {
@@ -3529,6 +3585,7 @@
 
   $("btn-new").addEventListener("click", function () { openModal(null); });
   $("btn-t3-rebuild").addEventListener("click", rebuildT3Native);
+  $("form-key").addEventListener("submit", saveKey);
   $("btn-go-settings").addEventListener("click", function () { activatePanel("settings", true); });
   $("btn-refresh-destinations").addEventListener("click", function () {
     clearMessages();

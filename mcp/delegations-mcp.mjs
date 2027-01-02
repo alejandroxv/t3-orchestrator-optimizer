@@ -29,6 +29,8 @@ import { fileURLToPath } from "node:url";
 import * as plans from "../lib/plans.mjs";
 import * as core from "../lib/delegations-core.mjs";
 import * as context from "../lib/context.mjs";
+import { ruleOrder, threadRule } from "../lib/plan-t3.mjs";
+import { getThreadInfo } from "../lib/threads.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const DIR = path.resolve(process.env.ABLITERATED_OPTIMIZER_DIR || core.defaultDir());
@@ -194,7 +196,25 @@ function planText(plan) {
   return lines.join("\n");
 }
 
+/** T3's providers may have changed since the catalog was written. */
+function syncDestinations() {
+  try {
+    core.syncDestinations(DIR);
+  } catch {}
+}
+
+/** Delegation rule of this thread's model, for its instructions ("" if there is none). */
+function ruleText() {
+  try {
+    const rule = THREAD_ENV ? threadRule(DIR, getThreadInfo(THREAD_ENV), settings()) : null;
+    return rule ? ` ${ruleOrder(rule)}` : "";
+  } catch {
+    return "";
+  }
+}
+
 function targetsText() {
+  syncDestinations();
   const d = core.loadDestinations(DIR);
   const options = core.destinationOptions(d.catalog).filter((o) => o.id !== "auto");
   if (!options.length) {
@@ -339,6 +359,7 @@ async function handle(msg) {
       const requested = String(params?.protocolVersion ?? "");
       if (THREAD_ENV && settings().planT3Threads !== false) void ensureUi();
       if (THREAD_ENV) noticeUpdates();
+      if (THREAD_ENV) syncDestinations();
       return reply({
         protocolVersion: PROTOCOLS.includes(requested) ? requested : PROTOCOLS[0],
         capabilities: { tools: {} },
@@ -346,7 +367,8 @@ async function handle(msg) {
         instructions:
           "Task plan of this T3 conversation: propose it with propose_plan; the user confirms it in the " +
           "Delegations panel and the watchdog asks you to launch each task with delegate_task. " +
-          "Reply to the user in the language they use.",
+          "Reply to the user in the language they use." +
+          ruleText(),
       });
     }
     if (method === "notifications/initialized" || method?.startsWith?.("notifications/")) return;

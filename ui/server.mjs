@@ -43,6 +43,7 @@ import * as plans from "../lib/plans.mjs";
 import * as capacidades from "../lib/capabilities.mjs";
 import * as planT3 from "../lib/plan-t3.mjs";
 import * as t3Native from "../lib/t3-native.mjs";
+import * as refuselessKey from "../lib/refuseless-key.mjs";
 
 const NAME = "delegations-ui";
 
@@ -257,6 +258,14 @@ function readBody(req) {
   });
 }
 
+/** destinations.json, first brought up to date with the providers T3 has now. */
+function freshDestinations(folder) {
+  try {
+    core.syncDestinations(folder);
+  } catch {}
+  return core.loadDestinations(folder);
+}
+
 function isLocalHost(host, portNumber) {
   if (!host) return false;
   const lowered = host.toLowerCase();
@@ -349,6 +358,7 @@ export async function start({
   // Polling of files written by the T3 panel (which cannot call this interface):
   //   * delegations-ui.json with another port or token -> the interface restarts itself with it;
   //   * pending t3-native-request.json -> rebuilds the native panel (the user confirmed it);
+  //   * pending refuseless-key-request.json -> takes the key out of the file, checks it and saves it;
   //   * publishes t3-native-state.json so the panel knows whether a rebuild is needed.
   // Enabled by main() (real command-line launch); off by default so that anyone
   // using start() as a library does not restart on its own. The tests pass an object:
@@ -394,7 +404,7 @@ export async function start({
       settings,
       settingsError: settingsError,
       catalog: core.catalog(folder),
-      destinations: core.loadDestinations(folder),
+      destinations: freshDestinations(folder),
     };
   };
 
@@ -543,7 +553,7 @@ export async function start({
     }
     if (method === "GET" && routePath === "/api/destinations") {
       try {
-        const d = core.loadDestinations(folder);
+        const d = freshDestinations(folder);
         return json(res, 200, {
           ok: true,
           file: d.file,
@@ -610,6 +620,20 @@ export async function start({
       const r = t3Native.launchRebuild({ dir: folder });
       if (!r.ok) return error(res, 409, r.error, { job: r.job ?? null });
       return json(res, 202, { ok: true, job: r.job });
+    }
+    // ---- Refuseless key: whether there is one (never its value), and check and save a new one.
+    if (method === "GET" && routePath === "/api/refuseless-key") {
+      return json(res, 200, { ok: true, stored: core.refuselessKeyStored(folder) });
+    }
+    if (method === "POST" && routePath === "/api/refuseless-key") {
+      let body;
+      try {
+        body = await readBody(req);
+      } catch (e) {
+        return error(res, 400, String(e.message));
+      }
+      const r = await refuselessKey.saveRefuselessKey(folder, body?.key);
+      return r.ok ? json(res, 200, r) : error(res, 422, r.error);
     }
     if (method === "GET" && routePath === "/api/capabilities") {
       try {
@@ -1185,7 +1209,18 @@ export async function start({
       } catch (err) {
         log(`warning: could not handle the T3 panel request: ${err?.message ?? err}`);
       }
-      // 3) Snapshot of the native panel state (every minute; only writes if it changed).
+      // 3) Refuseless key typed in the T3 panel.
+      try {
+        const r = refuselessKey.handleKeyRequest(folder, dep.saveKey ? { save: dep.saveKey } : {});
+        if (r) {
+          log(`Refuseless key request: ${r.status}`);
+          resetIdleTimer();
+          r.done.then(() => (lastSnapshot = 0)).catch((err) => log(`warning: could not write the key result: ${err?.message ?? err}`));
+        }
+      } catch (err) {
+        log(`warning: could not handle the Refuseless key request: ${err?.message ?? err}`);
+      }
+      // 4) Snapshot of the native panel state (every minute; only writes if it changed).
       if (dep.publish !== false && Date.now() - lastSnapshot > 60_000) {
         lastSnapshot = Date.now();
         try {

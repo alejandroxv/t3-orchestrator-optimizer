@@ -331,6 +331,18 @@
 
       <!-- ------------------------------------------------------- Settings -->
       <section class="panel" id="panel-settings" role="tabpanel" aria-labelledby="tab-settings" tabindex="0">
+        <form id="form-key" novalidate autocomplete="off">
+          <fieldset class="block">
+            <legend data-i18n="key.heading">Refuseless key</legend>
+            <p class="help" id="key-help" data-i18n="key.help">It is checked against Refuseless before it is saved on this computer, and it is never shown again. Your keys are in your Refuseless account.</p>
+            <p class="help" id="key-status" role="status"></p>
+            <div class="row-input">
+              <label class="hidden" for="new-key" data-i18n="key.label">Refuseless key</label>
+              <input type="password" id="new-key" autocomplete="off" spellcheck="false" aria-describedby="key-help" />
+              <button type="submit" class="btn" id="btn-save-key" data-i18n="key.save">Check and save</button>
+            </div>
+          </fieldset>
+        </form>
         <form id="form-settings" novalidate>
           <h2 data-i18n="settings.heading">Plugin settings
             <span class="pill" id="settings-without-save" data-state="notice" hidden
@@ -516,8 +528,8 @@
           The list the plugin offers when the <strong>“Ask for a destination at the start”</strong> setting
           is on: the first block of each conversation asks which destination to delegate to.
           The <strong>local</strong> ones are OpenCode subagents (they come from <code>agents/</code>); the
-          <strong>external</strong> ones, T3 Code providers (they come from <code>settings.json</code> and
-          <code>model-manifest.json</code>). It is saved in <code id="path-destinations">destinations.json</code>.
+          <strong>external</strong> ones, the providers T3 Code has
+          installed and enabled. It is saved in <code id="path-destinations">destinations.json</code>.
         </p>
         <p class="notice-box notice-box--notice" id="notice-destinations" hidden></p>
         <p class="help" id="destinations-updated"></p>
@@ -762,7 +774,7 @@
 
         <div class="field">
           <label for="r-model-sel" data-i18n="modal.model">Conversation model <span class="required" aria-hidden="true">*</span></label>
-          <!-- Dropdown with the models from opencode.json (abliterated first); "Other…" = free text. -->
+          <!-- Dropdown with the models from opencode.json (abliterated first) and from T3's providers; "Other…" = free text. -->
           <select id="r-model-sel" required aria-describedby="r-model-help r-model-error"></select>
           <input type="text" id="r-model" list="list-models" autocomplete="off" hidden
                  class="field__free" aria-label="Model typed by hand"
