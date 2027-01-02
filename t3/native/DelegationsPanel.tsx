@@ -483,7 +483,7 @@ const TEXTS_ES: Record<string, string> = {
   chooseAgent: "Elegir agente…",
   chooseDestination: "Elegir destino del catálogo",
   t3UpdatedBanner:
-    "T3 Code se actualizó a v{new} y este panel está compilado para v{old}. Reconstrúyelo desde la pestaña «Panel de T3» (o responde «Sí» al aviso que sale al abrir un hilo). Si T3 falla mientras tanto: Ctrl+K → Custom frontend → Restore bundled frontend.",
+    "T3 Code se actualizó a v{new} y este panel es de la v{old}. Se recompila solo al abrir un hilo (tarda unos minutos) y la ventana se recarga al terminar. Si no empieza, hazlo desde la pestaña «Panel de T3».",
   delegateTo: "Delegar en",
   chooseDelegateTo: "— Elige adónde delegar —",
   delegateToHelp: "Elige un proveedor (Claude Code, Codex…), un perfil o un modelo: la forma de delegar se deduce de lo que elijas.",
@@ -899,7 +899,7 @@ const TEXTS_EN: Record<string, string> = {
   chooseAgent: "Choose agent…",
   chooseDestination: "Choose destination from the catalog",
   t3UpdatedBanner:
-    "T3 Code was updated to v{new} and this panel is built for v{old}. Rebuild it from the “T3 panel” tab (or answer “Yes” to the prompt shown when a thread opens). If T3 misbehaves meanwhile: Ctrl+K → Custom frontend → Restore bundled frontend.",
+    "T3 Code was updated to v{new} and this panel is from v{old}. It rebuilds by itself when a thread opens (it takes a few minutes) and the window reloads when it finishes. If it does not start, do it from the “T3 panel” tab.",
   delegateTo: "Delegate to",
   chooseDelegateTo: "— Choose where to delegate —",
   delegateToHelp: "Choose a provider (Claude Code, Codex…), a profile or a model: the way of delegating follows from your choice.",
@@ -1627,7 +1627,7 @@ function checkSettingsPanel(raw: Record<string, unknown>, t: (key: string) => st
     const valid = raw.cleanupAfter === "never" || (m !== null && Number(m[1]) <= (m[2] === "d" ? 3650 : 87600));
     if (!valid) problems.push(t("cleanupInvalid"));
   }
-  for (const key of ["autoUi", "openUi", "stopWithT3"]) {
+  for (const key of ["autoUi", "openUi", "stopWithT3", "autoRebuildPanel"]) {
     if (raw[key] !== undefined && typeof raw[key] !== "boolean") mustBe("mustBeBoolean", key);
   }
   // The legacy value "preguntar" is accepted too, like reviewSettings in the core.

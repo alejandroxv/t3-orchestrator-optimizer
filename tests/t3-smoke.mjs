@@ -1162,6 +1162,10 @@ console.log("\n=== native surface (t3/native) ===");
     panel.includes("const statusLine = `status: ${status}`;") && panel.includes("/^(status|estado):/") && !panel.includes("`estado: ${status}`"),
   );
   check("build: cache outside the repo", !path.resolve(native.defaultCacheDir()).startsWith(ROOT));
+  check(
+    "build: T3's version is given explicitly (its package.json may lag behind the tag)",
+    /APP_VERSION: version/.test(fs.readFileSync(path.join(ROOT, "t3", "native", "build.mjs"), "utf8")),
+  );
   check("build: compiles the minimum (sparse)", native.SPARSE_PATTERNS.includes("/apps/web/") && native.SPARSE_PATTERNS[1] === "!/*/");
   const t3Version = native.installedVersion(path.join(os.tmpdir(), "no-existe.asar"));
   check("build: without T3 installed, version null (does not launch)", t3Version === null);

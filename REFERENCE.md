@@ -1496,6 +1496,7 @@ Settings in `abliterated-optimizer.json` (kept when saving from the UI):
 | `autoUi` | `true` | `false` disables auto-start from the plugin. |
 | `openUi` | `false` | `true` makes auto-start also open the browser. |
 | `stopWithT3` | `true` | `false` disables the joint shutdown: the UI outlives the OpenCode server. |
+| `autoRebuildPanel` | `true` | Native panel: rebuild it by itself when T3 is updated. `false`: ask first. |
 | `cleanupAfter` | `"never"` | Automatic cleanup of what is completed: `"30d"` (days), `"12h"` (hours) or `"never"`. |
 
 **What `cleanupAfter` deletes** (also in Settings → "Delete what is completed"), once it has gone
@@ -1606,13 +1607,14 @@ change the surface, edit it in the cache and dump the changes with `--save-patch
 
 **When T3 is updated.** The build stays on the T3 version it was made for. `build.mjs` leaves a
 fingerprint in the folder (`.delegations-native.json`: T3 version and hash of the patch and the
-panel) and `lib/t3-native.mjs` compares it with the installed T3. **It is never rebuilt without
-confirmation**:
+panel) and `lib/t3-native.mjs` compares it with the installed T3. When they differ:
 
-- **System notice.** When a thread opens, the `delegations` MCP checks in the background; if T3
-  changed version, it shows a "Rebuild the panel now?" dialog (Windows and macOS). Only "Yes"
-  rebuilds; with "No" it won't ask again for that version. When it finishes, another dialog says
-  whether it went well. `ABLITERATED_OPTIMIZER_NO_T3_NOTICE=1` disables it.
+- **Automatic rebuild.** When a thread opens, the `delegations` MCP checks in the background; if T3
+  changed version and is using the panel, the rebuild starts without asking, once per version (one
+  that fails is not repeated by itself). With `"autoRebuildPanel": false` in
+  `abliterated-optimizer.json`, or if T3 is back on its own interface, a "Rebuild the panel now?"
+  dialog asks first (Windows and macOS), also once per version.
+  `ABLITERATED_OPTIMIZER_NO_T3_NOTICE=1` disables both.
 - **Web interface.** The notice shows up at the top with "Rebuild the panel…" (asks for
   confirmation), follows the build with its log and shows the result. API: `GET /api/t3-native` and
   `POST /api/t3-native/rebuild` with `{"confirm": true}`.

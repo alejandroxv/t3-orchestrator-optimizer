@@ -377,7 +377,7 @@ node t3/native/build.mjs --launch     # en segundo plano, con ventana de progres
 ```
 
 Al terminar, T3 pasa a usar `~/.config/opencode/t3-frontend-native` solo (en el momento si T3 está
-cerrado y, si no, cuando lo cierres). Cuando T3 se actualiza, el panel avisa y pide confirmación antes de reconstruir (nunca lo hace solo). En Windows, una ventana muestra la recompilación: pasos, registro en directo, errores y un botón Reintentar. El panel nativo se compila desde un
+cerrado y, si no, cuando lo cierres). Cuando T3 se actualiza, el panel se recompila solo al abrir un hilo y la ventana se recarga al terminar (con `"autoRebuildPanel": false` en `abliterated-optimizer.json` pregunta antes). En Windows, una ventana muestra la recompilación: pasos, registro en directo, errores y un botón Reintentar. El panel nativo se compila desde un
 clon de este repositorio: el ZIP portable no incluye `t3/native/`.
 
 ### 4. Hook de Claude Code (automático)

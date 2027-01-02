@@ -169,6 +169,31 @@ console.log("\n=== t3-native: notice with confirmation ===");
     launch: launch,
   });
   check("with a rebuild in progress it does not ask", r.done === "nothing" && questions === 2);
+
+  // Setting `autoRebuildPanel` (on by default): no question while T3 is using the panel.
+  const dAuto = path.join(tmp, "auto");
+  fs.mkdirSync(dAuto, { recursive: true });
+  const settingsFile = path.join(dAuto, "abliterated-optimizer.json");
+  const act = (version, extra = {}) => m.askIfNeeded({ dir: dAuto, status: { ...status, active: true, t3Version: version, ...extra }, ask: () => (questions++, false), launch });
+  questions = 0;
+  launched = 0;
+  r = act("1.0.0");
+  check("auto: rebuilds without asking", r.done === "rebuilding" && questions === 0 && launched === 1, JSON.stringify(r));
+  r = act("1.0.0");
+  check("auto: only once per version", r.done === "nothing" && launched === 1);
+  r = act("1.0.1", { active: false });
+  check("auto: with T3 back on its own interface it asks", r.done === "rejected" && questions === 1 && launched === 1);
+  fs.writeFileSync(settingsFile, JSON.stringify({ autoRebuildPanel: false }));
+  r = act("1.0.2");
+  check("autoRebuildPanel false: asks", r.done === "rejected" && questions === 2 && launched === 1);
+  fs.writeFileSync(settingsFile, "{ broken");
+  r = act("1.0.3");
+  check("unreadable settings: asks", r.done === "rejected" && questions === 3 && launched === 1);
+  fs.writeFileSync(settingsFile, JSON.stringify({ autoRebuildPanel: false }));
+  const core = await import("../lib/delegations-core.mjs");
+  core.saveSettings(dAuto, { alwaysPlan: true });
+  check("saving other settings keeps autoRebuildPanel", core.loadSettings(dAuto).settings.autoRebuildPanel === false);
+
   check("notifyInBackground respects ABLITERATED_OPTIMIZER_NO_T3_NOTICE", m.notifyInBackground(dir) === false);
 }
 
