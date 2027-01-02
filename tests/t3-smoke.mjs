@@ -805,6 +805,17 @@ console.log("\n=== native surface (t3/native) ===");
     panel.includes('type="password"') && panel.includes("writeFile(KEY_REQUEST_FILE") && !panel.includes("writeWithBackup(KEY_REQUEST_FILE") &&
       panel.includes('"refuseless-key-request.json"') && !panel.includes('"auth.json"'),
   );
+  {
+    const { SETUP_PROVIDERS } = await import("../lib/setup.mjs");
+    const html = fs.readFileSync(path.join(ROOT, "ui", "public", "index.html"), "utf8");
+    check(
+      "initial setup: shown while there is no key, with the same providers in the panel, the web and the terminal",
+      panel.includes('keyStored === false && setupStep !== "later"') &&
+        panel.includes(`const SETUP_PROVIDERS = [${SETUP_PROVIDERS.map((p) => `{ value: "${p.id}", label: "${p.name}" }`).join(", ")}];`) &&
+        html.match(/<select id="setup-provider"[\s\S]*?<\/select>/)[0].match(/<option/g).length === SETUP_PROVIDERS.length &&
+        SETUP_PROVIDERS.every((p) => html.includes(`<option value="${p.id}">${p.name}</option>`)),
+    );
+  }
   check("panel: does not truncate the plan list to 12", /const MAX_PLANS = (\d+);/.test(panel) && Number(panel.match(/const MAX_PLANS = (\d+);/)[1]) >= 100);
   check("panel: reads tools-catalog.json through T3's RPC (no fetch)", panel.includes("readCfg(\"tools-catalog.json\")") && !/\bfetch\(/.test(panel));
   check(

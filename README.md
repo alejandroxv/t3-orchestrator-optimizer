@@ -308,9 +308,11 @@ up in this order:
 4. OpenCode's `auth.json`;
 5. Pi's `models.json`.
 
-If you already added Refuseless as a provider in T3 Code, you don't have to do anything. If not, type it
-in **Delegations → Settings → Refuseless key** (T3 panel or web interface): it is checked, saved and the
-model list is refreshed. Then close T3 Code completely and open it again. From the terminal:
+If you already added Refuseless as a provider in T3 Code, you don't have to do anything. If not, the
+**initial setup** asks for the OpenCode provider (only Refuseless for now) and its key: when installing from
+a terminal, or when opening Delegations (T3 panel or web interface). The key is checked, saved and the model
+list is refreshed. Then close T3 Code completely and open it again. To change it: **Delegations → Settings →
+Refuseless key**, or from the terminal:
 
 ```bash
 node install.mjs --set-key YOUR_KEY   # verifies it against the API and stores it

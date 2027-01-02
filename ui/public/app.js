@@ -146,6 +146,13 @@
     "settings.subagentHelp": "El genérico, para modelos con la marca pero sin pareja. Normalmente <code>executor</code>.",
     "settings.provider": "Proveedor",
     "settings.providerHelp": "Las parejas y la marca solo miran modelos de este proveedor. Tus reglas valen para cualquiera.",
+    "setup.title": "Configuración inicial",
+    "setup.provider": "1. Proveedor de OpenCode",
+    "setup.providerHelp": "De momento es el único para el que está preparado Delegaciones.",
+    "setup.key": "2. Clave de la API de Refuseless",
+    "setup.next": "Continuar",
+    "setup.back": "Atrás",
+    "setup.later": "Ahora no",
     "key.heading": "Clave de Refuseless",
     "key.help": "Se comprueba con Refuseless antes de guardarla en este ordenador, y no se vuelve a mostrar. Tus claves están en tu cuenta de Refuseless.",
     "key.label": "Clave de Refuseless",
@@ -3446,23 +3453,21 @@
 
   // ---------------------------------------------------------------- Refuseless key
 
+  var setupOffered = false;
+
   function loadKey() {
     return api("/api/refuseless-key").then(function (r) {
       $("key-status").textContent = r.stored
         ? L("There is a key saved. Type another one to replace it.", "Hay una clave guardada. Escribe otra para cambiarla.")
         : L("There is no key saved yet.", "Todavía no hay ninguna clave guardada.");
+      if (!r.stored && !setupOffered) openSetup();
     }).catch(function () { $("key-status").textContent = ""; });
   }
 
-  function saveKey(event) {
-    event.preventDefault();
-    var input = $("new-key");
-    var btn = $("btn-save-key");
-    var key = input.value.trim();
-    if (!key) { input.focus(); return; }
+  /** Checks and saves the key of `input`. The promise fails if it was not saved. */
+  function sendKey(input, btn) {
     btn.disabled = true;
-    $("key-status").textContent = L("Checking the key…", "Comprobando la clave…");
-    api("/api/refuseless-key", { method: "POST", body: { key: key } })
+    return api("/api/refuseless-key", { method: "POST", body: { key: input.value.trim() } })
       .then(function (r) {
         input.value = "";
         notify("ok", r.verified
@@ -3470,10 +3475,48 @@
           : L("Key saved, but Refuseless could not be reached to check it.", "Clave guardada, pero no se pudo contactar con Refuseless para comprobarla."),
           [L("Close T3 Code completely and open it again so that it uses it.", "Cierra T3 Code del todo y vuelve a abrirlo para que la use.")]);
       })
+      .finally(function () { btn.disabled = false; });
+  }
+
+  function saveKey(event) {
+    event.preventDefault();
+    var input = $("new-key");
+    if (!input.value.trim()) { input.focus(); return; }
+    $("key-status").textContent = L("Checking the key…", "Comprobando la clave…");
+    sendKey(input, $("btn-save-key"))
       .catch(function (e) {
         notify("error", L("The key was not saved.", "No se ha guardado la clave."), [explainError(e)]);
       })
-      .then(function () { btn.disabled = false; return loadKey(); });
+      .then(loadKey);
+  }
+
+  // Initial setup: provider and then its key. It shows on each visit until there is a key.
+  function setupStep(key) {
+    $("setup-step-provider").hidden = key;
+    $("setup-step-key").hidden = !key;
+    $("btn-setup-back").hidden = !key;
+    $("btn-setup-next").textContent = key ? L("Check and save", "Comprobar y guardar") : L("Continue", "Continuar");
+    $("setup-status").textContent = "";
+    $(key ? "setup-key" : "setup-provider").focus();
+  }
+
+  function openSetup() {
+    var dlg = $("modal-setup");
+    if (typeof dlg.showModal !== "function") return;
+    setupOffered = true;
+    dlg.showModal();
+    setupStep(false);
+  }
+
+  function submitSetup(event) {
+    event.preventDefault();
+    if ($("setup-step-key").hidden) { setupStep(true); return; }
+    var input = $("setup-key");
+    if (!input.value.trim()) { input.focus(); return; }
+    $("setup-status").textContent = "";
+    sendKey(input, $("btn-setup-next"))
+      .then(function () { $("modal-setup").close(); return loadKey(); })
+      .catch(function (e) { $("setup-status").textContent = explainError(e); input.focus(); });
   }
 
   function reload(quiet) {
@@ -3586,6 +3629,10 @@
   $("btn-new").addEventListener("click", function () { openModal(null); });
   $("btn-t3-rebuild").addEventListener("click", rebuildT3Native);
   $("form-key").addEventListener("submit", saveKey);
+  $("form-setup").addEventListener("submit", submitSetup);
+  $("btn-setup-back").addEventListener("click", function () { setupStep(false); });
+  $("btn-setup-later").addEventListener("click", function () { $("modal-setup").close(); });
+  $("modal-setup").addEventListener("close", function () { $("setup-key").value = ""; });
   $("btn-go-settings").addEventListener("click", function () { activatePanel("settings", true); });
   $("btn-refresh-destinations").addEventListener("click", function () {
     clearMessages();

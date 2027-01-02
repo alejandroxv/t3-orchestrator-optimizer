@@ -3,6 +3,17 @@
 Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow
 [SemVer](https://semver.org/).
 
+## [3.3.0] — 2027-01-02
+
+### Added
+
+- **Initial setup.** While there is no key, the T3 panel, the web interface and the installer (in a
+  terminal) ask for the OpenCode provider (only Refuseless for now) and its API key.
+
+### Fixed
+
+- A Refuseless key stored by T3 Code or OpenCode in `opencode.db` was reported as missing in Settings.
+
 ## [3.2.0] — 2027-01-02
 
 ### Added

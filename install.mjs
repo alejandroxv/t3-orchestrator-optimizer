@@ -55,6 +55,7 @@ import { fileURLToPath } from "node:url";
 import {
   REFUSELESS_BASE_URL,
   executorForModels,
+  resolveApiKey,
   applyOpencodeModels,
   applyPiModels,
   defaultOpencodeDir,
@@ -78,7 +79,8 @@ import {
   LEGACY_DATA_KEYS,
   refreshDestinations,
 } from "./lib/delegations-core.mjs";
-import { launchRebuild, nativeState } from "./lib/t3-native.mjs";
+import { launchRebuild, nativeState, publishState } from "./lib/t3-native.mjs";
+import { initialSetup } from "./lib/setup.mjs";
 import { OPENCODE_PACKAGE, ensureOpenCode, openCodeVersion, withOpenCodeProvider } from "./lib/opencode-cli.mjs";
 import {
   sync as syncT3Frontend,
@@ -2330,6 +2332,13 @@ if (flag("--uninstall")) {
 // 0) New key (if one was passed): verified and saved BEFORE the refresh, so that
 //    the refresh and Pi already find it without depending on environment variables.
 if (API_KEY_ARG !== undefined) await saveKey(API_KEY_ARG);
+// 0a) Initial setup: provider and key, if there is a terminal to ask in and no key yet.
+else if (
+  process.stdin.isTTY && process.stdout.isTTY && !DRY && !OFFLINE &&
+  !(await resolveApiKey({ opencodeDir: DEFAULT_OPENCODE_DIR, piDir: DEFAULT_PI_DIR }))
+) {
+  await initialSetup({ verify: (apiKey) => verifyApiKey({ apiKey, baseUrl: BASE_URL }), save: saveKey });
+}
 
 // 0b) OpenCode, if it is missing.
 if (targets.opencode && TOUCHES_GLOBAL && !flag("--no-opencode-cli")) installOpenCodeCli();
@@ -2340,6 +2349,13 @@ const refreshed = await refreshModelList();
 // 2) Plugin, extension, subagents and settings
 if (targets.opencode) installOpenCode(DEFAULT_OPENCODE_DIR);
 if (targets.pi) installPi(DEFAULT_PI_DIR);
+
+// The T3 panel shows the initial setup if there is no key: it learns it from this file.
+if (targets.opencode && !DRY) {
+  try {
+    publishState(DEFAULT_OPENCODE_DIR);
+  } catch {}
+}
 
 // 2b) "Delegations" inside T3 Code (T3's own frontend). Only in the default
 // folder: with a custom target nothing outside it is touched.
