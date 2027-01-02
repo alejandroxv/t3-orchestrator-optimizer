@@ -185,6 +185,7 @@ const EXCLUDED_NAMES = new Set([
   "service.json",
   "auth.json",
   "refuseless-key-request.json",
+  "t3-restart-request.json",
   "tools-catalog.json",
   ".refuseless-models.json",
   "autonomy.md",

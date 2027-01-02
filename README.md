@@ -311,7 +311,7 @@ up in this order:
 If you already added Refuseless as a provider in T3 Code, you don't have to do anything. If not, the
 **initial setup** asks for the OpenCode provider (only Refuseless for now) and its key: when installing from
 a terminal, or when opening Delegations (T3 panel or web interface). The key is checked, saved and the model
-list is refreshed. Then close T3 Code completely and open it again. To change it: **Delegations → Settings →
+list is refreshed. Then it asks whether to restart T3 Code to apply the changes. To change it: **Delegations → Settings →
 Refuseless key**, or from the terminal:
 
 ```bash

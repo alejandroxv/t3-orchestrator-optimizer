@@ -271,8 +271,14 @@ const TEXTS_ES: Record<string, string> = {
   keyMissing: "Todavía no hay ninguna clave guardada.",
   keySave: "Comprobar y guardar",
   keyChecking: "Comprobando la clave…",
-  keySaved: "Clave comprobada y guardada ({models} modelos). Cierra T3 Code del todo y vuelve a abrirlo para que la use.",
-  keySavedUnverified: "Clave guardada, pero no se pudo contactar con Refuseless para comprobarla. Cierra T3 Code del todo y vuelve a abrirlo para que la use.",
+  keySaved: "Clave comprobada y guardada ({models} modelos).",
+  keySavedUnverified: "Clave guardada, pero no se pudo contactar con Refuseless para comprobarla.",
+  keyReopen: "Cierra T3 Code del todo y vuelve a abrirlo para que la use.",
+  restartAsk: "¿Reiniciar T3 Code ahora para aplicar los cambios? Los hilos que estén trabajando se interrumpirán.",
+  restartYes: "Reiniciar ahora",
+  restartLater: "Más tarde",
+  restartRunning: "Reiniciando T3 Code…",
+  restartFailed: "T3 Code no se ha reiniciado. Ciérralo del todo y vuelve a abrirlo para aplicar los cambios.",
   keyFailed: "No se ha guardado la clave: {error}",
   keyNoInterface: "No se ha guardado la clave: la interfaz web de Delegaciones, que es quien la guarda, no responde. Cierra T3 Code, vuelve a abrirlo, entra en un hilo y prueba otra vez.",
   t3Sending: "Petición enviada; esperando a que la interfaz web de Delegaciones la recoja…",
@@ -716,8 +722,14 @@ const TEXTS_EN: Record<string, string> = {
   keyMissing: "There is no key saved yet.",
   keySave: "Check and save",
   keyChecking: "Checking the key…",
-  keySaved: "Key checked and saved ({models} models). Close T3 Code completely and open it again so that it uses it.",
-  keySavedUnverified: "Key saved, but Refuseless could not be reached to check it. Close T3 Code completely and open it again so that it uses it.",
+  keySaved: "Key checked and saved ({models} models).",
+  keySavedUnverified: "Key saved, but Refuseless could not be reached to check it.",
+  keyReopen: "Close T3 Code completely and open it again so that it uses it.",
+  restartAsk: "Restart T3 Code now to apply the changes? Threads that are working will be interrupted.",
+  restartYes: "Restart now",
+  restartLater: "Later",
+  restartRunning: "Restarting T3 Code…",
+  restartFailed: "T3 Code did not restart. Close it completely and open it again to apply the changes.",
   keyFailed: "The key was not saved: {error}",
   keyNoInterface: "The key was not saved: the Delegations web interface, which is what saves it, does not answer. Close T3 Code, open it again, enter a thread and try once more.",
   t3Sending: "Request sent; waiting for the Delegations web interface to pick it up…",
@@ -1762,6 +1774,9 @@ const REQUEST_WAIT_MS = 8 * 1000;
 /** Same file as lib/refuseless-key.mjs. If nobody takes the key in this time, it is removed from the file. */
 const KEY_REQUEST_FILE = "refuseless-key-request.json";
 const KEY_PICKUP_MS = 20 * 1000;
+/** Same file as lib/restart-t3.mjs. If T3 is still open after this time, the restart did not work. */
+const RESTART_REQUEST_FILE = "t3-restart-request.json";
+const RESTART_WAIT_MS = 75 * 1000;
 const KEY_RUN_MS = 5 * 60 * 1000;
 /** OpenCode providers of the initial setup (same list as SETUP_PROVIDERS in lib/setup.mjs). */
 const SETUP_PROVIDERS = [{ value: "refuseless", label: "Refuseless" }];
@@ -2500,6 +2515,8 @@ export function DelegationsPanel() {
   const [keyStored, setKeyStored] = useState<boolean | null>(null);
   const [keyAsked, setKeyAsked] = useState<string | null>(null);
   const [keyOutcome, setKeyOutcome] = useState<KeyOutcome | null>(null);
+  // Restart of T3 Code after changing the key: question, in progress, or it did not work.
+  const [restartStep, setRestartStep] = useState<"ask" | "running" | "failed" | null>(null);
   // Initial setup: shown in every tab while there is no key; «Not now» hides it until the panel is opened again.
   const [setupStep, setSetupStep] = useState<"provider" | "key" | "later">("provider");
   const [setupProvider, setSetupProvider] = useState(SETUP_PROVIDERS[0]?.value ?? "");
@@ -3711,10 +3728,9 @@ export function DelegationsPanel() {
       setKeyStored(true);
       setKeyAsked(null);
       setKeyOutcome(null);
-      setNotice({
-        type: "ok",
-        text: request.verified === true ? fill(t("keySaved"), { models: text(request.models) || "?" }) : t("keySavedUnverified"),
-      });
+      const saved = request.verified === true ? fill(t("keySaved"), { models: text(request.models) || "?" }) : t("keySavedUnverified");
+      setNotice({ type: "ok", text: request.restart === true ? saved : `${saved} ${t("keyReopen")}` });
+      if (request.restart === true) setRestartStep("ask");
     } else if (result === "error") {
       setKeyOutcome({ phase: "error", message: fill(t("keyFailed"), { error: text(request.error) }) });
     } else if (result === "expired" || (result === "running" && age > KEY_RUN_MS)) {
@@ -3749,6 +3765,23 @@ export function DelegationsPanel() {
     setKeyDraft("");
     setKeyAsked(requested);
   }, [keyDraft, uiPort, writeFile, t]);
+
+  /** Asks the web interface to restart T3 Code; only after the user's yes in the panel. */
+  const restartT3 = useCallback(async () => {
+    setRestartStep("running");
+    const request = { status: "pending", confirmed: true, requested: new Date().toISOString() };
+    const succeeded = await writeFile(RESTART_REQUEST_FILE, `${JSON.stringify(request, null, 2)}\n`);
+    if (!mounted.current) return;
+    if (succeeded) setNotice(null);
+    else setRestartStep("failed");
+  }, [writeFile]);
+
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- T3 closes when the restart works: still being here after a while means that it did not
+  useEffect(() => {
+    if (restartStep !== "running") return;
+    const id = window.setTimeout(() => setRestartStep("failed"), RESTART_WAIT_MS);
+    return () => window.clearTimeout(id);
+  }, [restartStep]);
 
   const keyChecking = keyOutcome?.phase === "checking";
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- reads whether there is a Refuseless key when the panel or a tab opens, and polls the result while one is being checked
@@ -6609,6 +6642,25 @@ export function DelegationsPanel() {
           role="status"
         >
           {notice.text}
+        </div>
+      ) : null}
+
+      {restartStep !== null ? (
+        <div
+          className="mx-4 mt-3 flex flex-col gap-2 rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-foreground"
+          role="status"
+        >
+          <span>{t(restartStep === "ask" ? "restartAsk" : restartStep === "running" ? "restartRunning" : "restartFailed")}</span>
+          {restartStep === "ask" ? (
+            <div className="flex items-center gap-1">
+              <Button size="sm" disabled={busy} onClick={() => void restartT3()}>
+                {t("restartYes")}
+              </Button>
+              <Button size="sm" variant="outline" onClick={() => setRestartStep(null)}>
+                {t("restartLater")}
+              </Button>
+            </div>
+          ) : null}
         </div>
       ) : null}
 

@@ -816,6 +816,11 @@ console.log("\n=== native surface (t3/native) ===");
         SETUP_PROVIDERS.every((p) => html.includes(`<option value="${p.id}">${p.name}</option>`)),
     );
   }
+  check(
+    "panel: T3 is only restarted from the button of the question",
+    panel.includes('if (request.restart === true) setRestartStep("ask");') && (panel.match(/void restartT3\(\)/g) ?? []).length === 1 &&
+      panel.includes('"t3-restart-request.json"'),
+  );
   check("panel: does not truncate the plan list to 12", /const MAX_PLANS = (\d+);/.test(panel) && Number(panel.match(/const MAX_PLANS = (\d+);/)[1]) >= 100);
   check("panel: reads tools-catalog.json through T3's RPC (no fetch)", panel.includes("readCfg(\"tools-catalog.json\")") && !/\bfetch\(/.test(panel));
   check(

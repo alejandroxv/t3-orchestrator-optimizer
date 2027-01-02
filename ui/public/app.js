@@ -3473,9 +3473,24 @@
         notify("ok", r.verified
           ? L("Key checked and saved (" + r.models + " models).", "Clave comprobada y guardada (" + r.models + " modelos).")
           : L("Key saved, but Refuseless could not be reached to check it.", "Clave guardada, pero no se pudo contactar con Refuseless para comprobarla."),
-          [L("Close T3 Code completely and open it again so that it uses it.", "Cierra T3 Code del todo y vuelve a abrirlo para que la use.")]);
+          r.restart ? [] : [L("Close T3 Code completely and open it again so that it uses it.", "Cierra T3 Code del todo y vuelve a abrirlo para que la use.")]);
+        // After the caller has closed the setup, which would stay behind the question.
+        if (r.restart) window.setTimeout(offerRestart, 300);
       })
       .finally(function () { btn.disabled = false; });
+  }
+
+  /** T3 Code only sees the new key once restarted. */
+  function offerRestart() {
+    if (!window.confirm(L(
+      "Restart T3 Code now to apply the changes?\n\nThreads that are working will be interrupted.",
+      "¿Reiniciar T3 Code ahora para aplicar los cambios?\n\nLos hilos que estén trabajando se interrumpirán."))) {
+      notify("ok", L("The key will be used the next time you open T3 Code.", "La clave se usará la próxima vez que abras T3 Code."));
+      return;
+    }
+    api("/api/t3-restart", { method: "POST", body: { confirm: true } })
+      .then(function () { notify("ok", L("Restarting T3 Code…", "Reiniciando T3 Code…")); })
+      .catch(function (e) { notify("error", L("Could not restart T3 Code.", "No se pudo reiniciar T3 Code."), [explainError(e)]); });
   }
 
   function saveKey(event) {

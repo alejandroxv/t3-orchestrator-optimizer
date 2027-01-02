@@ -787,6 +787,11 @@ console.log("\n=== UI: Refuseless key ===");
   check("something that is not a key is rejected without repeating it", bad.status === 422 && !/two words/.test(JSON.stringify(bad.data)), JSON.stringify(bad.data));
 }
 
+{
+  const r = await api("/api/t3-restart", { method: "POST", body: {} });
+  check("T3 is not restarted without confirmation (400)", r.status === 400 && /confirmaci/.test(r.data.error ?? ""), String(r.status));
+}
+
 console.log("\n=== UI: validate (notice vs problem) ===");
 {
   // We add a rule that points to a model that is not in opencode.json -> notice only.
