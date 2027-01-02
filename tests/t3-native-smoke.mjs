@@ -18,6 +18,7 @@ process.env.T3CODE_HOME = path.join(tmp, "t3home");
 process.env.ABLITERATED_OPTIMIZER_NO_T3_NOTICE = "1";
 process.env.ABLITERATED_OPTIMIZER_NO_WINDOW = "1";
 
+process.env.DELEGATIONS_T3_RUNNING = "0";
 const m = await import("../lib/t3-native.mjs");
 
 let ok = 0;
@@ -343,6 +344,7 @@ console.log("\n=== Refuseless key from the T3 panel ===");
   const run = async (_pkg, args, opts) => (calls.push({ args, opts }), { code: 0, output: "  12 modelos desde la API (clave: x)" });
   let s = await k.saveRefuselessKey(d, ` ${KEY} `, { run, packageDir: "pkg" });
   check("saves and refreshes with the new key", s.ok && s.verified && s.models === 12 && calls.length === 2 && calls[0].opts.input.trim() === KEY && calls[1].opts.env.REFUSELESS_API_KEY === KEY);
+  check("without T3 open there is nothing to restart", s.restart === false);
   check("the key is never an argument", calls.every((c) => !c.args.some((a) => a.includes(KEY))) && calls[0].args.slice(-2).join(" ") === "--set-key -");
   check("a folder that is not the default one is passed to the installer", calls[0].args.includes("--opencode-dir") && calls[0].args.includes(d));
   s = await k.saveRefuselessKey(d, KEY, { run: async () => ({ code: 1, output: `x\nerror: rejected ${KEY}\n` }), packageDir: "pkg" });
@@ -380,6 +382,31 @@ console.log("\n=== Refuseless key from the T3 panel ===");
   if (before.env !== undefined) process.env.REFUSELESS_API_KEY = before.env;
   if (before.data === undefined) delete process.env.XDG_DATA_HOME;
   else process.env.XDG_DATA_HOME = before.data;
+}
+
+console.log("\n=== restart of T3 ===");
+{
+  const t = await import("../lib/restart-t3.mjs");
+  const d = path.join(tmp, "restart");
+  fs.mkdirSync(d, { recursive: true });
+  const file = path.join(d, t.RESTART_REQUEST_NAME);
+  const ask = (extra) => fs.writeFileSync(file, JSON.stringify({ status: "pending", confirmed: true, requested: new Date().toISOString(), ...extra }));
+  const status = () => JSON.parse(fs.readFileSync(file, "utf8")).status;
+  let n = 0;
+  const restart = () => (n++, { ok: status() === "launched" });
+  check("without a request it does nothing", t.handleRestartRequest(d, { restart }) === null);
+  ask({ confirmed: false });
+  t.handleRestartRequest(d, { restart });
+  check("without the user's yes it does not restart", n === 0 && status() === "expired");
+  ask({ requested: new Date(Date.now() - 61_000).toISOString() });
+  t.handleRestartRequest(d, { restart });
+  check("an old request does not restart", n === 0 && status() === "expired");
+  ask();
+  check("it is marked before restarting, and only once", t.handleRestartRequest(d, { restart }).status === "launched" && n === 1 && t.handleRestartRequest(d, { restart }) === null && n === 1);
+  ask();
+  check("a failure is reported", t.handleRestartRequest(d, { restart: () => ({ ok: false, error: "x" }) }).error === "x" && status() === "error");
+  check("without T3 installed it says so", t.restartT3({ app: null }).ok === false);
+  check("with T3 closed it is not offered", t.canRestart() === false);
 }
 
 console.log("\n=== initial setup in the terminal ===");
@@ -454,13 +481,14 @@ console.log("\n=== web interface: watches the T3 panel's files ===");
   fs.mkdirSync(d, { recursive: true });
   let restarts = [];
   let launches = 0;
+  let t3Restarts = 0;
   const s = await start({
     dir: d,
     port: 0,
     idleMin: 0,
     exitOnClose: false,
     t3Watchdog: false,
-    watchFiles: { intervalMs: 40, restart: (e) => restarts.push(e), launch: () => (launches++, { ok: true }), saveKey: async () => ({ ok: true, verified: true, models: 3 }), publish: false },
+    watchFiles: { intervalMs: 40, restart: (e) => restarts.push(e), launch: () => (launches++, { ok: true }), saveKey: async () => ({ ok: true, verified: true, models: 3, restart: true }), restartT3: () => (t3Restarts++, { ok: true }), publish: false },
   });
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const uiPath = path.join(d, "delegations-ui.json");
@@ -471,6 +499,10 @@ console.log("\n=== web interface: watches the T3 panel's files ===");
   fs.writeFileSync(keyFile, JSON.stringify({ status: "pending", requested: new Date().toISOString(), key: "rk-secret" }));
   await sleep(200);
   check("handles the key typed in the panel", JSON.parse(fs.readFileSync(keyFile, "utf8")).status === "ok" && !fs.readFileSync(keyFile, "utf8").includes("rk-secret"));
+  check("the result says that T3 can be restarted, and nothing is restarted yet", JSON.parse(fs.readFileSync(keyFile, "utf8")).restart === true && t3Restarts === 0);
+  fs.writeFileSync(path.join(d, "t3-restart-request.json"), JSON.stringify({ status: "pending", confirmed: true, requested: new Date().toISOString() }));
+  await sleep(200);
+  check("with the user's yes, T3 is restarted once", t3Restarts === 1);
   check("without port/token changes it does not restart", restarts.length === 0);
   const current = JSON.parse(fs.readFileSync(uiPath, "utf8"));
   fs.writeFileSync(uiPath, JSON.stringify({ port: s.port + 1, token: current.token }));

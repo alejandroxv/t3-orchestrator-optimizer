@@ -80,7 +80,8 @@ import {
   refreshDestinations,
 } from "./lib/delegations-core.mjs";
 import { launchRebuild, nativeState, publishState } from "./lib/t3-native.mjs";
-import { initialSetup } from "./lib/setup.mjs";
+import { askLine, initialSetup } from "./lib/setup.mjs";
+import { canRestart, restartT3 } from "./lib/restart-t3.mjs";
 import { OPENCODE_PACKAGE, ensureOpenCode, openCodeVersion, withOpenCodeProvider } from "./lib/opencode-cli.mjs";
 import {
   sync as syncT3Frontend,
@@ -465,6 +466,7 @@ const CODE_PATHS = [
   path.join("lib", "t3-native.mjs"),
   path.join("lib", "archive.mjs"),
   path.join("lib", "refuseless-key.mjs"),
+  path.join("lib", "restart-t3.mjs"),
   path.join("lib", "updates.mjs"),
   path.join("mcp", "delegations-mcp.mjs"),
   path.join("hooks", "claude-plan-hook.mjs"),
@@ -942,6 +944,7 @@ function installOpenCode(dir) {
   copyAsset(path.join("lib", "archive.mjs"), path.join(dir, "lib", "archive.mjs"), { withBackup: false });
   // Refuseless key typed in the panel or the web interface.
   copyAsset(path.join("lib", "refuseless-key.mjs"), path.join(dir, "lib", "refuseless-key.mjs"), { withBackup: false });
+  copyAsset(path.join("lib", "restart-t3.mjs"), path.join(dir, "lib", "restart-t3.mjs"), { withBackup: false });
   copyAsset(path.join("lib", "updates.mjs"), path.join(dir, "lib", "updates.mjs"), { withBackup: false });
   copyAsset(path.join("mcp", "delegations-mcp.mjs"), path.join(dir, "mcp", "delegations-mcp.mjs"), { withBackup: false });
   copyAsset(path.join("hooks", "claude-plan-hook.mjs"), path.join(dir, "hooks", "claude-plan-hook.mjs"), { withBackup: false });
@@ -1571,6 +1574,20 @@ async function saveKey(rawKey) {
   return true;
 }
 
+/** After saving a key: T3 Code only sees it once restarted. Asks, and only if there is someone to answer. */
+async function offerRestart() {
+  if (DRY || NON_STANDARD_TARGET || !process.stdin.isTTY || !process.stdout.isTTY || !canRestart()) return;
+  const answer = await askLine(
+    L(
+      "\nRestart T3 Code now to apply the changes? Threads that are working will be interrupted. [y/N] ",
+      "\n¿Reiniciar T3 Code ahora para aplicar los cambios? Los hilos que estén trabajando se interrumpirán. [s/N] ",
+    ),
+  );
+  if (!/^(y|yes|s|si|sí)$/i.test((answer ?? "").trim())) return;
+  const r = restartT3();
+  console.log(r.ok ? L("  Restarting T3 Code…", "  Reiniciando T3 Code…") : `  error: ${r.error}`);
+}
+
 /** Deletes <dir>/t3-frontend unless T3 is using it as its frontend. */
 function removeT3Frontend(dir) {
   const folder = path.join(dir, "t3-frontend");
@@ -1624,6 +1641,8 @@ function uninstallOpenCode(dir) {
   removeFile(path.join(dir, "lib", "t3-native.mjs"));
   removeFile(path.join(dir, "lib", "archive.mjs"));
   removeFile(path.join(dir, "lib", "refuseless-key.mjs"));
+  removeFile(path.join(dir, "lib", "restart-t3.mjs"));
+  removeFile(path.join(dir, "t3-restart-request.json"), { withBackup: false });
   removeFile(path.join(dir, "refuseless-key-request.json"), { withBackup: false });
   removeFile(path.join(dir, "lib", "updates.mjs"));
   removeFile(path.join(dir, "update-check.json"), { withBackup: false });
@@ -2093,6 +2112,7 @@ const REQUIRED_OPENCODE = [
   path.join("lib", "t3-native.mjs"),
   path.join("lib", "archive.mjs"),
   path.join("lib", "refuseless-key.mjs"),
+  path.join("lib", "restart-t3.mjs"),
   path.join("lib", "updates.mjs"),
   path.join("mcp", "delegations-mcp.mjs"),
   path.join("hooks", "claude-plan-hook.mjs"),
@@ -2132,6 +2152,7 @@ const MODULES_TO_CHECK = [
   path.join("lib", "t3-native.mjs"),
   path.join("lib", "archive.mjs"),
   path.join("lib", "refuseless-key.mjs"),
+  path.join("lib", "restart-t3.mjs"),
   path.join("lib", "updates.mjs"),
   path.join("mcp", "delegations-mcp.mjs"),
   path.join("hooks", "claude-plan-hook.mjs"),
@@ -2274,6 +2295,7 @@ if (flag("--set-key")) {
   // `--set-key -` reads it from stdin: that way it is not visible in the list of processes.
   const ok = await saveKey(SET_KEY_ARG === "-" ? fs.readFileSync(0, "utf8") : SET_KEY_ARG);
   console.log(ok ? L("\nDone. Key saved.", "\nListo. Clave guardada.") : L("\nThe key could not be saved.", "\nNo se pudo guardar la clave."));
+  if (ok) await offerRestart();
   process.exit(ok ? 0 : 1);
 }
 
@@ -2331,13 +2353,14 @@ if (flag("--uninstall")) {
 
 // 0) New key (if one was passed): verified and saved BEFORE the refresh, so that
 //    the refresh and Pi already find it without depending on environment variables.
-if (API_KEY_ARG !== undefined) await saveKey(API_KEY_ARG);
+let keyChanged = false;
+if (API_KEY_ARG !== undefined) keyChanged = await saveKey(API_KEY_ARG);
 // 0a) Initial setup: provider and key, if there is a terminal to ask in and no key yet.
 else if (
   process.stdin.isTTY && process.stdout.isTTY && !DRY && !OFFLINE &&
   !(await resolveApiKey({ opencodeDir: DEFAULT_OPENCODE_DIR, piDir: DEFAULT_PI_DIR }))
 ) {
-  await initialSetup({ verify: (apiKey) => verifyApiKey({ apiKey, baseUrl: BASE_URL }), save: saveKey });
+  ({ saved: keyChanged } = await initialSetup({ verify: (apiKey) => verifyApiKey({ apiKey, baseUrl: BASE_URL }), save: saveKey }));
 }
 
 // 0b) OpenCode, if it is missing.
@@ -2445,3 +2468,4 @@ if (!verificationOk) {
   );
   process.exit(1);
 }
+if (keyChanged) await offerRestart();

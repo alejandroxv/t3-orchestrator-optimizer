@@ -9,6 +9,7 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versio
 
 - **Initial setup.** While there is no key, the T3 panel, the web interface and the installer (in a
   terminal) ask for the OpenCode provider (only Refuseless for now) and its API key.
+- **Restart after changing the key.** Once saved, they ask whether to restart T3 Code to apply the changes.
 
 ### Fixed
 

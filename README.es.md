@@ -311,7 +311,7 @@ este orden:
 Si ya añadiste Refuseless como proveedor en T3 Code, no tienes que hacer nada. Si no, la **configuración
 inicial** pregunta el proveedor de OpenCode (de momento solo Refuseless) y su clave: al instalar desde una
 terminal o al abrir Delegaciones (panel de T3 o interfaz web). La clave se comprueba, se guarda y se
-actualiza la lista de modelos. Después cierra T3 Code del todo y vuelve a abrirlo. Para cambiarla:
+actualiza la lista de modelos. Después pregunta si reiniciar T3 Code para aplicar los cambios. Para cambiarla:
 **Delegaciones → Ajustes → Clave de Refuseless**, o desde la terminal:
 
 ```bash

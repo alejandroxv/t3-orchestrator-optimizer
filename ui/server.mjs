@@ -44,6 +44,7 @@ import * as capacidades from "../lib/capabilities.mjs";
 import * as planT3 from "../lib/plan-t3.mjs";
 import * as t3Native from "../lib/t3-native.mjs";
 import * as refuselessKey from "../lib/refuseless-key.mjs";
+import { handleRestartRequest, restartT3 } from "../lib/restart-t3.mjs";
 
 const NAME = "delegations-ui";
 
@@ -359,6 +360,7 @@ export async function start({
   //   * delegations-ui.json with another port or token -> the interface restarts itself with it;
   //   * pending t3-native-request.json -> rebuilds the native panel (the user confirmed it);
   //   * pending refuseless-key-request.json -> takes the key out of the file, checks it and saves it;
+  //   * pending t3-restart-request.json -> restarts T3 Code (the user confirmed it);
   //   * publishes t3-native-state.json so the panel knows whether a rebuild is needed.
   // Enabled by main() (real command-line launch); off by default so that anyone
   // using start() as a library does not restart on its own. The tests pass an object:
@@ -634,6 +636,20 @@ export async function start({
       }
       const r = await refuselessKey.saveRefuselessKey(folder, body?.key);
       return r.ok ? json(res, 200, r) : error(res, 422, r.error);
+    }
+    // ---- restarts T3 Code, ONLY with {confirm:true}: the interface asks the user first.
+    if (method === "POST" && routePath === "/api/t3-restart") {
+      let body;
+      try {
+        body = await readBody(req);
+      } catch (e) {
+        return error(res, 400, String(e.message));
+      }
+      if (body?.confirm !== true) {
+        return error(res, 400, L("the user's confirmation is missing ({confirm: true})", "falta la confirmación del usuario ({confirm: true})"));
+      }
+      const r = restartT3();
+      return r.ok ? json(res, 202, { ok: true }) : error(res, 409, r.error);
     }
     if (method === "GET" && routePath === "/api/capabilities") {
       try {
@@ -1220,7 +1236,14 @@ export async function start({
       } catch (err) {
         log(`warning: could not handle the Refuseless key request: ${err?.message ?? err}`);
       }
-      // 4) Snapshot of the native panel state (every minute; only writes if it changed).
+      // 4) Restart of T3 Code asked for in its panel.
+      try {
+        const r = handleRestartRequest(folder, dep.restartT3 ? { restart: dep.restartT3 } : {});
+        if (r) log(`T3 restart request: ${r.status}${r.error ? ` (${r.error})` : ""}`);
+      } catch (err) {
+        log(`warning: could not handle the T3 restart request: ${err?.message ?? err}`);
+      }
+      // 5) Snapshot of the native panel state (every minute; only writes if it changed).
       if (dep.publish !== false && Date.now() - lastSnapshot > 60_000) {
         lastSnapshot = Date.now();
         try {

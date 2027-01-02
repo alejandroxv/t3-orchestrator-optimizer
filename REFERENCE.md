@@ -515,7 +515,13 @@ provider has to be added to `SETUP_PROVIDERS` there, to the panel and to `ui/pub
 whether there is a key, and `POST /api/refuseless-key` with `{"key": "…"}`). The T3 panel cannot call it,
 so it leaves the key in `refuseless-key-request.json`; the web interface takes it out of the file as soon
 as it sees it (2 s) and writes the result there, without the key. If nobody takes it in 20 s the panel
-removes it from the file. Open programs keep the old environment: T3 Code has to be closed and reopened.
+removes it from the file.
+
+**Restart.** Open programs keep the old environment, so after saving a key the panel, the web interface
+and the installer (in a terminal) ask whether to restart T3 Code (`lib/restart-t3.mjs`; Windows and macOS).
+With a yes, a process outside T3 asks it to close, waits up to 60 s and opens it again; it never kills it.
+The panel leaves the request in `t3-restart-request.json`, valid for 60 s; API: `POST /api/t3-restart` with
+`{"confirm": true}`. If T3 is not open or on Linux, it only says that it has to be reopened.
 
 **Executors without a model.** When Refuseless stops offering the model of an `executor*.md`, the refresh
 and the installer change it to `deepseek-v4.1-flash-fast` or, if that one is missing too, to the first
@@ -1931,6 +1937,7 @@ The canonical routes are English; the old Spanish route is still accepted as an 
 | `POST /api/destinations/refresh` | `/api/destinos/refrescar` |
 | `GET /api/t3-native` ; `POST /api/t3-native/rebuild` | — |
 | `GET /api/refuseless-key` ; `POST /api/refuseless-key` | — |
+| `POST /api/t3-restart` | — |
 | `GET /api/capabilities` | `/api/capacidades` |
 | `POST /api/capabilities/refresh` | `/api/capacidades/refrescar` |
 | `GET /api/export` | `/api/exportar` |
@@ -2246,6 +2253,7 @@ lib/refuseless-models.mjs       core: key, API, mapping to OpenCode/Pi, merging 
 lib/capabilities.mjs            model capability map (capabilities.json)
 lib/t3-native.mjs               compares the built native panel with the installed T3
 lib/setup.mjs                   initial setup in the terminal: provider and key
+lib/restart-t3.mjs              closes T3 Code and opens it again, after the user's yes
 lib/refuseless-key.mjs          Refuseless key typed in the panel or the web interface
 lib/updates.mjs                 new releases of this package: check, question and installation
 lib/archive.mjs                 download and extraction of GitHub's .tar.gz archives
