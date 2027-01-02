@@ -69,6 +69,10 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versio
   provider you disabled stays disabled. `--no-opencode-cli` skips both.
 - **The native panel rebuilds by itself when T3 is updated**, without a question, while T3 is using it.
   With `"autoRebuildPanel": false` in `abliterated-optimizer.json` it asks, as before.
+- **New versions are offered.** When a T3 thread opens, at most every 12 hours, the latest GitHub release
+  is checked; if it is newer, a dialog asks (Windows and macOS) and, with Yes, installs it with the
+  options of your last installation. `node delegations.mjs update` does it by hand, on any system.
+  `"checkUpdates": false` turns it off.
 - Native panel: "New rule" without write access was just greyed out. It now offers to enable writing
   right there and, once accepted, opens the editor.
 - The installer leaves the destination catalog (`destinations.json`) ready.

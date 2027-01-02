@@ -213,7 +213,7 @@ folders that are missing (`~/.config/opencode`, `auth.json`, T3 settings…).
 
    ```bash
    node package.mjs
-   # -> dist/t3-orchestrator-optimizer-3.0.0/  and  dist/t3-orchestrator-optimizer-3.0.0.zip
+   # -> dist/t3-orchestrator-optimizer-<version>/  and  dist/t3-orchestrator-optimizer-<version>.zip
    ```
 
    The ZIP is written with Node (no `zip` or PowerShell), re-read to check the CRC and bytes of
@@ -429,7 +429,23 @@ the wrong extension. Also, if v1 added the primary agent `orchestrator` and `def
 are no leftovers, it says so: `no obsolete v1/v2 leftovers to delete`.
 
 At the end the fingerprint `abliterated-optimizer.version.json` is written
-(`{ version: 3, installedAt, packageDir, origin: "install" }`), which `--uninstall` deletes.
+(`{ version: 3, installedAt, packageDir, origin: "install", packageVersion, options }`), which
+`--uninstall` deletes.
+
+### Updates of this package
+
+`lib/updates.mjs` compares `packageVersion` with the latest GitHub release (drafts and prereleases do
+not count). The `delegations` MCP launches it in the background when a T3 thread opens, at most every
+12 hours (`update-check.json`). If there is a newer one, a dialog asks (Windows and macOS). "No" is
+remembered for that version; a failed update is offered again. "Yes" downloads the release into
+`%LOCALAPPDATA%\delegations-t3\package\vX.Y.Z` (`~/.local/share/delegations-t3/package` on macOS and
+Linux), never into your clone, and runs its `install.mjs` with the recorded `options` (those of the last
+installation, without keys). The output is in `update.log`. If T3 uses the native panel and its sources
+changed, it is rebuilt too (unless `autoRebuildPanel` is `false`).
+
+`node delegations.mjs update` does the same without asking; with `--dry-run` it only checks.
+`"checkUpdates": false` or `ABLITERATED_OPTIMIZER_NO_T3_NOTICE=1` turns the automatic check off.
+Installations before 3.1 do not have it: they have to be updated by hand once.
 
 **Old package folders.** If `delegar-abliterated-v1` and `delegar-abliterated-v2` still sit next
 to this folder, the installer only **warns**. To delete them:
@@ -1277,6 +1293,7 @@ node delegations.mjs destinations --check external:claudeAgent/claude-opus-5-5
 node delegations.mjs export "$env:TEMP\rules.json"
 node delegations.mjs import "$env:TEMP\rules.json"     # merges without duplicating
 node delegations.mjs list --json
+node delegations.mjs update                             # installs the latest release
 node delegations.mjs add ... --dry-run                 # writes nothing
 ```
 
@@ -1497,6 +1514,7 @@ Settings in `abliterated-optimizer.json` (kept when saving from the UI):
 | `openUi` | `false` | `true` makes auto-start also open the browser. |
 | `stopWithT3` | `true` | `false` disables the joint shutdown: the UI outlives the OpenCode server. |
 | `autoRebuildPanel` | `true` | Native panel: rebuild it by itself when T3 is updated. `false`: ask first. |
+| `checkUpdates` | `true` | Look for new releases of this package and ask whether to install them. |
 | `cleanupAfter` | `"never"` | Automatic cleanup of what is completed: `"30d"` (days), `"12h"` (hours) or `"never"`. |
 
 **What `cleanupAfter` deletes** (also in Settings → "Delete what is completed"), once it has gone
@@ -2010,6 +2028,7 @@ need **Node 22.5+** (they use `node:sqlite`).
 | Model capabilities | `node tests/capabilities-smoke.mjs` | 46 |
 | Threads (T3/OpenCode) | `node tests/threads-smoke.mjs` | 39 |
 | T3 native panel | `node tests/t3-native-smoke.mjs` | 37 |
+| Updates | `node tests/updates-smoke.mjs` | 43 |
 | Watchdog audit | `node tests/audit-watchdog-smoke.mjs` | 9 |
 | **Total** (`npm run test:all`) | | **1849** |
 
@@ -2192,6 +2211,8 @@ hooks/claude-plan-hook.mjs      Claude Code PreToolUse hook (alwaysPlan in Claud
 lib/refuseless-models.mjs       core: key, API, mapping to OpenCode/Pi, merging and pruning
 lib/capabilities.mjs            model capability map (capabilities.json)
 lib/t3-native.mjs               compares the built native panel with the installed T3
+lib/updates.mjs                 new releases of this package: check, question and installation
+lib/archive.mjs                 download and extraction of GitHub's .tar.gz archives
 
 opencode/plugins/abliterated-optimizer.js   OpenCode plugin
 opencode/abliterated-optimizer.json         default settings (pairs and defaultPairs by alias and id)
@@ -2236,6 +2257,7 @@ tests/plan-t3-smoke.mjs         plans in T3 threads of any provider (MCP, watchd
 tests/capabilities-smoke.mjs    model capability map
 tests/audit-watchdog-smoke.mjs  plan watchdog audit
 tests/t3-native-smoke.mjs       version detection and rebuild of the native panel
+tests/updates-smoke.mjs         new releases: check, question and installation
 
 docs/screenshots/               interface screenshots with demo data (see "Screenshots")
 docs/t3-thread-research.md      technical notes: how T3 Code creates and tracks subagents
@@ -2251,7 +2273,7 @@ dist/                           build artifacts and portable packages (ignored b
 <a id="license"></a>
 ## License and status
 
-- **Status:** working and in use. Version **3.0.0** (see `package.json`). The twelve suites
+- **Status:** working and in use. Version: see `package.json`. The fourteen suites
   (`npm run test:all`) pass.
 - **License:** [MIT](LICENSE).
 - **Tested compatibility:** OpenCode 2.5.1, `pi-coding-agent` 1.10 and desktop T3 Code

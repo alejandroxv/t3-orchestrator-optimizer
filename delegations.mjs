@@ -555,6 +555,8 @@ Commands:
   export <path.json>                Copies the rules to another file
   import <path.json>                Merges rules from another file (no duplicates; warns about conflicts).
                                     If it imports none and there are conflicts, it exits with code 1.
+  update [--dry-run] [--json]       Installs the latest release of this package from GitHub, with the
+                                    options of the last installation. --dry-run only checks.
 
 Aliases: list=ls, remove=rm/del, validate=check, destinations=destinos. The old Spanish
 options (--modelo, --tipo, --destino, --contexto, --respaldo, --nota, --forzar, --refrescar,
@@ -635,6 +637,8 @@ Comandos:
   export <ruta.json>                Copia las reglas a otro fichero
   import <ruta.json>                Fusiona reglas de otro fichero (sin duplicar; avisa de conflictos).
                                     Si no importa ninguna y hay conflictos, sale con código 1.
+  update [--dry-run] [--json]       Instala la última versión publicada de este paquete en GitHub, con las
+                                    opciones de la última instalación. --dry-run solo comprueba.
 
 Alias: list=ls, remove=rm/del, validate=check, destinations=destinos. Las opciones antiguas en
 español (--modelo, --tipo, --destino, --contexto, --respaldo, --nota, --forzar, --refrescar,
@@ -685,7 +689,21 @@ Ejemplos:
   );
 }
 
-function main(argv) {
+async function cmdUpdate(dir, opts) {
+  const { checkForUpdate, updatePackage, updatedText } = await import("./lib/updates.mjs");
+  const state = await checkForUpdate(dir);
+  if (!state.installed) {
+    throw new Error(L("this installation did not record its version: run install.mjs once", "esta instalación no anotó su versión: ejecuta install.mjs una vez"));
+  }
+  const result = state.newer && !opts.dryRun ? await updatePackage({ dir, version: state.latest }) : null;
+  if (opts.json) console.log(JSON.stringify({ ...state, updated: Boolean(result) }, null, 2));
+  else if (result) console.log(updatedText(result));
+  else if (state.newer) console.log(L(`Version ${state.latest} is available (installed: ${state.installed}).`, `Está disponible la versión ${state.latest} (instalada: ${state.installed}).`));
+  else console.log(L(`Up to date (${state.installed}).`, `Al día (${state.installed}).`));
+  return 0;
+}
+
+async function main(argv) {
   const opts = { json: false, dryRun: false, force: false };
   const positionals = [];
   let command = "";
@@ -782,13 +800,15 @@ function main(argv) {
       return cmdExport(dir, opts, positionals[0]);
     case "import":
       return cmdImport(dir, opts, positionals[0]);
+    case "update":
+      return cmdUpdate(dir, opts);
     default:
       failUsage(L(`unknown command: ${command}`, `comando desconocido: ${command}`));
   }
 }
 
 try {
-  process.exitCode = main(process.argv.slice(2));
+  process.exitCode = await main(process.argv.slice(2));
 } catch (err) {
   console.error(`error: ${err?.message ?? err}`);
   process.exitCode = 1;

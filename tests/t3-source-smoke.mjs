@@ -4,10 +4,11 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { gzipSync } from "node:zlib";
 import * as source from "../t3/native/source.mjs";
 import { SPARSE_PATTERNS, PATCH_FILE } from "../t3/native/build.mjs";
+import { extractArchive } from "../lib/archive.mjs";
 import { mergeTranslations } from "../lib/t3-native.mjs";
+import { tar } from "./tar.mjs";
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "t3-source-smoke-"));
 let total = 0;
@@ -25,37 +26,6 @@ const rejects = async (fn) => {
     return String(e.message);
   }
 };
-
-// ------------------------------------------------------------------ tar writer for the tests
-function header(name, size, type, link = "") {
-  const h = Buffer.alloc(512);
-  h.write(name.slice(0, 100), 0);
-  h.write("0000644\0", 100);
-  h.write(size.toString(8).padStart(11, "0") + "\0", 124);
-  h.write(type, 156);
-  h.write(link, 157);
-  h.write("ustar\0", 257);
-  return h;
-}
-const padded = (b) => Buffer.concat([b, Buffer.alloc((512 - (b.length % 512)) % 512)]);
-function paxRecord(key, value) {
-  const body = ` ${key}=${value}\n`;
-  let n = Buffer.byteLength(body);
-  while (String(n).length + Buffer.byteLength(body) !== n) n = String(n).length + Buffer.byteLength(body);
-  return Buffer.from(n + body);
-}
-function tar(entries) {
-  const parts = [header("pax_global_header", 0, "g")];
-  for (const { name, text = "", type = "0", link } of entries) {
-    const data = Buffer.from(text);
-    if (Buffer.byteLength(name) > 100) {
-      const record = paxRecord("path", name);
-      parts.push(header("x", record.length, "x"), padded(record));
-    }
-    parts.push(header(name, data.length, type, link), padded(data));
-  }
-  return gzipSync(Buffer.concat([...parts, Buffer.alloc(1024)]));
-}
 
 console.log("\n=== what is extracted ===");
 for (const [rel, expected] of [
@@ -130,7 +100,7 @@ console.log("\n=== download, extraction and cache ===");
 
   const evil = path.join(tmp, "evil.tar.gz");
   fs.writeFileSync(evil, tar([{ name: "r/apps/web/../../../../out.txt", text: "x" }]));
-  check("a path outside the folder is rejected", Boolean(await rejects(() => source.extractSource(evil, path.join(tmp, "evil"), SPARSE_PATTERNS))) && !fs.existsSync(path.join(tmp, "out.txt")));
+  check("a path outside the folder is rejected", Boolean(await rejects(() => extractArchive(evil, path.join(tmp, "evil")))) && !fs.existsSync(path.join(tmp, "out.txt")));
 }
 
 console.log("\n=== patch ===");

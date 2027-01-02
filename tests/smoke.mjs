@@ -1449,7 +1449,7 @@ const fileA = path.join(dirA, "delegations.json");
     const entries = modFile.readZip(fs.readFileSync(res.zip));
     check(
       "package: the ZIP carries the folder inside and the installer",
-      entries.some((e) => e.name === "t3-orchestrator-optimizer-3.0.0/install.mjs"),
+      entries.some((e) => e.name === `t3-orchestrator-optimizer-${JSON.parse(fs.readFileSync(path.join(ROOT, "package.json"), "utf8")).version}/install.mjs`),
       entries.slice(0, 3).map((e) => e.name).join(", "),
     );
     check(
@@ -1716,6 +1716,8 @@ function checkLSource(src, name) {
     "t3/native/build.mjs",
     "t3/frontend-t3.mjs",
     "lib/t3-native.mjs",
+    "lib/archive.mjs",
+    "lib/updates.mjs",
   ];
   for (const rel of FILES) {
     const r = checkLSource(fs.readFileSync(path.join(ROOT, ...rel.split("/")), "utf8"), rel);

@@ -247,6 +247,18 @@ En Windows también puedes hacer doble clic en `install.cmd`; en macOS/Linux,
 `chmod +x install.sh && ./install.sh`. Ambos comprueban que hay Node y pasan los argumentos a
 `install.mjs`.
 
+### Actualizaciones
+
+Al abrir un hilo de T3 Code, el plugin mira (como mucho cada 12 horas) si hay una
+[versión publicada](https://github.com/alejandroxv/t3-orchestrator-optimizer/releases) más nueva y
+pregunta si quieres instalarla; tus reglas y ajustes se conservan. A mano (la única forma en Linux):
+
+```bash
+node ~/.config/opencode/delegations.mjs update            # --dry-run solo comprueba
+```
+
+`"checkUpdates": false` en `abliterated-optimizer.json` desactiva la comprobación automática.
+
 ### Paquete portable (otro PC, sin git)
 
 ```bash

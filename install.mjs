@@ -318,6 +318,14 @@ const normLF = (text) => text.replace(/\r\n/g, "\n");
 // to tell a v3 install apart from an earlier one (v1/v2), which left no trace.
 const VERSION = 3;
 const FINGERPRINT_NAME = "abliterated-optimizer.version.json";
+// Release of this package and options to repeat when it updates itself (lib/updates.mjs).
+const PACKAGE_VERSION = readJson(path.join(SRC_ROOT, "package.json"), {}).version;
+const LASTING_OPTIONS = [
+  ...["--opencode", "--pi", "--all", "--no-auto", "--no-t3", "--no-mcp-t3", "--no-t3-panel", "--no-opencode-cli", "--no-hook-claude", "--no-env"].filter(flag),
+  ...["--base-url", "--opencode-dir", "--pi-dir", "--t3-home"].flatMap((name) =>
+    flag(name) ? [name, name === "--base-url" ? opt(name) : path.resolve(opt(name))] : [],
+  ),
+];
 
 function readJson(file, fallback) {
   if (!fs.existsSync(file)) return fallback;
@@ -422,6 +430,8 @@ function writeFingerprint(dir) {
         : new Date().toISOString(),
     packageDir: SRC_ROOT,
     origin: "install",
+    packageVersion: PACKAGE_VERSION,
+    options: LASTING_OPTIONS,
   };
   writeFile(fingerprintPath(dir), JSON.stringify(data, null, 2) + "\n", { withBackup: false });
 }
@@ -448,6 +458,8 @@ const CODE_PATHS = [
   path.join("lib", "capabilities.mjs"),
   path.join("lib", "plan-t3.mjs"),
   path.join("lib", "t3-native.mjs"),
+  path.join("lib", "archive.mjs"),
+  path.join("lib", "updates.mjs"),
   path.join("mcp", "delegations-mcp.mjs"),
   path.join("hooks", "claude-plan-hook.mjs"),
   path.join("t3", "frontend-t3.mjs"),
@@ -920,6 +932,9 @@ function installOpenCode(dir) {
   copyAsset(path.join("lib", "plan-t3.mjs"), path.join(dir, "lib", "plan-t3.mjs"), { withBackup: false });
   // T3 update detection for the native panel (notice and rebuild with confirmation).
   copyAsset(path.join("lib", "t3-native.mjs"), path.join(dir, "lib", "t3-native.mjs"), { withBackup: false });
+  // New releases of this package (asks and installs).
+  copyAsset(path.join("lib", "archive.mjs"), path.join(dir, "lib", "archive.mjs"), { withBackup: false });
+  copyAsset(path.join("lib", "updates.mjs"), path.join(dir, "lib", "updates.mjs"), { withBackup: false });
   copyAsset(path.join("mcp", "delegations-mcp.mjs"), path.join(dir, "mcp", "delegations-mcp.mjs"), { withBackup: false });
   copyAsset(path.join("hooks", "claude-plan-hook.mjs"), path.join(dir, "hooks", "claude-plan-hook.mjs"), { withBackup: false });
   // Visual interface (server + static files). Generated files and dist/ are not copied.
@@ -1142,7 +1157,8 @@ async function offerNativePanel(dir) {
   const state = nativeState({ dir });
   if (!state.canRebuild || !state.t3Version || (state.exists && state.active && !state.needsRebuild)) return;
   console.log(L("\n=== Native T3 panel (optional) ===", "\n=== Panel nativo de T3 (opcional) ==="));
-  console.log(
+  if (state.active) console.log(`  ${state.reason}`);
+  else console.log(
     L(
       "  T3 uses the web panel, laid over its interface. The native one is a real tab. Building it downloads\n" +
         "  T3's source code (about 150 MB) and its dependencies, and takes several minutes. It does not need git.",
@@ -1593,6 +1609,10 @@ function uninstallOpenCode(dir) {
   removeFile(path.join(dir, "lib", "capabilities.mjs"));
   removeFile(path.join(dir, "lib", "plan-t3.mjs"));
   removeFile(path.join(dir, "lib", "t3-native.mjs"));
+  removeFile(path.join(dir, "lib", "archive.mjs"));
+  removeFile(path.join(dir, "lib", "updates.mjs"));
+  removeFile(path.join(dir, "update-check.json"), { withBackup: false });
+  removeFile(path.join(dir, "update.log"), { withBackup: false });
   removeFile(path.join(dir, "mcp", "delegations-mcp.mjs"));
   removeFile(path.join(dir, "hooks", "claude-plan-hook.mjs"));
   removeClaudeHook(dir);
@@ -2056,6 +2076,8 @@ const REQUIRED_OPENCODE = [
   path.join("lib", "capabilities.mjs"),
   path.join("lib", "plan-t3.mjs"),
   path.join("lib", "t3-native.mjs"),
+  path.join("lib", "archive.mjs"),
+  path.join("lib", "updates.mjs"),
   path.join("mcp", "delegations-mcp.mjs"),
   path.join("hooks", "claude-plan-hook.mjs"),
   path.join("t3", "frontend-t3.mjs"),
@@ -2092,6 +2114,8 @@ const MODULES_TO_CHECK = [
   path.join("lib", "capabilities.mjs"),
   path.join("lib", "plan-t3.mjs"),
   path.join("lib", "t3-native.mjs"),
+  path.join("lib", "archive.mjs"),
+  path.join("lib", "updates.mjs"),
   path.join("mcp", "delegations-mcp.mjs"),
   path.join("hooks", "claude-plan-hook.mjs"),
   path.join("t3", "frontend-t3.mjs"),

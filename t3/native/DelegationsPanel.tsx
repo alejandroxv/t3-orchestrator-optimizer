@@ -1631,7 +1631,7 @@ function checkSettingsPanel(raw: Record<string, unknown>, t: (key: string) => st
     const valid = raw.cleanupAfter === "never" || (m !== null && Number(m[1]) <= (m[2] === "d" ? 3650 : 87600));
     if (!valid) problems.push(t("cleanupInvalid"));
   }
-  for (const key of ["autoUi", "openUi", "stopWithT3", "autoRebuildPanel"]) {
+  for (const key of ["autoUi", "openUi", "stopWithT3", "autoRebuildPanel", "checkUpdates"]) {
     if (raw[key] !== undefined && typeof raw[key] !== "boolean") mustBe("mustBeBoolean", key);
   }
   // The legacy value "preguntar" is accepted too, like reviewSettings in the core.
