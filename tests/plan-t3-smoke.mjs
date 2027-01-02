@@ -667,6 +667,40 @@ console.log("\n=== F) Claude hook (alwaysPlan) ===");
   plans.changePlanStatus(dir, plans.threadKey(H), "cancelled");
   check("default mode: the block does not mention Plan mode", !/PLAN MODE/.test((await hook.decide(on)) ?? ""));
   check("legacy settings key planificarSiempre still enables the hook", /propose_plan/.test((await hook.decide({ ...base, settings: { planificarSiempre: true } })) ?? ""));
+  // Delegation rules with a non-OpenCode model as origin.
+  {
+    const dirR = newConfig("f-rules");
+    const ruleSet = (...rules) => fs.writeFileSync(path.join(dirR, "delegations.json"), JSON.stringify({ version: 1, rules }));
+    const rule = { id: "r-1", model: "claudeAgent/claude-x", type: "external", destination: "codex/gpt-6", fallback: "model:refuseless/b", enabled: true };
+    ruleSet({ ...rule, id: "r-0", enabled: false, destination: "off/off" }, rule);
+    const info = { provider: "claudeAgent", model: "claude-x", parent: null };
+    const found = planT3.threadRule(dirR, info);
+    check("threadRule: the enabled rule, with its targets", found?.id === "r-1" && JSON.stringify([found.target, found.fallback]) ===
+      JSON.stringify([{ providerInstanceId: "codex", model: "gpt-6" }, { providerInstanceId: "opencode", model: "refuseless/b" }]), found);
+    for (const [title, other, settings] of [
+      ["another model", { model: "claude-y" }],
+      ["a subagent", { parent: "p" }],
+      ["an OpenCode thread (the plugin's)", { provider: "opencode" }],
+      ["delegation turned off", {}, { enabled: false }],
+    ]) check(`threadRule: none for ${title}`, planT3.threadRule(dirR, { ...info, ...other }, settings) === null);
+    ruleSet({ ...rule, model: "claude-x" });
+    check("threadRule: a model without provider also matches", planT3.threadRule(dirR, info)?.id === "r-1");
+
+    const decide = (tool_name, { target, ...extra } = {}) =>
+      hook.decide({ ...base, dir: dirR, settings: {}, rules: planT3, threadInfo: () => info, entry: { tool_name, tool_input: { target } }, ...extra });
+    const blocked = (await decide("Edit")) ?? "";
+    check("rule: work is blocked and the destination is given", blocked.includes("delegate_task") && blocked.includes('{"providerInstanceId":"codex","model":"gpt-6"}') && blocked.includes("refuseless/b"), blocked);
+    check("rule: the native subagent is blocked", (await decide("Agent")) !== null);
+    const delegate = "mcp__t3-code__delegate_task";
+    check("rule: delegating to the destination passes", (await decide(delegate, { target: { providerInstanceId: "codex", model: "gpt-6" } })) === null);
+    check("rule: delegating to its Plan B passes", (await decide(delegate, { target: { providerInstanceId: "opencode", model: "refuseless/b" } })) === null);
+    check("rule: delegating elsewhere or without target is blocked", (await decide(delegate, { target: { providerInstanceId: "codex", model: "z" } })) !== null && (await decide(delegate)) !== null);
+    check("rule: opening a new thread passes", (await decide("mcp__t3-code__create_threads")) === null);
+    check("rule: with another model everything passes", (await decide("Edit", { threadInfo: () => ({ ...info, model: "claude-y" }) })) === null);
+    plans.createPlan(dirR, plans.threadKey(H), { tasks: [{ title: "x", prompt: "y" }] });
+    plans.changePlanStatus(dirR, plans.threadKey(H), "confirmed");
+    check("rule + confirmed plan: its tasks go to their own destinations, the work stays blocked", (await decide(delegate)) === null && (await decide("Edit")) !== null);
+  }
   // as a process, the same way Claude Code launches it
   fs.writeFileSync(path.join(dir, "abliterated-optimizer.json"), JSON.stringify({ alwaysPlan: true }));
   const output = await new Promise((resolve) => {

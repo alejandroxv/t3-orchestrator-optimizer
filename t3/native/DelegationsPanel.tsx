@@ -81,6 +81,7 @@ import { newProjectId } from "../../lib/utils";
 import { localEnvironmentIdAtom } from "../../state/primaryEnvironment";
 import { readEnvironment, useEnvironment } from "../../state/environments";
 import { projectEnvironment } from "../../state/projects";
+import { primaryServerProvidersAtom } from "../../state/server";
 import { readProjects } from "../../state/entities";
 import { filesystemEnvironment } from "../../state/filesystem";
 import { useEnvironmentShellHasSnapshot } from "../../state/shell";
@@ -289,6 +290,7 @@ const TEXTS_ES: Record<string, string> = {
   confirmDeleteRule: "¿Seguro? Pulsa otra vez para borrar",
   conversationModel: "Modelo de la conversación",
   conversationModelPlaceholder: "refuseless/qwen4-35b-abliterated",
+  originAdvisory: "En este proveedor la regla se le da al modelo como instrucción: no se puede imponer.",
   type: "Tipo",
   useProfile: "Usar un perfil",
   changeModelOnly: "Cambiar solo el modelo",
@@ -414,7 +416,7 @@ const TEXTS_ES: Record<string, string> = {
 
   // --- Destinations
   refreshFromT3: "Refrescar desde T3",
-  destinationsHelp: "La lista que el plugin ofrece cuando el ajuste «Preguntar destino al empezar» está encendido. Los locales son subagentes de OpenCode (salen de agents/); los externos, proveedores de T3 Code (salen de settings.json y model-manifest.json).",
+  destinationsHelp: "La lista que el plugin ofrece cuando el ajuste «Preguntar destino al empezar» está encendido. Los locales son subagentes de OpenCode (salen de agents/); los externos, los proveedores que T3 Code tiene instalados y activados.",
   destinationsMissing: "Todavía no hay catálogo (destinations.json). Pulsa «Refrescar desde T3» para generarlo; hasta entonces el selector no se ofrece y mandan las reglas.",
   destinationsErrorPrefix: "No se puede leer el catálogo:",
   destinationsUpdatedText: "se lee de T3 Code y de agents/; tus entradas «manual» no se borran.",
@@ -713,6 +715,7 @@ const TEXTS_EN: Record<string, string> = {
   confirmDeleteRule: "Are you sure? Click again to delete",
   conversationModel: "Conversation model",
   conversationModelPlaceholder: "refuseless/qwen4-35b-abliterated",
+  originAdvisory: "With this provider the rule is given to the model as an instruction: it cannot be enforced.",
   type: "Type",
   useProfile: "Use a profile",
   changeModelOnly: "Change only the model",
@@ -835,7 +838,7 @@ const TEXTS_EN: Record<string, string> = {
   noAgents: "No agents in agents/.",
 
   refreshFromT3: "Refresh from T3",
-  destinationsHelp: "The list the plugin offers when the “Ask destination at start” setting is on. Local ones are OpenCode subagents (from agents/); external ones are T3 Code providers (from settings.json and model-manifest.json).",
+  destinationsHelp: "The list the plugin offers when the “Ask destination at start” setting is on. Local ones are OpenCode subagents (from agents/); external ones are the providers T3 Code has installed and enabled.",
   destinationsMissing: "No destination catalog yet (destinations.json). Press “Refresh from T3” to generate it; until then the selector is not offered and rules win.",
   destinationsErrorPrefix: "Cannot read the catalog:",
   destinationsUpdatedText: "read from T3 Code and agents/; your “manual” entries are not deleted.",
@@ -2099,6 +2102,24 @@ function providerName(id: string): string {
   return PROVIDER_NAMES[id.trim().toLowerCase()] ?? id.trim();
 }
 
+/** Model of a T3 provider, as T3 itself reports it (same criterion as t3Models() in lib/delegations-core.mjs). */
+type T3Model = { provider: string; driver: string; model: string; label: string; legacy: boolean };
+
+function t3ModelsPanel(providers: ReadonlyArray<unknown>): T3Model[] {
+  const list: T3Model[] = [];
+  for (const p of providers) {
+    if (!isObject(p) || p.enabled !== true || p.installed !== true) continue;
+    const provider = text(p.instanceId);
+    const driver = text(p.driver) || provider;
+    if (!provider) continue;
+    for (const m of Array.isArray(p.models) ? p.models : []) {
+      const model = isObject(m) ? text(m.slug) : "";
+      if (model) list.push({ provider, driver, model, label: text(m.name) || model, legacy: m.isLegacy === true });
+    }
+  }
+  return list;
+}
+
 /** Same validation as reviewNewRule in the core, with messages in the panel's language. */
 function validateRulePanel(rule: RuleEditor, t: (key: string) => string): string[] {
   const problems: string[] = [];
@@ -2393,6 +2414,8 @@ export function DelegationsPanel() {
       )
     : "";
   const t3Updated = serverAppVersion !== "" && APP_VERSION !== "0.0.0" && serverAppVersion !== APP_VERSION;
+  // Live: a provider installed or enabled in T3 shows up without refreshing anything.
+  const t3Models = t3ModelsPanel(useAtomValue(primaryServerProvidersAtom));
   const environment = useEnvironment(environmentId);
   const hasSnapshot = useEnvironmentShellHasSnapshot(environmentId);
   const connected = environment?.connection.phase === "connected";
@@ -3174,65 +3197,9 @@ export function DelegationsPanel() {
       local.push({ agent: ag.name, model: ag.model });
     }
 
-    const readT3 = async (name: string, folder = "userdata") => {
-      const r = await readRelative(environmentId, `~/.t3/${folder}/${name}`);
-      if (!r.ok || !r.exists) return null;
-      const parsed = parseJson(r.content);
-      return parsed.ok ? parsed.value : null;
-    };
-    const [settings, manifest] = await Promise.all([
-      readT3("settings.json"),
-      readT3("model-manifest.json"),
-    ]);
-    const configured = isObject(settings) && isObject(settings.providerInstances)
-      ? settings.providerInstances
-      : {};
-    const manifestProviders =
-      isObject(manifest) && isObject(manifest.manifest) && isObject(manifest.manifest.providers)
-        ? manifest.manifest.providers
-        : isObject(manifest) && isObject(manifest.providers)
-          ? manifest.providers
-          : {};
-    // Providers T3 turns on by default are not in settings.json: their state is in ~/.t3/caches
-    // (same criterion as defaultInstances() in lib/delegations-core.mjs).
-    const defaults = await Promise.all(
-      Object.keys(manifestProviders)
-        .filter((id) => !Object.prototype.hasOwnProperty.call(configured, id))
-        .map(async (id) => {
-          const cache = await readT3(`${id}.json`, "caches");
-          const usable = isObject(cache) && cache.enabled === true && cache.installed === true;
-          return usable ? [id, { driver: id }] as const : null;
-        }),
-    );
-    const instances: Record<string, unknown> = {
-      ...configured,
-      ...Object.fromEntries(defaults.filter((e) => e !== null)),
-    };
-    const generatedExternals: Array<Record<string, unknown>> = [];
-    for (const [id, inst] of Object.entries(instances)) {
-      if (!isObject(inst)) continue;
-      if (inst.enabled === false) continue;
-      const driver = text(inst.driver) || id;
-      const provider =
-        isObject(manifestProviders[driver])
-          ? manifestProviders[driver]
-          : isObject(manifestProviders[id])
-            ? manifestProviders[id]
-            : null;
-      const models = provider && Array.isArray(provider.models) ? provider.models : [];
-      for (const m of models) {
-        if (!isObject(m)) continue;
-        if (text(m.status).toLowerCase() !== "current") continue;
-        const model = text(m.slug);
-        const visible = model.replace(/[\u200b-\u200f\u2060\ufeff\s]/g, "");
-        if (!visible || /redacted/i.test(model)) continue;
-        generatedExternals.push({
-          providerInstanceId: id,
-          model,
-          label: text(m.name) || model,
-        });
-      }
-    }
+    const generatedExternals: Array<Record<string, unknown>> = t3Models
+      .filter((m) => !m.legacy && m.driver !== "opencode")
+      .map((m) => ({ providerInstanceId: m.provider, model: m.model, label: m.label }));
     const externalKeys = new Set(
       manualExternals.map((e) => `${text(e.providerInstanceId)}/${text(e.model)}`.toLowerCase()),
     );
@@ -3269,7 +3236,7 @@ export function DelegationsPanel() {
     if (!succeeded) return;
     await load();
     if (mounted.current) setNotice({ type: "ok", text: t("destinationsRefreshed") });
-  }, [environmentId, status.configDir, status.destinationsError, status.destinations, writeWithBackup, load, t]);
+  }, [environmentId, status.configDir, status.destinationsError, status.destinations, t3Models, writeWithBackup, load, t]);
 
   // ------------------------------------------------- capabilities: local refresh (manifest)
 
@@ -4326,18 +4293,25 @@ export function DelegationsPanel() {
     if (current && !list.some((o) => o.value === current)) list.unshift({ value: current, label: current });
     return list;
   };
+  /** External destinations: destinations.json plus whatever T3 has now and is not there yet. */
+  const externalDestinations = (): Array<{ provider: string; model: string; label: string }> => {
+    const list = (status.destinations?.external ?? [])
+      .map((e) => ({ provider: text(e.providerInstanceId), model: text(e.model), label: text(e.label) || text(e.model) }))
+      .filter((e) => e.provider);
+    const known = new Set(list.map((e) => `${e.provider}/${e.model}`.toLowerCase()));
+    for (const m of t3Models) {
+      if (m.legacy || m.driver === "opencode" || known.has(`${m.provider}/${m.model}`.toLowerCase())) continue;
+      list.push({ provider: m.provider, model: m.model, label: m.label });
+    }
+    return list;
+  };
   /** «Delegate to»: a single dropdown with T3 providers, profiles and models ("type|destination"). */
   const delegateToOptions = (): Array<{ value: string; label: string }> => {
     const list: Array<{ value: string; label: string }> = [{ value: "", label: t("chooseDelegateTo") }];
     const providers: string[] = [];
-    for (const e of status.destinations?.external ?? []) {
-      const prov = text(e.providerInstanceId);
-      if (!prov) continue;
-      if (!providers.includes(prov)) providers.push(prov);
-      list.push({
-        value: `external|${prov}/${text(e.model)}`,
-        label: `${providerName(prov)} · ${text(e.label) || text(e.model)}`,
-      });
+    for (const e of externalDestinations()) {
+      if (!providers.includes(e.provider)) providers.push(e.provider);
+      list.push({ value: `external|${e.provider}/${e.model}`, label: `${providerName(e.provider)} · ${e.label}` });
     }
     for (const prov of providers) {
       list.push({ value: `external|${prov}/`, label: `${providerName(prov)} · ${t("defaultModel")}` });
@@ -4347,13 +4321,17 @@ export function DelegationsPanel() {
     list.push({ value: OTHER_PANEL, label: t("otherTypeIt") });
     return list;
   };
-  /** Conversation model: the abliterated ones (those that delegate) first, and «Other…». */
+  /** Conversation model: OpenCode's (abliterated first), those of every other T3 provider, and «Other…». */
   const conversationModelOptions = (): Array<{ value: string; label: string }> => {
-    const models = status.catalog.models;
+    // OpenCode's slugs already carry their provider ("refuseless/…"), like those in opencode.json.
+    const models = [...new Set([...status.catalog.models, ...t3Models.filter((m) => m.driver === "opencode").map((m) => m.model)])];
     const order = [...models.filter((m) => /abliterated/i.test(m)), ...models.filter((m) => !/abliterated/i.test(m))];
     return [
       { value: "", label: t("chooseConversationModel") },
       ...order.map((m) => ({ value: m, label: m })),
+      ...t3Models
+        .filter((m) => m.driver !== "opencode")
+        .map((m) => ({ value: `${m.provider}/${m.model}`, label: `${providerName(m.provider)} · ${m.label}` })),
       { value: OTHER_PANEL, label: t("otherTypeIt") },
     ];
   };
@@ -4384,11 +4362,8 @@ export function DelegationsPanel() {
     const list: Array<{ value: string; label: string }> = [{ value: "", label: t("planBAutomatic") }];
     for (const a of agentOptions("")) list.push({ value: `agent:${a.value}`, label: `agent:${a.value}` });
     for (const m of status.catalog.models) list.push({ value: `model:${m}`, label: `model:${m}` });
-    for (const e of status.destinations?.external ?? []) {
-      const prov = text(e.providerInstanceId);
-      if (prov) {
-        list.push({ value: `external:${prov}/${text(e.model)}`, label: `external:${prov}/${text(e.model)}` });
-      }
+    for (const e of externalDestinations()) {
+      list.push({ value: `external:${e.provider}/${e.model}`, label: `external:${e.provider}/${e.model}` });
     }
     if (current && !list.some((o) => o.value === current)) list.unshift({ value: current, label: current });
     return list;
@@ -4509,6 +4484,10 @@ export function DelegationsPanel() {
               const options = conversationModelOptions();
               const inList = options.some((o) => o.value === model && o.value !== "" && o.value !== OTHER_PANEL);
               const isFree = editingRule.manualModel === true || (model !== "" && !inList) || options.length <= 2;
+              // Only OpenCode (plugin) and Claude Code (hook) can block the work tools.
+              const advisory = t3Models.some(
+                (m) => `${m.provider}/${m.model}` === model && m.driver !== "opencode" && m.driver !== "claudeAgent",
+              );
               return (
                 <label className="flex flex-col gap-0.5">
                   <span className="text-[11px] text-muted-foreground">{t("conversationModel")}</span>
@@ -4543,6 +4522,7 @@ export function DelegationsPanel() {
                       aria-label={t("conversationModel")}
                     />
                   ) : null}
+                  {advisory ? <span className="text-[11px] text-muted-foreground">{t("originAdvisory")}</span> : null}
                 </label>
               );
             })()}

@@ -683,6 +683,21 @@ only `executor`, `executor-*`, `general` and `explore` were touched; the rest wa
 ignored).
 
 <a id="types"></a>
+### Which conversations a rule applies to
+
+The conversation model can be any model of the providers T3 Code has installed and enabled: the list is T3's
+own, so a new provider shows up by itself. It is written as `provider/model`: `refuseless/…` for OpenCode's,
+`claudeAgent/claude-opus-5-5`, `codex/…` (the T3 provider instance) for the others. Who applies the rule:
+
+| Conversation in | Who applies it | |
+| --- | --- | --- |
+| **OpenCode** | the plugin | enforced |
+| **Claude in T3** | the Claude Code hook | enforced: work tools are blocked and `delegate_task` must go to the destination or its Plan B |
+| **Others in T3** (Codex, Antigravity…) | the `delegations` MCP, in its instructions | **not enforced**: the model may ignore it |
+
+Subagents are never delegated again, and a confirmed plan decides its own destinations. Outside OpenCode,
+`agent:` and `model:` destinations run in OpenCode with that model.
+
 ### The three rule types
 
 The file stores the internal ids `agent`, `model` and `external`; the interface and the CLI show
@@ -1059,7 +1074,8 @@ depends on OpenCode. Three pieces, all outside it:
    set up by the installer). With "Plan before executing" (`alwaysPlan`) on, in a T3 Claude thread
    it blocks the working tools (edit, shell, Agent, `delegate_task`…) until there is a confirmed
    plan, just like the plugin in OpenCode. Outside T3, with the setting off or in a subagent, it
-   does nothing. It is registered with `command` (Node) and `args` (the script), without a shell, so
+   does nothing. It also applies the delegation rules of Claude models (see "Which conversations a rule
+   applies to"). It is registered with `command` (Node) and `args` (the script), without a shell, so
    it does not need Git Bash on Windows. Antigravity and Pi have no hooks: there the plan works but is not enforced.
 
 **How the plan is enforced in each provider** (the same thing, through different paths):

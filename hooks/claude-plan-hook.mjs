@@ -1,10 +1,13 @@
 #!/usr/bin/env node
 // hooks/claude-plan-hook.mjs
 //
-// Claude Code PreToolUse hook for «Plan before running» (`alwaysPlan`, legacy key `planificarSiempre`)
-// in T3 Code's Claude threads: the same thing the plugin does in OpenCode threads.
+// Claude Code PreToolUse hook for T3 Code's Claude threads: the same thing the plugin does in OpenCode
+// threads. Outside T3 (no T3CODE_THREAD_ID) it does nothing.
 //
-//   * Outside T3 (no T3CODE_THREAD_ID) or with `alwaysPlan` off: does nothing.
+// Delegation rule whose origin is the thread's model: the work tools are blocked, and `delegate_task`
+// has to go to the rule's destination (or its Plan B). A confirmed plan decides its own destinations.
+//
+// «Plan before running» (`alwaysPlan`, legacy key `planificarSiempre`), if it is on:
 //   * Subagents (threads with a parent): never blocked (they execute the plan's tasks).
 //   * Confirmed or running plan: lets work and delegation through (the watchdog asks to launch the tasks).
 //   * Draft plan: blocks work until the user confirms or cancels it.
@@ -44,10 +47,14 @@ function deny(reason) {
   );
 }
 
-/** Decides on a call. Exportable for tests: returns null (allow) or the reason. */
-export async function decide({ entry: input, thread: thread, dir, threadInfo: threadInfo, plans: plansLib, settings }) {
+/**
+ * Decides on a call. Exportable for tests: returns null (allow) or the reason.
+ * `rules`: {threadRule, ruleOrder, followsRule} of lib/plan-t3.mjs.
+ */
+export async function decide({ entry: input, thread: thread, dir, threadInfo: threadInfo, plans: plansLib, settings, rules }) {
   if (!thread) return null;
-  if ((settings?.alwaysPlan ?? settings?.["planificarSiempre"]) !== true) return null;
+  const alwaysPlan = (settings?.alwaysPlan ?? settings?.["planificarSiempre"]) === true;
+  if (!alwaysPlan && !rules) return null;
   const tool = String(input?.tool_name ?? "");
   // The plan's own tools (delegations MCP, legacy server name «delegaciones») always pass,
   // e.g. mcp__delegations__propose_plan and mcp__delegaciones__proponer_plan.
@@ -64,7 +71,15 @@ export async function decide({ entry: input, thread: thread, dir, threadInfo: th
       : "";
   const plan = plansLib.readPlan(dir, plansLib.threadKey(thread));
   const status = plan.exists && plan.tasks.length ? plan.status : "";
-  if (status === "confirmed" || status === "running") return null;
+  const going = status === "confirmed" || status === "running";
+  if (going || !alwaysPlan) {
+    const rule = rules?.threadRule(dir, info, settings);
+    if (!rule) return null;
+    // Opening another thread is not doing the work here: it has its own model and its own rule.
+    if (/(t3_thread_launch|create_threads)$/.test(tool)) return null;
+    if (/delegate_task$/.test(tool) && (going || rules.followsRule(rule, input?.tool_input?.target))) return null;
+    return planModeNotice + rules.ruleOrder(rule);
+  }
   if (status === "draft") {
     return (
       planModeNotice +
@@ -94,10 +109,11 @@ async function main() {
   const thread = String(process.env.T3CODE_THREAD_ID ?? "").trim();
   if (!thread) return;
   const input = await readInput();
-  const [core, plansLib, threads] = await Promise.all([
+  const [core, plansLib, threads, rules] = await Promise.all([
     import("../lib/delegations-core.mjs"),
     import("../lib/plans.mjs"),
     import("../lib/threads.mjs"),
+    import("../lib/plan-t3.mjs"),
   ]);
   const dir = path.resolve(process.env.ABLITERATED_OPTIMIZER_DIR || core.defaultDir());
   let settings;
@@ -106,7 +122,7 @@ async function main() {
   } catch {
     return;
   }
-  const reason = await decide({ entry: input, thread: thread, dir, threadInfo: threads.getThreadInfo, plans: plansLib, settings });
+  const reason = await decide({ entry: input, thread: thread, dir, threadInfo: threads.getThreadInfo, plans: plansLib, settings, rules });
   if (reason) deny(reason);
 }
 

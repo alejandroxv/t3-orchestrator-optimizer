@@ -257,6 +257,14 @@ function readBody(req) {
   });
 }
 
+/** destinations.json, first brought up to date with the providers T3 has now. */
+function freshDestinations(folder) {
+  try {
+    core.syncDestinations(folder);
+  } catch {}
+  return core.loadDestinations(folder);
+}
+
 function isLocalHost(host, portNumber) {
   if (!host) return false;
   const lowered = host.toLowerCase();
@@ -394,7 +402,7 @@ export async function start({
       settings,
       settingsError: settingsError,
       catalog: core.catalog(folder),
-      destinations: core.loadDestinations(folder),
+      destinations: freshDestinations(folder),
     };
   };
 
@@ -543,7 +551,7 @@ export async function start({
     }
     if (method === "GET" && routePath === "/api/destinations") {
       try {
-        const d = core.loadDestinations(folder);
+        const d = freshDestinations(folder);
         return json(res, 200, {
           ok: true,
           file: d.file,

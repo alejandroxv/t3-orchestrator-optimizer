@@ -166,7 +166,7 @@
     "dest.heading": "Destinos de la conversación <span class=\"count\" id=\"count-destinations\">0</span>",
     "dest.refresh@title": "Vuelve a leer ~/.t3/userdata y agents/ y regenera destinations.json (conserva tus entradas manuales)",
     "dest.refresh": "Refrescar desde T3",
-    "dest.intro": "La lista que el plugin ofrece cuando el ajuste <strong>«Preguntar destino al empezar»</strong> está encendido: el primer bloqueo de cada conversación pregunta a qué destino delegar. Los <strong>locales</strong> son subagentes de OpenCode (salen de <code>agents/</code>); los <strong>externos</strong>, proveedores de T3 Code (salen de <code>settings.json</code> y <code>model-manifest.json</code>). Se guarda en <code id=\"path-destinations\">destinations.json</code>.",
+    "dest.intro": "La lista que el plugin ofrece cuando el ajuste <strong>«Preguntar destino al empezar»</strong> está encendido: el primer bloqueo de cada conversación pregunta a qué destino delegar. Los <strong>locales</strong> son subagentes de OpenCode (salen de <code>agents/</code>); los <strong>externos</strong>, los proveedores que T3 Code tiene instalados y activados. Se guarda en <code id=\"path-destinations\">destinations.json</code>.",
     "dest.region@aria-label": "Tabla de destinos disponibles",
     "dest.caption": "Destinos locales y externos del selector por conversación",
     "dest.colDestination": "Destino",
@@ -1270,16 +1270,35 @@
     return groups;
   }
 
-  /** Groups of the conversation's model: the abliterated ones (those that delegate) first. */
+  /** Only OpenCode (plugin) and Claude Code (hook) can block the work tools. */
+  var ADVISORY = L(" (the rule is given to the model as an instruction; it cannot be enforced)",
+    " (la regla se le da al modelo como instrucción; no se puede imponer)");
+
+  /** Groups of the conversation's model: the abliterated ones first, then those of each T3 provider. */
   function modelGroups() {
-    var models = catalog().models || [];
+    var origins = catalog().origins || [];
+    var models = (catalog().models || []).slice();
+    // OpenCode's own models are not in opencode.json.
+    origins.forEach(function (o) {
+      if (o.driver === "opencode" && models.indexOf(o.value) < 0) models.push(o.value);
+    });
+    var byProvider = [];
+    origins.forEach(function (o) {
+      if (o.driver === "opencode") return;
+      var g = byProvider.filter(function (x) { return x.id === o.provider; })[0];
+      if (!g) {
+        g = { id: o.provider, title: providerName(o.provider) + (o.driver === "claudeAgent" ? "" : ADVISORY), options: [] };
+        byProvider.push(g);
+      }
+      g.options.push({ value: o.value, label: providerName(o.provider) + " · " + o.label });
+    });
     var abl = models.filter(function (m) { return /abliterated/i.test(m); });
     var rest = models.filter(function (m) { return !/abliterated/i.test(m); });
     function op(m) { return { value: m, label: m }; }
     return [
       { title: L("Abliterated (the ones that delegate)", "Abliterated (los que delegan)"), options: abl.map(op) },
-      { title: L("Other models", "Otros modelos"), options: rest.map(op) },
-    ];
+      { title: L("Other OpenCode models", "Otros modelos de OpenCode"), options: rest.map(op) },
+    ].concat(byProvider);
   }
 
   /** Plan B option groups: profiles, models and externals, already with their prefix. */
@@ -1330,8 +1349,8 @@
   /** Rebuilds the modal's dropdowns with the current catalog. */
   function fillRuleDropdowns() {
     if (!fillDropdown($("r-model-sel"), L("— Choose the model —", "— Elige el modelo —"), modelGroups())) {
-      $("r-model-sel").options[0].textContent = L("— There are no models in opencode.json: use “Other” —",
-        "— No hay modelos en opencode.json: usa «Otro» —");
+      $("r-model-sel").options[0].textContent = L("— There are no models: use “Other” —",
+        "— No hay modelos: usa «Otro» —");
     }
     if (!fillDropdown($("r-destination-sel"), L("— Choose where to delegate —", "— Elige adónde delegar —"), targetGroups())) {
       $("r-destination-sel").options[0].textContent = L("— The catalog is empty: use “Other” —", "— El catálogo está vacío: usa «Otro» —");
