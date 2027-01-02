@@ -3168,8 +3168,8 @@ export function DelegationsPanel() {
       local.push({ agent: ag.name, model: ag.model });
     }
 
-    const readT3 = async (name: string) => {
-      const r = await readRelative(environmentId, `~/.t3/userdata/${name}`);
+    const readT3 = async (name: string, folder = "userdata") => {
+      const r = await readRelative(environmentId, `~/.t3/${folder}/${name}`);
       if (!r.ok || !r.exists) return null;
       const parsed = parseJson(r.content);
       return parsed.ok ? parsed.value : null;
@@ -3178,7 +3178,7 @@ export function DelegationsPanel() {
       readT3("settings.json"),
       readT3("model-manifest.json"),
     ]);
-    const instances = isObject(settings) && isObject(settings.providerInstances)
+    const configured = isObject(settings) && isObject(settings.providerInstances)
       ? settings.providerInstances
       : {};
     const manifestProviders =
@@ -3187,6 +3187,21 @@ export function DelegationsPanel() {
         : isObject(manifest) && isObject(manifest.providers)
           ? manifest.providers
           : {};
+    // Providers T3 turns on by default are not in settings.json: their state is in ~/.t3/caches
+    // (same criterion as defaultInstances() in lib/delegations-core.mjs).
+    const defaults = await Promise.all(
+      Object.keys(manifestProviders)
+        .filter((id) => !Object.prototype.hasOwnProperty.call(configured, id))
+        .map(async (id) => {
+          const cache = await readT3(`${id}.json`, "caches");
+          const usable = isObject(cache) && cache.enabled === true && cache.installed === true;
+          return usable ? [id, { driver: id }] as const : null;
+        }),
+    );
+    const instances: Record<string, unknown> = {
+      ...configured,
+      ...Object.fromEntries(defaults.filter((e) => e !== null)),
+    };
     const generatedExternals: Array<Record<string, unknown>> = [];
     for (const [id, inst] of Object.entries(instances)) {
       if (!isObject(inst)) continue;

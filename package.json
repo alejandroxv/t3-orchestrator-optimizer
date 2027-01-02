@@ -52,7 +52,7 @@
   "scripts": {
     "install:opencode": "node install.mjs --opencode",
     "test": "node tests/smoke.mjs",
-    "test:all": "node tests/smoke.mjs && node tests/migration-smoke.mjs && node tests/plugin-smoke.mjs && node tests/plan-t3-smoke.mjs && node tests/t3-smoke.mjs && node tests/ui-smoke.mjs && node tests/capabilities-smoke.mjs && node tests/coordination-smoke.mjs && node tests/threads-smoke.mjs && node tests/pi-smoke.mjs && node tests/audit-watchdog-smoke.mjs && node tests/t3-native-smoke.mjs",
+    "test:all": "node tests/smoke.mjs && node tests/migration-smoke.mjs && node tests/plugin-smoke.mjs && node tests/plan-t3-smoke.mjs && node tests/t3-smoke.mjs && node tests/ui-smoke.mjs && node tests/capabilities-smoke.mjs && node tests/coordination-smoke.mjs && node tests/threads-smoke.mjs && node tests/pi-smoke.mjs && node tests/audit-watchdog-smoke.mjs && node tests/t3-native-smoke.mjs && node tests/t3-source-smoke.mjs",
     "package": "node package.mjs"
   },
   "keywords": [

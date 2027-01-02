@@ -200,7 +200,7 @@ There are three ways to delegate (the rule "types"):
 | Requirement | Details |
 |---|---|
 | **Node.js 18+** | **22.5+** recommended: `node:sqlite` is needed to read the credential T3 Code stores and for the Conversations tab. |
-| **OpenCode 2.x** | **Required** (unless you only use Pi). Tested on 2.5.1. T3 Code runs Refuseless models through its OpenCode provider, so in T3 you need OpenCode installed and the OpenCode provider enabled. |
+| **OpenCode 2.x** | **Required** (unless you only use Pi). Tested on 2.5.1. T3 Code runs Refuseless models through its OpenCode provider, so the installer installs it if it is missing (`npm install -g @opencode/cli`) and enables the OpenCode provider in T3 (`--no-opencode-cli` skips it). |
 | **T3 Code** (recommended) | Desktop app. If it is installed, the installer sets up the integration. |
 | **Pi 1.9+** (optional) | Tested on `pi-coding-agent` 1.10. Only with `--pi` or `--all`. An alternative to OpenCode with fewer features (no destination selector, plans or fallback on refusals). |
 | **Refuseless account** | **Required**: for now it is the only supported model provider. See [The Refuseless key](#api-key). |
@@ -364,8 +364,10 @@ Install with `--no-t3-panel` to prepare the folder without switching T3 to it.
 ### 3. Native panel (advanced)
 
 Instead of being an overlay, "Delegations" can be a real tab of the right panel (it closes,
-reorders and is remembered like the others). It requires **git** and **corepack** (included with
-Node) and downloads T3's source code for the same version you have installed:
+reorders and is remembered like the others). It downloads T3's source code for the same
+version you have installed (about 150 MB) and its dependencies. Only Node and npm are needed; **git**
+is used if it is there, and then the patch adapts better to new T3 versions. The installer offers to
+build it (`--native-panel` does it without asking), or by hand:
 
 ```bash
 node t3/native/build.mjs              # builds into ~/.config/opencode/t3-frontend-native

@@ -5,11 +5,11 @@
 // Only our own stuff lives in this repo: surface.patch (changes to T3 files) and
 // DelegationsPanel.tsx (new file). T3's code is downloaded, of the SAME version you have
 // installed, into a cache outside the repo (partial clone, read-only from GitHub; push
-// is disabled). Steps:
+// is disabled). Without git, the tag's .tar.gz is downloaded instead (source.mjs). Steps:
 //   1. reads the installed T3 version (server.asar) and prepares the cache at tag vX.Y.Z,
 //      clean (without touching node_modules)
 //   2. applies the patch and copies the panel
-//   3. installs apps/web dependencies (pnpm via corepack, the version T3 asks for)
+//   3. installs apps/web dependencies (pnpm via corepack or npx, the version T3 asks for)
 //   4. builds like the official release: .env with T3 Connect's public identifiers
 //      (no telemetry), production icons, no .well-known and no maps
 //   5. compares with the installed T3 interface and copies the result to the destination
@@ -23,6 +23,7 @@
 //   node t3/native/build.mjs --check [--json]   is a rebuild needed? (exit 0 up to date, 3 rebuild)
 //   --cache <dir>        T3 code cache (default %LOCALAPPDATA%\delegations-t3\t3code)
 //   --destination <dir>  output (default ~/.config/opencode/t3-frontend-native)
+//   --no-git             does not use git even if it is installed
 //   --sourcemaps         keeps the .map files (to debug with DevTools)
 //   --job <file>         job state file to update (used by lib/t3-native.mjs)
 //   --notify             system dialog with the result when it finishes
@@ -57,6 +58,7 @@ import {
   backupSettings,
   restoreSettings,
 } from "../../lib/t3-native.mjs";
+import { applyPatch, commandWorks, pnpmRunner, prepareSource } from "./source.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const PATCH_FILE = path.join(HERE, "surface.patch");
@@ -124,7 +126,7 @@ function run(cmd, args, { cwd, env, quiet: silent = false } = {}) {
     encoding: "utf8",
     // T3's translations are around 1 MB (spawnSync's default limit).
     maxBuffer: 256 * 1024 * 1024,
-    shell: process.platform === "win32" && cmd === "corepack",
+    shell: process.platform === "win32" && (cmd === "corepack" || cmd === "npx"),
   });
   if (r.error) throw new Error(`${cmd}: ${r.error.message}`);
   if (r.status !== 0) {
@@ -182,6 +184,7 @@ Usage:
 Options:
   --cache <dir>        T3 code cache (default ${defaultCacheDir()})
   --destination <dir>  output (default ${defaultDestination()})
+  --no-git             download the source as an archive even if git is installed
   --sourcemaps         keeps the .map files (to debug with DevTools)
   --job <file>         job state file to update (used by the rebuild launcher)
   --notify             system dialog with the result when it finishes
@@ -205,6 +208,7 @@ Uso:
 Opciones:
   --cache <dir>        caché del código de T3 (defecto ${defaultCacheDir()})
   --destination <dir>  salida (defecto ${defaultDestination()})
+  --no-git             descarga el código como archivo aunque git esté instalado
   --sourcemaps         conserva los .map (para depurar con DevTools)
   --job <fichero>      fichero de estado del trabajo a actualizar (lo usa el lanzador)
   --notify             diálogo del sistema con el resultado al terminar
@@ -244,10 +248,18 @@ const TRANSLATIONS = /^apps\/web\/src\/i18n\/translations\/[\w-]+\.json$/;
 /**
  * Applies the patch. If T3 changed and it does not apply cleanly, 3-way merge; if the only conflicts
  * are the translations, they resolve on their own (T3's + the panel's). Returns true if the
- * patch had to be adapted (to save it already adapted).
+ * patch had to be adapted (to save it already adapted). Without git there is no 3-way merge: the
+ * context may have moved, but it has to match.
  */
-function applyChanges(cache) {
+function applyChanges(cache, useGit) {
   const patch = path.resolve(PATCH_FILE);
+  if (!useGit) {
+    const r = applyPatch(cache, fs.readFileSync(patch, "utf8"), { isTranslation: (f) => TRANSLATIONS.test(f), mergeTranslations });
+    if (r.conflicts.length) throw new Error(conflictMessage(r.conflicts));
+    for (const f of r.merged) console.log(L(`  translations merged: ${f}`, `  traducciones fusionadas: ${f}`));
+    copyPanel(cache);
+    return false;
+  }
   let adapted = false;
   try {
     git(cache, ["apply", "--whitespace=nowarn", patch], { quiet: true });
@@ -263,14 +275,7 @@ function applyChanges(cache) {
       if (!conflicts.length) throw e;
       const others = conflicts.filter((f) => !TRANSLATIONS.test(f));
       if (others.length) {
-        throw new Error(
-          L(
-            `the patch conflicts with this T3 version in: ${others.join(", ")}. It has to be adapted by hand ` +
-              "(edit in the cache and save with --save-patch).",
-            `el parche choca con esta versión de T3 en: ${others.join(", ")}. Hay que adaptarlo a mano ` +
-              "(edita en la caché y guarda con --save-patch).",
-          ),
-        );
+        throw new Error(conflictMessage(others));
       }
       for (const f of conflicts) {
         const t3 = git(cache, ["show", `:2:${f}`], { quiet: true });
@@ -283,11 +288,24 @@ function applyChanges(cache) {
       }
     }
   }
+  copyPanel(cache);
+  return adapted;
+}
+
+function conflictMessage(files) {
+  return L(
+    `the patch conflicts with this T3 version in: ${files.join(", ")}. It has to be adapted by hand ` +
+      "(with git: edit in the cache and save with --save-patch).",
+    `el parche choca con esta versión de T3 en: ${files.join(", ")}. Hay que adaptarlo a mano ` +
+      "(con git: edita en la caché y guarda con --save-patch).",
+  );
+}
+
+function copyPanel(cache) {
   const panelDestination = path.join(cache, ...PANEL_IN_T3.split("/"));
   fs.mkdirSync(path.dirname(panelDestination), { recursive: true });
   fs.copyFileSync(PANEL, panelDestination);
   console.log(L("  patch applied and panel copied", "  parche aplicado y panel copiado"));
-  return adapted;
 }
 
 function packageManager(cache) {
@@ -296,8 +314,10 @@ function packageManager(cache) {
   return pm.split("+")[0];
 }
 
-function install(cache, pm) {
-  run("corepack", [pm, "install", "--filter", "@t3tools/web..."], { cwd: cache, env: { CI: "1" } });
+function install(cache, { cmd, prefix }) {
+  // T3's `prepare` script sets up its git hooks (useless here) and fails if git is not installed.
+  const env = { CI: "1", VP_GIT_HOOKS: "0", VITE_GIT_HOOKS: "0" };
+  run(cmd, [...prefix, "install", "--filter", "@t3tools/web..."], { cwd: cache, env });
 }
 
 function prepareEnv(cache) {
@@ -309,10 +329,10 @@ function prepareEnv(cache) {
   fs.writeFileSync(env, `# Generated by build.mjs from .env.example (public identifiers)\n${lines.join("\n")}\n`);
 }
 
-function compile(cache, pm, { maps }) {
+function compile(cache, { cmd, prefix }, { maps }) {
   const web = path.join(cache, "apps", "web");
   const dist = path.join(web, "dist");
-  run("corepack", [pm, "run", "build"], {
+  run(cmd, [...prefix, "run", "build"], {
     cwd: web,
     env: { CI: "1", T3CODE_DESKTOP_UPDATE_REPOSITORY: "pingdotgg/t3code" },
   });
@@ -425,12 +445,17 @@ function savePatch(cache) {
 
 async function main() {
   const a = parseArgs(process.argv.slice(2));
-  const cache = path.resolve(a.cache ?? defaultCacheDir());
+  const useGit = !a.flags.has("--no-git") && commandWorks("git");
+  // A cache of its own: a clone and an extracted archive are not mixed.
+  const cache = path.resolve(a.cache ?? (useGit ? defaultCacheDir() : `${defaultCacheDir()}-archive`));
   if (a.flags.has("--help") || a.flags.has("-h")) {
     console.log(helpText());
     return;
   }
-  if (a.flags.has("--save-patch")) return savePatch(cache);
+  if (a.flags.has("--save-patch")) {
+    if (!useGit) throw new Error(L("--save-patch needs git (it compares with T3's original code)", "--save-patch necesita git (compara con el código original de T3)"));
+    return savePatch(cache);
+  }
   if (a.flags.has("--check")) return check(a);
   if (a.flags.has("--launch")) {
     const r = launchRebuild({ dir: path.resolve(a.dir ?? defaultDir()), window: !a.flags.has("--no-window") });
@@ -455,18 +480,20 @@ async function main() {
   if (backup.folder) console.log(L(`Settings backed up in ${backup.folder}`, `Ajustes guardados en ${backup.folder}`));
 
   step(L(`1/5 T3 code v${version}`, `1/5 código de T3 v${version}`));
-  prepareCache(cache, `v${version}`);
+  if (useGit) prepareCache(cache, `v${version}`);
+  else await prepareSource(cache, `v${version}`, SPARSE_PATTERNS);
   step(L("2/5 “Delegations” surface", "2/5 superficie «Delegaciones»"));
-  if (applyChanges(cache)) {
+  if (applyChanges(cache, useGit)) {
     // Adapted to this version: it is saved, so next time it applies cleanly.
     savePatch(cache);
   }
   const pm = packageManager(cache);
-  step(L(`3/5 dependencies (${pm})`, `3/5 dependencias (${pm})`));
-  install(cache, pm);
+  const pnpm = pnpmRunner(pm);
+  step(L(`3/5 dependencies (${pm}, ${pnpm.cmd})`, `3/5 dependencias (${pm}, ${pnpm.cmd})`));
+  install(cache, pnpm);
   step(L("4/5 build", "4/5 compilación"));
   prepareEnv(cache);
-  const dist = compile(cache, pm, { maps: a.flags.has("--sourcemaps") });
+  const dist = compile(cache, pnpm, { maps: a.flags.has("--sourcemaps") });
   step(L("5/5 check and copy", "5/5 comprobación y copia"));
   if (fs.existsSync(asar)) verify(dist, asar);
   publish(dist, destination);
@@ -548,7 +575,7 @@ function errorHint(message) {
       "T3 cambió los ficheros donde se engancha el panel. Hay que adaptar t3/native/surface.patch: pídeselo a Claude con el log.",
     );
   }
-  if (/clone|fetch|Could not resolve host|unable to access/i.test(message)) {
+  if (/clone|fetch|download|descarga|Could not resolve host|unable to access/i.test(message)) {
     return L(
       "The code of this T3 version could not be downloaded: no connection, or the version is not published on GitHub yet. Try again later.",
       "No se pudo descargar el código de esta versión de T3: sin conexión, o la versión aún no está publicada en GitHub. Vuelve a intentarlo más tarde.",

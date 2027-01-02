@@ -201,7 +201,7 @@ Hay tres formas de delegar (los «tipos» de regla):
 | Requisito | Detalle |
 |---|---|
 | **Node.js 18+** | Recomendado **22.5+**: hace falta `node:sqlite` para leer la credencial que guarda T3 Code y para la pestaña Conversaciones. |
-| **OpenCode 2.x** | **Obligatorio** (salvo que solo uses Pi). Probado en 2.5.1. T3 Code ejecuta los modelos de Refuseless a través de su proveedor OpenCode, así que en T3 tienes que tener OpenCode instalado y el proveedor OpenCode activo. |
+| **OpenCode 2.x** | **Obligatorio** (salvo que solo uses Pi). Probado en 2.5.1. T3 Code ejecuta los modelos de Refuseless a través de su proveedor OpenCode, así que el instalador lo instala si falta (`npm install -g @opencode/cli`) y activa el proveedor OpenCode en T3 (`--no-opencode-cli` lo omite). |
 | **T3 Code** (recomendado) | App de escritorio. Si está instalada, el instalador prepara la integración. |
 | **Pi 1.9+** (opcional) | Probado en `pi-coding-agent` 1.10. Solo con `--pi` o `--all`. Alternativa a OpenCode con menos funciones (sin selector de destino, planes ni respaldo ante rechazos). |
 | **Cuenta de Refuseless** | **Obligatoria**: por ahora es el único proveedor de modelos compatible. Ver [La clave de Refuseless](#clave). |
@@ -365,8 +365,10 @@ Instala con `--no-t3-panel` para preparar la carpeta sin cambiar T3 a ella.
 ### 3. Panel nativo (avanzado)
 
 En lugar de superponerse, «Delegaciones» puede ser una pestaña real del panel derecho (se cierra,
-se reordena y se recuerda como las demás). Requiere **git** y **corepack** (incluido en Node) y
-descarga el código de T3 de la misma versión que tienes instalada:
+se reordena y se recuerda como las demás). Descarga el código de
+T3 de la misma versión que tienes instalada (unos 150 MB) y sus dependencias. Solo hacen falta Node y
+npm; si tienes **git** se usa, y entonces el parche se adapta mejor a versiones nuevas de T3. El
+instalador ofrece compilarlo (`--native-panel` lo hace sin preguntar), o a mano:
 
 ```bash
 node t3/native/build.mjs              # compila en ~/.config/opencode/t3-frontend-native

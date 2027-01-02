@@ -25,7 +25,7 @@ git switch -c my-change
 
 # ... changes ...
 
-npm run test:all        # all 12 suites must pass
+npm run test:all        # all 13 suites must pass
 ```
 
 The suites work in temporary folders and never touch your real configuration. To try the

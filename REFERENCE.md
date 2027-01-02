@@ -808,7 +808,8 @@ node delegations.mjs destinations --refresh
 ```
 
 - It is generated from **`~/.t3/userdata/settings.json`** (`providerInstances` with
-  `enabled !== false`; `driver`/`displayName`) and **`~/.t3/userdata/model-manifest.json`**
+  `enabled !== false`; `driver`/`displayName`), the providers T3 turns on by default, which are not
+  in that file (`~/.t3/caches/<provider>.json` with `enabled` and `installed`), and **`~/.t3/userdata/model-manifest.json`**
   (`providers[driver].models[]` with `status: "current"`), plus the agents in `agents/`.
 - The **`ABLITERATED_OPTIMIZER_T3_DIR`** variable changes that T3 folder (useful for testing or for
   another installation).
@@ -1042,7 +1043,8 @@ depends on OpenCode. Three pieces, all outside it:
    set up by the installer). With "Plan before executing" (`alwaysPlan`) on, in a T3 Claude thread
    it blocks the working tools (edit, shell, Agent, `delegate_task`…) until there is a confirmed
    plan, just like the plugin in OpenCode. Outside T3, with the setting off or in a subagent, it
-   does nothing. Antigravity and Pi have no hooks: there the plan works but is not enforced.
+   does nothing. It is registered with `command` (Node) and `args` (the script), without a shell, so
+   it does not need Git Bash on Windows. Antigravity and Pi have no hooks: there the plan works but is not enforced.
 
 **How the plan is enforced in each provider** (the same thing, through different paths):
 
@@ -1593,7 +1595,10 @@ node t3/native/build.mjs
 
 It reads the version of the installed T3 and downloads that code, only what `apps/web` needs, into
 `%LOCALAPPDATA%\delegations-t3\t3code`, outside the repo. The cache is left with push disabled.
-Then it applies the patch, installs dependencies (`corepack` with the pnpm T3 asks for), builds like
+Without git (or with `--no-git`) `source.mjs` downloads the tag's `.tar.gz` instead, into
+`t3code-archive` next to it, and applies the patch without a 3-way merge: moved code is found, but
+changed code is a conflict. Then it installs dependencies (the pnpm T3 asks for, through `corepack`
+or, if it is missing, `npx`), builds like
 the official release (no telemetry) and leaves the result in
 `~/.config/opencode/t3-frontend-native`, and T3 switches to that folder by itself (when it is
 closed). To
