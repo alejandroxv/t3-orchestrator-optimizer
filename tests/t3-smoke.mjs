@@ -950,6 +950,12 @@ console.log("\n=== native surface (t3/native) ===");
     return vm.runInNewContext(`(${panel.slice(open, close + 2)})`);
   };
   const textsEs = objectLiteralAfter("const TEXTS_ES: Record<string, string> = ");
+  check(
+    "panel: «New rule» without write access offers to enable it, never without confirmation",
+    panel.includes("onClick={canWrite ? openNewRule : () => setAskingWritingForRule(true)}") &&
+      panel.includes("onClick={() => void enableWritingAndCreateRule()}") &&
+      panel.includes("if (!(await enableWriting()) || !mounted.current) return;"),
+  );
   const textsEn = objectLiteralAfter("const TEXTS_EN: Record<string, string> = ");
   const esKeysAll = Object.keys(textsEs);
   const enKeysAll = Object.keys(textsEn);

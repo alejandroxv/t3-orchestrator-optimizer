@@ -270,6 +270,8 @@ const TEXTS_ES: Record<string, string> = {
   writingDesc: "T3 solo escribe dentro de carpetas registradas como proyectos. Registra la carpeta de configuración de OpenCode para poder guardar reglas y ajustes.",
   enableWriting: "Habilitar escritura",
   registerAsProject: "Registrar como proyecto",
+  enableWritingForRule: "¿Habilitar escritura? Para guardar reglas, T3 necesita que la carpeta de configuración sea uno de sus proyectos; aparecerá en la barra lateral. Solo se hace una vez.",
+  enableAndContinue: "Habilitar y continuar",
   cancel: "Cancelar",
   writingEnabled: "La escritura está habilitada: la carpeta de configuración es un proyecto de T3 y este panel la lee y la escribe.",
 
@@ -693,6 +695,8 @@ const TEXTS_EN: Record<string, string> = {
   writingDesc: "T3 only writes inside folders registered as projects. Register the OpenCode config folder to enable saving rules and settings.",
   enableWriting: "Enable writing",
   registerAsProject: "Register as project",
+  enableWritingForRule: "Enable writing? To save rules, T3 needs the config folder to be one of its projects; it will show up in the sidebar. This is done only once.",
+  enableAndContinue: "Enable and continue",
   cancel: "Cancel",
   writingEnabled: "Writing is enabled: the config folder is a T3 project, so this panel reads and writes it.",
 
@@ -2424,6 +2428,8 @@ export function DelegationsPanel() {
   const [uiAlive, setUiAlive] = useState<"checking" | "yes" | "no" | null>(null);
   const [uiProbe, setUiProbe] = useState(0);
   const [confirmingRegistration, setConfirmingRegistration] = useState(false);
+  // «New rule» pressed without write access: the permission is asked right there.
+  const [askingWritingForRule, setAskingWritingForRule] = useState(false);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<Notice | null>(null);
   // Rule editor (inline modal): null = closed.
@@ -4105,9 +4111,9 @@ export function DelegationsPanel() {
     [environmentId, status.configDir, writeWithBackup, load, t],
   );
 
-  /** Registers the config folder as a T3 project (enables projects.writeFile). */
-  const enableWriting = useCallback(async () => {
-    if (environmentId === null || status.configDir === null) return;
+  /** Registers the config folder as a T3 project (enables projects.writeFile). Returns whether it did. */
+  const enableWriting = useCallback(async (): Promise<boolean> => {
+    if (environmentId === null || status.configDir === null) return false;
     setBusy(true);
     const result = await createProject({
       environmentId,
@@ -4120,15 +4126,23 @@ export function DelegationsPanel() {
       },
     });
     setBusy(false);
-    if (!mounted.current) return;
+    if (!mounted.current) return false;
     if (result._tag === "Success") {
       setConfirmingRegistration(false);
       setNotice({ type: "ok", text: t("configIsT3Project") });
       await load();
-      return;
+      return true;
     }
     setNotice({ type: "error", text: errorMessageOf(squashAtomCommandFailure(result)) });
+    return false;
   }, [environmentId, status.configDir, createProject, load, t]);
+
+  /** «Enable and continue» in Rules: on success, straight to the new rule's editor. */
+  const enableWritingAndCreateRule = useCallback(async () => {
+    if (!(await enableWriting()) || !mounted.current) return;
+    setAskingWritingForRule(false);
+    openNewRule();
+  }, [enableWriting, openNewRule]);
 
   const changeDraft = useCallback((key: string, value: unknown) => {
     setSettingsDraft((prior) => ({ ...(prior ?? {}), [key]: value }));
@@ -4250,6 +4264,8 @@ export function DelegationsPanel() {
   const settingsDirty =
     (settingsDraft !== null && Object.keys(settingsDraft).length > 0) || pairRows !== null;
   const canWrite = status.loadPhase === "ready" && status.configDir !== null && registered;
+  /** The only thing missing to write is registering the folder, which the panel can do itself. */
+  const canEnableWriting = status.loadPhase === "ready" && status.configDir !== null && hasSnapshot && !registered;
   const rules = Array.isArray(status.rulesDoc?.rules)
     ? (status.rulesDoc?.rules as Rule[])
     : [];
@@ -4435,8 +4451,8 @@ export function DelegationsPanel() {
           <Label>{rules.length}</Label>
           <Button
             size="sm"
-            disabled={!canWrite || busy || status.ruleError !== null}
-            onClick={openNewRule}
+            disabled={(!canWrite && !canEnableWriting) || busy || status.ruleError !== null}
+            onClick={canWrite ? openNewRule : () => setAskingWritingForRule(true)}
           >
             <PlusIcon className="size-3.5" />
             {t("newRule")}
@@ -4466,6 +4482,21 @@ export function DelegationsPanel() {
             />
           </label>
         </div>
+
+        {askingWritingForRule && canEnableWriting ? (
+          <div className="flex flex-col gap-2 rounded-md border border-primary/40 bg-muted/30 p-2">
+            <p className="text-xs text-foreground">{t("enableWritingForRule")}</p>
+            <span className="truncate font-mono text-[11px] text-muted-foreground">{status.configDir}</span>
+            <div className="flex items-center gap-2">
+              <Button size="sm" disabled={busy} onClick={() => void enableWritingAndCreateRule()}>
+                {t("enableAndContinue")}
+              </Button>
+              <Button size="sm" variant="outline" disabled={busy} onClick={() => setAskingWritingForRule(false)}>
+                {t("cancel")}
+              </Button>
+            </div>
+          </div>
+        ) : null}
 
         {editingRule !== null ? (
           <div className="flex flex-col gap-1.5 rounded-md border border-primary/40 bg-muted/30 p-2">

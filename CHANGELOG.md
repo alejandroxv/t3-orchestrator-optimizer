@@ -69,6 +69,8 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versio
   provider you disabled stays disabled. `--no-opencode-cli` skips both.
 - **The native panel rebuilds by itself when T3 is updated**, without a question, while T3 is using it.
   With `"autoRebuildPanel": false` in `abliterated-optimizer.json` it asks, as before.
+- Native panel: "New rule" without write access was just greyed out. It now offers to enable writing
+  right there and, once accepted, opens the editor.
 - The installer leaves the destination catalog (`destinations.json`) ready.
 - **Settings backup on every native panel rebuild**, in `<config>/backups/t3-rebuild-<date>/` (last
   10). When it finishes, missing or broken files are restored, and rules saved by a pre-3.1 panel in
